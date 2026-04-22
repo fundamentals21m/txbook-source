@@ -5,6 +5,13 @@
 
 set -e
 
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  WARNING: Do NOT edit files in ~/Claude/txbook/ directly.   ║
+# ║  That directory is OUTPUT ONLY. Edit source files here in   ║
+# ║  the web/ directory, then run this script to deploy.        ║
+# ║  As of 2026-04-21, git tracks source. Deploy is ephemeral. ║
+# ╚══════════════════════════════════════════════════════════════╝
+
 WEB="$(cd "$(dirname "$0")/.." && pwd)"
 TEX="$WEB/../bitcoin-transactions.tex"
 PY="$WEB/build/tex2html.py"
@@ -140,10 +147,18 @@ for fname in os.listdir('.'):
 "
 
 echo "=== Step 8: Copy to deploy dir (skip ch03, home, index) ==="
+# Auto-generated chapters
 for f in ch01.html ch02.html ch04.html ch05.html ch06.html ch07.html ch08.html ch09.html ch10.html ch11.html ch12.html ch13.html ch14.html ch15.html ch16.html ch17.html ch18.html ch19.html frontmatter.html appA.html appB.html appC.html appD.html style.css; do
     cp "$WEB/$f" "$DST/$f"
 done
-cp "$WEB/tools/specimen-hex.js" "$DST/tools/specimen-hex.js"
+# Deploy-only pages (hand-edited, not from converter)
+for f in ch03.html ch03-tools.html ch20.html twitter-thread-pruning.html; do
+    cp "$WEB/$f" "$DST/$f"
+done
+# All tools + shared assets
+cp -r "$WEB/tools/"* "$DST/tools/"
+mkdir -p "$DST/images"
+cp -r "$WEB/images/"* "$DST/images/" 2>/dev/null || true
 
 echo "=== Step 9: Verify ==="
 PLACEHOLDERS=$(grep -rl 'coming soon\|see PDF' "$DST"/ch*.html "$DST"/app*.html "$DST"/frontmatter.html 2>/dev/null | wc -l)
