@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 0: Preface — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Front Matter</span>
+  <p>*Preface</p>
+<p class="lettrine">Every Bitcoin transaction is a tiny program.  Not a database record, not an API call, not a row in a ledger—a <em>program</em>, written in a stripped-down scripting language, serialized into raw bytes, broadcast to a network of sixty thousand nodes, and validated by each one independently.</p>
+<p>Most people who use Bitcoin never see these bytes.  They see addresses, amounts, confirmations.  They interact through wallets that abstract away the wire format entirely.  This is fine for sending money.  It is not fine for <em>understanding</em> money.</p>
+<p>This book cracks open the abstraction.  We take real transactions—pulled from the Bitcoin blockchain and the live mempool—and parse them byte by byte.  Every field, every opcode, every signature component gets its own annotation.  Nothing is hidden.  Nothing is hand-waved.</p>
+<p>The first specimen is the first-ever person-to-person Bitcoin transaction: Satoshi Nakamoto sending 10 BTC to Hal Finney on January 12, 2009.  It is 275 bytes long.  By the time you finish Chapter 1, you will understand what every one of those bytes means.</p>
+<p>From there, we work forward through Bitcoin's evolution: from the raw public-key outputs of 2009, through the address revolution of P2PKH, the script flexibility of P2SH, the witness restructuring of SegWit, and the Schnorr/Taproot upgrade of 2021.  Each era gets its own specimens, its own byte-by-byte parsing, and its own script execution traces.</p>
+<p>The final chapters cover the protocol-layer transactions that most people never think about: Lightning channel operations, Ordinals inscriptions, and Runes tokens.  These are all just Bitcoin transactions—clever arrangements of the same bytes and opcodes we learn in Chapter 1.</p>
+<p><em>Brian Hirschfield</em><br></p>
+<p>New York, 2026</p>
+<p>*How to Use This Guide</p>
+<p>*Prerequisites</p>
+<p>This book assumes you can read hexadecimal and understand that computers store numbers as bytes.  That's it.  We build everything else from scratch—serialization formats, script evaluation, cryptographic signatures, witness structures.</p>
+<p>You do <em>not</em> need:</p>
+<ul>
+<li>A Bitcoin node (we pull specimens from the public blockchain)</li>
+<li>Programming experience (though it helps for the Rust appendix)</li>
+<li>Cryptographic background (we explain every hash and signature from the bytes up)</li>
+</ul>
+<p>If you've read <em>The Quantum Threat</em> (the companion volume on quantum computing and Bitcoin cryptography), you'll find the mathematical background for Chapters 3, 12, and 18 already familiar.  But neither book requires the other.</p>
+<p>*How This Book Is Organized</p>
+<p>The six parts follow Bitcoin's chronological evolution.  Each part introduces a new era of transaction types, building on the parsing skills established in earlier parts.</p>
+<p><em>[Diagram — see PDF edition]</em></p>
+<p>*Reading Paths</p>
+<p><strong>The linear path</strong> (recommended): Read Parts I through VI in order.  Each chapter builds on the previous one, and the progression mirrors Bitcoin's own evolution.  This is the path that gives you the deepest understanding.</p>
+<p><strong>The practitioner's path</strong>: If you already understand Bitcoin Script and just want to parse modern transactions, start at Part I (Chapters 1–3 for the fundamentals), then skip to Part III (SegWit) and continue forward.</p>
+<p><strong>The protocol path</strong>: If you're building on Bitcoin (Lightning, Ordinals, Runes), read Part I, then jump to Part VI.  Refer back to earlier parts as needed when the protocol-layer chapters reference specific transaction types.</p>
+<p>*The Specimens</p>
+<p>Every chapter is built around a real Bitcoin transaction—a <em>specimen</em>—pulled from the blockchain.  These are permanent, verifiable artifacts.  You can look up every specimen on any block explorer and verify our parsing byte by byte.  We use <code>mempool.space</code> throughout.  We never fabricate transactions. Every hex dump in this book corresponds to real bytes stored permanently on the blockchain.</p>
+<p>*Exercises</p>
+<p>Each chapter ends with layered exercises:</p>
+<ul>
+<li><strong>Litmus (L)</strong> — Can you parse the bytes?  Quick verification that you followed the chapter.</li>
+<li><strong>Hands-On (H)</strong> — Extended parsing tasks.  Pull a real transaction and dissect it yourself.</li>
+<li><strong>Proofs (P)</strong> — Demonstrate deeper understanding.  Why does the encoding work this way?  What would break if a field were different?</li>
+<li><strong>Connections (C)</strong> — Cross-chapter links.  How does this transaction type relate to what came before or after?</li>
+<li><strong>Bridge (B)</strong> — Preview the next chapter's concepts.  What limitations of the current format motivate the next evolution?</li>
+</ul>
+<p>Complete solutions appear at the end of each chapter.</p>
+<p>*Notation</p>
+<p>Throughout this book, hex bytes are color-coded by field type:</p>
+<p><code class="hex-inline">01 00 00 00</code> | Version field (4 bytes, little-endian)</p>
+<p><code class="hex-inline">01</code> | VarInt (count or length)</p>
+<p><code class="hex-inline">c9 97 a5 e5 ...</code> | Previous transaction ID (32 bytes, internal byte order)</p>
+<p><code class="hex-inline">00 00 00 00</code> | Output index / vout (4 bytes, little-endian)</p>
+<p><code class="hex-inline">47 30 44 ...</code> | ScriptSig / unlocking script (variable)</p>
+<p><code class="hex-inline">ff ff ff ff</code> | Sequence number (4 bytes)</p>
+<p><code class="hex-inline">00 ca 9a 3b ...</code> | Output value in satoshis (8 bytes, little-endian)</p>
+<p><code class="hex-inline">41 04 ae ...</code> | ScriptPubKey / locking script (variable)</p>
+<p><code class="hex-inline">00 00 00 00</code> | nLockTime (4 bytes, little-endian)</p>
+<p><code class="hex-inline">00 01</code> | SegWit marker (<code>00</code>) and flag (<code>01</code>)</p>
+<p><code class="hex-inline">02 47 30 ...</code> | Witness data (per-input stacks)</p>
+  <div class="chapter-nav">
+    <a href="index.html">← Home</a>
+    <a href="ch01.html">Ch. 1 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+</body>
+</html>

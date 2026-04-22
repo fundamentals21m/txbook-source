@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DER Signature Autopsy</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5;
+  --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+
+.container{max-width:960px;margin:0 auto;padding:1.5rem}
+
+.input-area{margin-bottom:1.5rem}
+.input-area label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.input-area textarea{width:100%;height:70px;font-family:'Courier New',monospace;font-size:0.82rem;padding:0.8rem;border:2px solid var(--border);border-radius:6px;resize:vertical;background:var(--field-bg)}
+.input-area textarea:focus{outline:none;border-color:var(--midnight)}
+.btn-row{display:flex;gap:0.5rem;margin-top:0.5rem;flex-wrap:wrap}
+.btn{padding:0.45rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+.btn-specimen{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border)}
+.btn-specimen:hover{background:var(--midnight);color:#fff}
+
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1.5rem}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.75rem}
+.panel-body{padding:1.2rem;overflow-x:auto}
+
+/* Hex view */
+.hex-view{font-family:'Courier New',monospace;font-size:0.9rem;line-height:2.2;word-break:break-all;letter-spacing:0.5px}
+.hex-view .byte{display:inline;padding:2px 1px;border-radius:2px;transition:background 0.15s}
+
+/* Color classes for hex bytes */
+.c-seq{color:var(--midnight);font-weight:700}
+.c-len{color:var(--varint-teal);font-weight:700}
+.c-int{color:var(--midnight);font-weight:700}
+.c-rlen{color:var(--varint-teal);font-weight:600}
+.c-r{color:var(--version-blue);font-weight:600}
+.c-r-pad{color:var(--version-blue);font-weight:600;background:rgba(41,98,255,0.12);border-radius:2px}
+.c-slen{color:var(--varint-teal);font-weight:600}
+.c-s{color:var(--value-gold);font-weight:600}
+.c-s-high{color:var(--danger);font-weight:700;text-decoration:underline}
+.c-sighash{color:var(--danger);font-weight:900;background:rgba(220,53,69,0.12);padding:1px 3px;border-radius:3px}
+
+/* Breakdown table */
+.breakdown{width:100%;border-collapse:collapse;font-size:0.82rem}
+.breakdown th{text-align:left;padding:0.5rem 0.6rem;background:var(--field-bg);color:var(--midnight);font-size:0.75rem;border-bottom:1px solid var(--border)}
+.breakdown td{padding:0.5rem 0.6rem;border-bottom:1px solid rgba(0,0,0,0.05);vertical-align:top}
+.breakdown .mono{font-family:'Courier New',monospace;font-size:0.8rem;word-break:break-all}
+.breakdown .field-name{font-weight:700;white-space:nowrap}
+.breakdown .note{font-size:0.75rem;color:var(--warm-gray);margin-top:0.15rem}
+.breakdown .warn{font-size:0.75rem;color:var(--danger);font-weight:600;margin-top:0.15rem}
+.breakdown .ok{font-size:0.75rem;color:var(--success);font-weight:600;margin-top:0.15rem}
+
+.color-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:0.4rem;vertical-align:middle}
+.dot-seq{background:var(--midnight)}
+.dot-len{background:var(--varint-teal)}
+.dot-r{background:var(--version-blue)}
+.dot-s{background:var(--value-gold)}
+.dot-sighash{background:var(--danger)}
+
+.error-msg{color:var(--danger);font-weight:600;font-size:0.85rem;padding:1rem}
+.hidden{display:none}
+
+.legend{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:0.75rem;margin-bottom:1rem;color:var(--warm-gray)}
+.legend-item{display:flex;align-items:center;gap:0.3rem}
+.legend-swatch{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,0.1)}
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1><span class="accent">🔬</span> DER Signature Autopsy</h1>
+</div>
+<div class="container">
+
+  <div class="input-area">
+    <label for="sig-input">Hex-encoded DER signature (with or without sighash byte):</label>
+    <textarea id="sig-input" placeholder="Paste a DER signature in hex...">304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901</textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-parse" onclick="parse()">Parse Signature</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen()">Load Block 170 Specimen</button>
+    </div>
+  </div>
+
+  <div id="results" class="hidden">
+    <!-- Hex view -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span>Color-coded Hex</span>
+        <span class="meta" id="hex-meta"></span>
+      </div>
+      <div class="panel-body">
+        <div class="legend">
+          <div class="legend-item"><div class="legend-swatch" style="background:var(--midnight)"></div>Tags (0x30, 0x02)</div>
+          <div class="legend-item"><div class="legend-swatch" style="background:var(--varint-teal)"></div>Length bytes</div>
+          <div class="legend-item"><div class="legend-swatch" style="background:var(--version-blue)"></div>r value</div>
+          <div class="legend-item"><div class="legend-swatch" style="background:var(--value-gold)"></div>s value</div>
+          <div class="legend-item"><div class="legend-swatch" style="background:var(--danger)"></div>Sighash byte</div>
+        </div>
+        <div class="hex-view" id="hex-view"></div>
+      </div>
+    </div>
+
+    <!-- Structured breakdown -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span>Structured Breakdown</span>
+        <span class="meta" id="breakdown-meta"></span>
+      </div>
+      <div class="panel-body">
+        <table class="breakdown" id="breakdown-table">
+          <thead><tr><th>Field</th><th>Hex</th><th>Bytes</th><th>Description</th></tr></thead>
+          <tbody id="breakdown-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="error" class="panel hidden">
+    <div class="panel-body error-msg" id="error-msg"></div>
+  </div>
+
+</div>
+
+<script>
+const SPECIMEN = '304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901';
+
+const SIGHASH_NAMES = {
+  0x01: 'SIGHASH_ALL', 0x02: 'SIGHASH_NONE', 0x03: 'SIGHASH_SINGLE',
+  0x81: 'SIGHASH_ALL|ANYONECANPAY', 0x82: 'SIGHASH_NONE|ANYONECANPAY', 0x83: 'SIGHASH_SINGLE|ANYONECANPAY'
+};
+
+// secp256k1 order / 2 for high-S check
+const HALF_ORDER = BigInt('0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0');
+
+function hexToBytes(hex) {
+  hex = hex.replace(/\s/g, '').toLowerCase();
+  if (hex.length % 2 !== 0) throw new Error('Odd number of hex characters');
+  if (!/^[0-9a-f]+$/.test(hex)) throw new Error('Invalid hex characters');
+  const bytes = [];
+  for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+  return bytes;
+}
+
+function bytesToHex(bytes) {
+  return bytes.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function loadSpecimen() {
+  document.getElementById('sig-input').value = SPECIMEN;
+  parse();
+}
+
+function parse() {
+  const raw = document.getElementById('sig-input').value.trim();
+  const errEl = document.getElementById('error');
+  const errMsg = document.getElementById('error-msg');
+  const results = document.getElementById('results');
+
+  errEl.classList.add('hidden');
+  results.classList.add('hidden');
+
+  let bytes;
+  try {
+    bytes = hexToBytes(raw);
+  } catch(e) {
+    errMsg.textContent = 'Error: ' + e.message;
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  if (bytes.length < 8) {
+    errMsg.textContent = 'Error: Signature too short (minimum 8 bytes for a valid DER encoding)';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const parsed = parseDER(bytes);
+    renderResults(bytes, parsed);
+    results.classList.remove('hidden');
+  } catch(e) {
+    errMsg.textContent = 'Parse error: ' + e.message;
+    errEl.classList.remove('hidden');
+  }
+}
+
+function parseDER(bytes) {
+  let pos = 0;
+  const result = { regions: [] };
+
+  // 0x30 SEQUENCE tag
+  if (bytes[pos] !== 0x30) throw new Error('Expected 0x30 SEQUENCE tag at byte 0, got 0x' + bytes[pos].toString(16));
+  result.regions.push({ start: pos, len: 1, type: 'seq', label: 'SEQUENCE tag' });
+  pos++;
+
+  // Total length
+  const totalLen = bytes[pos];
+  result.totalLen = totalLen;
+  result.regions.push({ start: pos, len: 1, type: 'len', label: 'Total length' });
+  pos++;
+
+  const derEnd = pos + totalLen;
+  const hasSighash = bytes.length > derEnd;
+
+  // 0x02 INTEGER tag for r
+  if (bytes[pos] !== 0x02) throw new Error('Expected 0x02 INTEGER tag for r at byte ' + pos);
+  result.regions.push({ start: pos, len: 1, type: 'int', label: 'INTEGER tag (r)' });
+  pos++;
+
+  // r length
+  const rLen = bytes[pos];
+  result.rLen = rLen;
+  result.regions.push({ start: pos, len: 1, type: 'rlen', label: 'r length' });
+  pos++;
+
+  // r value
+  const rBytes = bytes.slice(pos, pos + rLen);
+  result.r = rBytes;
+  result.rPadded = rBytes[0] === 0x00 && rLen > 1;
+  result.regions.push({ start: pos, len: rLen, type: 'r', label: 'r value', padded: result.rPadded });
+  pos += rLen;
+
+  // 0x02 INTEGER tag for s
+  if (bytes[pos] !== 0x02) throw new Error('Expected 0x02 INTEGER tag for s at byte ' + pos);
+  result.regions.push({ start: pos, len: 1, type: 'int', label: 'INTEGER tag (s)' });
+  pos++;
+
+  // s length
+  const sLen = bytes[pos];
+  result.sLen = sLen;
+  result.regions.push({ start: pos, len: 1, type: 'slen', label: 's length' });
+  pos++;
+
+  // s value
+  const sBytes = bytes.slice(pos, pos + sLen);
+  result.s = sBytes;
+  // High-S check
+  const sHex = bytesToHex(sBytes);
+  const sVal = BigInt('0x' + sHex);
+  result.highS = sVal > HALF_ORDER;
+  result.sPadded = sBytes[0] === 0x00 && sLen > 1;
+  result.regions.push({ start: pos, len: sLen, type: 's', label: 's value', highS: result.highS });
+  pos += sLen;
+
+  // Sighash byte
+  result.hasSighash = hasSighash;
+  if (hasSighash) {
+    result.sighashByte = bytes[pos];
+    result.sighashName = SIGHASH_NAMES[bytes[pos]] || 'Unknown (0x' + bytes[pos].toString(16) + ')';
+    result.regions.push({ start: pos, len: 1, type: 'sighash', label: 'Sighash byte' });
+    pos++;
+  }
+
+  result.totalBytes = pos;
+  return result;
+}
+
+function renderResults(bytes, parsed) {
+  // Hex view
+  const hexView = document.getElementById('hex-view');
+  let hexHtml = '';
+
+  // Build a map: byte index -> type
+  const byteMap = new Array(bytes.length).fill('unknown');
+  parsed.regions.forEach(r => {
+    for (let i = r.start; i < r.start + r.len; i++) {
+      byteMap[i] = r.type;
+      // Special: first byte of r if padded
+      if (r.type === 'r' && r.padded && i === r.start) byteMap[i] = 'r-pad';
+      if (r.type === 's' && r.highS) byteMap[i] = 's-high';
+    }
+  });
+
+  const classMap = {
+    'seq': 'c-seq', 'len': 'c-len', 'int': 'c-int', 'rlen': 'c-rlen',
+    'r': 'c-r', 'r-pad': 'c-r-pad', 'slen': 'c-slen', 's': 'c-s',
+    's-high': 'c-s-high', 'sighash': 'c-sighash'
+  };
+
+  for (let i = 0; i < bytes.length; i++) {
+    const hex = bytes[i].toString(16).padStart(2, '0');
+    const cls = classMap[byteMap[i]] || '';
+    hexHtml += `<span class="byte ${cls}">${hex}</span>`;
+    if (i < bytes.length - 1) hexHtml += ' ';
+  }
+  hexView.innerHTML = hexHtml;
+
+  const totalB = parsed.hasSighash ? parsed.totalLen + 2 + 1 : parsed.totalLen + 2;
+  document.getElementById('hex-meta').textContent = totalB + ' bytes total';
+
+  // Breakdown table
+  const tbody = document.getElementById('breakdown-body');
+  let rows = '';
+
+  rows += makeRow('<span class="color-dot dot-seq"></span>SEQUENCE tag', '30', 1,
+    'DER encoding starts with 0x30 identifying a SEQUENCE compound type.');
+
+  rows += makeRow('<span class="color-dot dot-len"></span>Total length', parsed.totalLen.toString(16).padStart(2,'0'), 1,
+    'Length of everything that follows (excluding this byte and the SEQUENCE tag). Value: ' + parsed.totalLen + ' bytes.');
+
+  rows += makeRow('<span class="color-dot dot-seq"></span>INTEGER tag (r)', '02', 1,
+    'DER INTEGER type tag for the r component of the ECDSA signature.');
+
+  rows += makeRow('<span class="color-dot dot-len"></span>r length', parsed.rLen.toString(16).padStart(2,'0'), 1,
+    'Length of r value: ' + parsed.rLen + ' bytes.' + (parsed.rPadded ? ' Includes 1 padding byte.' : ''));
+
+  let rNote = '';
+  if (parsed.rPadded) rNote = '<div class="note">⚠ Leading 0x00 padding byte present — the high bit of the next byte is set, so DER requires a zero pad to keep the integer positive.</div>';
+  rows += makeRow('<span class="color-dot dot-r"></span>r value', bytesToHex(parsed.r), parsed.rLen,
+    'The r component of the ECDSA signature (x-coordinate of ephemeral point R on the secp256k1 curve).' + rNote);
+
+  rows += makeRow('<span class="color-dot dot-seq"></span>INTEGER tag (s)', '02', 1,
+    'DER INTEGER type tag for the s component of the ECDSA signature.');
+
+  rows += makeRow('<span class="color-dot dot-len"></span>s length', parsed.sLen.toString(16).padStart(2,'0'), 1,
+    'Length of s value: ' + parsed.sLen + ' bytes.' + (parsed.sPadded ? ' Includes 1 padding byte.' : ''));
+
+  let sNote = '';
+  if (parsed.highS) sNote = '<div class="warn">⚠ HIGH-S value detected! BIP 62 / BIP 146 requires low-S. Miners will reject this in modern consensus rules. s must be ≤ secp256k1 order/2.</div>';
+  else sNote = '<div class="ok">✓ Low-S value — compliant with BIP 62 / BIP 146.</div>';
+  if (parsed.sPadded) sNote += '<div class="note">⚠ Leading 0x00 padding byte present.</div>';
+  rows += makeRow('<span class="color-dot dot-s"></span>s value', bytesToHex(parsed.s), parsed.sLen,
+    'The s component of the ECDSA signature.' + sNote);
+
+  if (parsed.hasSighash) {
+    rows += makeRow('<span class="color-dot dot-sighash"></span>Sighash byte',
+      parsed.sighashByte.toString(16).padStart(2,'0'), 1,
+      'Bitcoin-specific sighash flag appended after the DER encoding. Type: <strong>' + parsed.sighashName + '</strong> (0x' + parsed.sighashByte.toString(16).padStart(2,'0') + ').');
+  }
+
+  tbody.innerHTML = rows;
+  document.getElementById('breakdown-meta').textContent = parsed.hasSighash ? 'DER + sighash byte' : 'DER only (no sighash byte)';
+}
+
+function makeRow(name, hex, byteCount, desc) {
+  return `<tr>
+    <td class="field-name">${name}</td>
+    <td class="mono">${hex}</td>
+    <td style="text-align:center">${byteCount}</td>
+    <td>${desc}</td>
+  </tr>`;
+}
+
+// Auto-parse on load
+window.addEventListener('DOMContentLoaded', () => { parse(); });
+</script>
+</body>
+</html>

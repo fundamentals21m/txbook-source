@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 6: Pay to Script Hash (P2SH) — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH" class="active">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part II · The Classic Era</span>
+  <h1>Pay to Script Hash (P2SH)</h1>
+<div class="epigraph">"All problems in computer science can be solved by another level of indirection."<span class="source">—David Wheeler</span></div>
+<p class="lettrine">By early 2012, Bitcoin had a problem.  P2PKH gave every user an address—a compact, checksummed representation of their public key hash—but what if the spending conditions were more complex than a single signature?  A company that required two-of-three board approval for expenditures could construct a multisig script, but the <em>sender</em> would need to embed the full script—three public keys and all the associated opcodes—into the output's scriptPubKey.  For a 2-of-3 multisig with compressed keys, this meant 105 bytes in the scriptPubKey, compared to P2PKH's tidy 25.  The sender had to know the recipient's full script, not just an address.  There were no "multisig addresses."</p>
+<p>P2SH—Pay to Script Hash—solved this with exactly the level of indirection that David Wheeler prescribed.  Instead of embedding the full spending script in the output, <em>hash it</em>.  The scriptPubKey stores only the 20-byte hash of the script.  When the recipient spends the coins, they provide the full script (called the <strong>redeem script</strong>) in the scriptSig, along with whatever data the redeem script requires.  The network verifies that the provided script hashes to the stored value, then executes it.</p>
+<p>The result: every P2SH output is exactly 23 bytes, regardless of the complexity of the underlying script.  A simple single-signature and a 15-of-15 multisig look identical on-chain until they are spent.  And P2SH addresses—beginning with <code>3</code>—gave users a standard format for receiving funds into any script.</p>
+<div class="box history">
+<div class="box-title">BIP 16: The First Contentious Upgrade</div>
+<p>P2SH was proposed as BIP 16<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0016.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 16, &quot;Pay to Script Hash,&quot; https://github.com/bitcoin/bips/blob/master/bip-0016.mediawiki.">†</a></sup> by Gavin Andresen in January 2012.  An earlier proposal, OP_EVAL (BIP 12<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0012.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 12, &quot;OP_EVAL,&quot; https://github.com/bitcoin/bips/blob/master/bip-0012.mediawiki.  Withdrawn.">†</a></sup>, also by Andresen), would have added a general-purpose script evaluation opcode, but was withdrawn due to concerns about Turing-completeness and denial-of-service vectors.  A competing alternative, BIP 17<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0017.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 17, &quot;OP_CHECKHASHVERIFY (CHV),&quot; https://github.com/bitcoin/bips/blob/master/bip-0017.mediawiki.  Withdrawn.">†</a></sup> by Luke Dashjr, proposed a new opcode (OP_CHECKHASHVERIFY) but was also withdrawn.  BIP 16 took the narrowest approach: a special-case rule that applies only to scripts matching the exact pattern <code>OP_HASH160 <20 bytes> OP_EQUAL</code>.  The activation was contentious—some miners signaled opposition—but P2SH ultimately activated on April 1, 2012 at block height 173,805.</p>
+</div>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.1</span>The Specimen</h2>
+<p>Our specimen is a 2-of-3 multisig P2SH transaction from Block 450,000, mined on January 25, 2017.</p>
+<div class="specimen-hex" data-specimen="p2sh_450k"></div>
+<p>Txid:</p>
+<p><code>521f7c6781ced91da6cc8eb4c64b283d2e99f98627daf8a3a0c60432d8e8f601</code><sup class="footnote-ref"><a href="https://mempool.space/tx/521f7c6781ced91da6cc8eb4c64b283d2e99f98627daf8a3a0c60432d8e8f601" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/521f7c6781ced91da6cc8eb4c64b283d2e99f98627daf8a3a0c60432d8e8f601.">†</a></sup></p>
+<p>This is a single-input, two-output transaction.  The input spends a P2SH 2-of-3 multisig output, providing two of three required signatures plus the full redeem script.  Both outputs pay to new P2SH addresses (the "3-address" format).</p>
+<h2 id="the-p2sh-scriptpubkey"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.2</span>The P2SH ScriptPubKey</h2>
+<p>Every P2SH scriptPubKey is exactly 23 bytes:</p>
+<div class="box parsebox">
+<div class="box-title">P2SH ScriptPubKey Template</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Effect</strong></th></tr>
+<tr><td><code>a9</code></td><td><code>OP_HASH160</code></td><td>Hash top stack item</td></tr>
+<tr><td><code>14</code></td><td><code>OP_PUSHBYTES_20</code></td><td>Push next 20 bytes</td></tr>
+<tr><td><code><20 bytes></code></td><td><em>script hash</em></td><td>Expected Hash160 of redeem script</td></tr>
+<tr><td><code>87</code></td><td><code>OP_EQUAL</code></td><td>Push TRUE if equal</td></tr>
+</table>
+</div>
+<p>Our specimen's prevout scriptPubKey is: \[ <code>a9 14 </code><code>d0982dd3 91d674f1 01898e85 00586019 e01d9aa7</code>_script hash<code> 87</code> \]</p>
+<div class="box insight">
+<div class="box-title">23 Bytes for Any Complexity</div>
+<p>Compare the P2SH scriptPubKey (23 bytes) with the bare 2-of-3 multisig it replaces (105 bytes in the scriptPubKey alone).  Regardless of whether the redeem script contains a simple single-key check or a complex 15-of-15 multisig, the on-chain output is always 23 bytes.  The complexity is hidden until spending time—and the cost of revealing it is borne by the spender, not the sender.</p>
+</div>
+<h2 id="the-p2sh-scriptsig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.3</span>The P2SH ScriptSig</h2>
+<p>The P2SH scriptSig must contain <em>everything needed to satisfy the redeem script</em>, followed by the redeem script itself:</p>
+<div class="box parsebox">
+<div class="box-title">P2SH ScriptSig — Input 0 (253 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Element</strong></th><th><strong>Size</strong></th></tr>
+<tr><td><code>00</code></td><td><code>OP_0</code> (multisig dummy)</td><td>1 byte</td></tr>
+<tr><td><code>47</code></td><td><code>OP_PUSHBYTES_71</code></td><td>Push 71 bytes</td></tr>
+<tr><td><code>3044… f3201</code></td><td>DER signature 1 + SIGHASH</td><td>71 bytes</td></tr>
+<tr><td><code>48</code></td><td><code>OP_PUSHBYTES_72</code></td><td>Push 72 bytes</td></tr>
+<tr><td><code>3045… da4f01</code></td><td>DER signature 2 + SIGHASH</td><td>72 bytes</td></tr>
+<tr><td><code>4c</code></td><td><code>OP_PUSHDATA1</code></td><td>Next byte is length</td></tr>
+<tr><td><code>69</code></td><td>Length = 105</td><td>105-byte redeem script follows</td></tr>
+<tr><td><code>5221…53ae</code></td><td>Redeem script</td><td>105 bytes</td></tr>
+</table>
+</div>
+<p>Total: <span class="math" title="1 + 1 + 71 + 1 + 72 + 2 + 105 = 253">1 + 1 + 71 + 1 + 72 + 2 + 105 = 253</span> bytes.  The scriptSig is structured in two layers: first the <em>data</em> that satisfies the redeem script (the dummy byte and two signatures), then the <em>redeem script itself</em> as the final push.</p>
+<div class="box warning">
+<div class="box-title">The Dummy Byte</div>
+<p>The <code>00</code> at the start of the scriptSig is a consequence of the <code>OP_CHECKMULTISIG</code> off-by-one bug described in Chapter 2.  This opcode pops one more item from the stack than it should, so an extra dummy value must be provided.  BIP 147 (enforced since SegWit activation) requires this dummy to be exactly <code>OP_0</code>; any other value causes the transaction to be rejected.</p>
+</div>
+<h2 id="the-redeem-script"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.4</span>The Redeem Script</h2>
+<p>The 105-byte redeem script at the end of the scriptSig encodes a 2-of-3 multisig:</p>
+<div class="box parsebox">
+<div class="box-title">Redeem Script (105 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>52</code></td><td><code>OP_2</code></td><td><span class="math" title="m = 2">m = 2</span> signatures required</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>02ca355b…0de7</code></td><td>Public key 1</td><td>33 bytes</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>03e5fa93…495f</code></td><td>Public key 2</td><td>33 bytes</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>03ee6664… ec21</code></td><td>Public key 3</td><td>33 bytes</td></tr>
+<tr><td><code>53</code></td><td><code>OP_3</code></td><td><span class="math" title="n = 3">n = 3</span> keys total</td></tr>
+<tr><td><code>ae</code></td><td><code>OP_CHECKMULTISIG</code></td><td>Verify <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span></td></tr>
+</table>
+</div>
+<p>The redeem script is a self-contained Bitcoin Script.  It says: "of these three public keys, at least two must provide valid signatures."  The Hash160 of this 105-byte script is:</p>
+<p><code>d0982dd3 91d674f1 01898e85 00586019 e01d9aa7</code></p>
+<div class="box insight">
+<div class="box-title">Sender vs Receiver Responsibility</div>
+<p>In P2SH, the <strong>receiver</strong> constructs the redeem script and computes its hash.  They give the sender only the 20-byte hash (as a "3-address").  The sender creates an output locked to that hash without ever seeing the redeem script.  When the receiver later spends the output, they reveal the redeem script—and only then does the network learn the actual spending conditions.</p>
+</div>
+<h2 id="two-phase-evaluation"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.5</span>Two-Phase Evaluation</h2>
+<p>P2SH validation happens in two distinct phases.  This is the key innovation—and the source of its controversy.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.5.1</span>Phase 1: Hash Check</h3>
+<p>First, the node evaluates the scriptSig against the scriptPubKey as usual.  The scriptPubKey is <code>OP_HASH160 <hash> OP_EQUAL</code>.  The last item pushed by the scriptSig—the serialized redeem script—lands on top of the stack.  <code>OP_HASH160</code> hashes it, and <code>OP_EQUAL</code> compares the result to the stored hash.</p>
+<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Action</strong> | <strong>Stack</strong></p>
+<p>1–4 | ScriptSig pushes | OP_0, sig1, sig2, redeem | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>rs</code>]</p>
+<p>5 | <code>OP_HASH160</code> | Hash the redeem script | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>h</code>]</p>
+<p>6 | Push <code><hash></code> | Push expected hash | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>h</code>, <code>h'</code>]</p>
+<p>7 | <code>OP_EQUAL</code> | Compare hashes | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>TRUE</code>]</p>
+<p>If the hashes do not match, validation fails immediately—the redeem script is a forgery.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.5.2</span>Phase 2: Script Execution</h3>
+<p>Here is where P2SH departs from normal Script evaluation.  After Phase 1 succeeds, the node recognizes this as a P2SH transaction (because the scriptPubKey matched the exact <code>a9 14 … 87</code> pattern).  It then <em>deserializes</em> the redeem script and executes it as a new script, using the remaining items on the stack (everything below the redeem script) as its input.</p>
+<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Action</strong> | <strong>Stack</strong></p>
+<p> | <em>Start Phase 2</em> | Stack from Phase 1 (minus hash result) | [<code>0</code>, <code>s1</code>, <code>s2</code>]</p>
+<p>8 | <code>OP_2</code> | Push <span class="math" title="m = 2">m = 2</span> | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>2</code>]</p>
+<p>9–11 | Push keys | Push three 33-byte pubkeys | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>2</code>, <code>pk1</code>, <code>pk2</code>, <code>pk3</code>]</p>
+<p>12 | <code>OP_3</code> | Push <span class="math" title="n = 3">n = 3</span> | […, <code>3</code>]</p>
+<p>13 | <code>OP_CHECKMULTISIG</code> | Verify 2-of-3 | [<code>TRUE</code>]</p>
+<p><code>OP_CHECKMULTISIG</code> pops <span class="math" title="n + m + 3">n + m + 3</span> items from the stack: the dummy <code>OP_0</code>, the two signatures, the number 2, the three public keys, and the number 3.  It verifies that at least 2 of the 3 keys have valid corresponding signatures.  If so, it pushes <code>TRUE</code>.</p>
+<div class="box warning">
+<div class="box-title">P2SH Is a Special Rule, Not a Script Feature</div>
+<p>P2SH is <em>not</em> implemented as a Script opcode.  It is a consensus rule that triggers when the scriptPubKey matches a specific pattern.  This means P2SH cannot be nested—you cannot create a P2SH output whose redeem script is itself a P2SH script.  This was a deliberate design choice to keep validation simple and predictable.</p>
+</div>
+<h2 id="p2sh-addresses"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.6</span>P2SH Addresses</h2>
+<p>P2SH uses the same Base58Check encoding as P2PKH, but with version byte <code>05</code> instead of <code>00</code>:</p>
+<ol>
+<li>Hash160 the redeem script: <code>d0982dd3 91d674f1 01898e85 00586019 e01d9aa7</code></li>
+<li>Prepend version byte <code>05</code>: <code>05 d0982dd3… e01d9aa7</code> (21 bytes)</li>
+<li>Compute 4-byte SHA-256d checksum and append</li>
+<li>Base58-encode the 25-byte result</li>
+</ol>
+<p>Result: <code>3Lhxn2YXvoQzM2CvbVxQgrvYAYaswb9jK1</code></p>
+<p>The version byte <code>05</code> produces addresses beginning with <code>3</code> (on mainnet), distinguishing them from P2PKH's <code>1</code>-prefix addresses.  This lets wallets and users identify at a glance whether they are sending to a simple key hash or a script hash.</p>
+<div class="box history">
+<div class="box-title">BIP 13: The "3-Address" Standard</div>
+<p>BIP 13<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0013.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 13, &quot;Address Format for pay-to-script-hash,&quot; https://github.com/bitcoin/bips/blob/master/bip-0013.mediawiki.">†</a></sup>, also by Gavin Andresen, defined the address format for P2SH.  By assigning version byte <code>05</code>, all P2SH addresses start with <code>3</code>.  This was a deliberate visual signal: a "3-address" tells the sender that the recipient uses a more complex spending condition (multisig, timelock, or other script), but the sender does not need to know or care what it is.</p>
+</div>
+<h2 id="p2sh-size-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.7</span>P2SH Size Analysis</h2>
+<p>P2SH shifts the cost of complex scripts from output creation to spending:</p>
+<p><strong>Component</strong> | <strong>Bare 2-of-3</strong> | <strong>P2SH 2-of-3</strong></p>
+<p>scriptPubKey | 105 bytes | 23 bytes</p>
+<p>scriptSig | <span class="math" title="1 + 72 + 73 = 146">1 + 72 + 73 = 146</span> bytes | <span class="math" title="1 + 72 + 73 + 107 = 253">1 + 72 + 73 + 107 = 253</span> bytes</p>
+<p><strong>Lifecycle total</strong> | <strong>251 bytes</strong> | <strong>276 bytes</strong></p>
+<p>Like P2PKH, P2SH costs <em>more</em> total bytes.  The scriptPubKey shrinks by 82 bytes, but the scriptSig grows by 107 bytes (the redeem script and its push opcode).  But the UTXO-set savings are dramatic: 23 bytes vs 105 bytes, a <strong>78% reduction</strong> in the most expensive storage.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.8</span>What We Learned</h2>
+<ul>
+<li>P2SH replaces the full spending script with its <strong>20-byte Hash160</strong> in the scriptPubKey.</li>
+<li>The <strong>redeem script</strong> is revealed in the scriptSig when spending, along with the data needed to satisfy it.</li>
+<li>Validation is <strong>two-phase</strong>: first check the hash, then execute the deserialized redeem script.</li>
+<li>P2SH is a <strong>consensus-level special case</strong>, not a Script opcode.  It cannot be nested.</li>
+<li>P2SH addresses start with <code>3</code> (version byte <code>05</code>) and are always 23 bytes in the scriptPubKey.</li>
+<li>The most common P2SH use case is <strong>multisig</strong>, but P2SH can wrap <em>any</em> valid script—including timelocks, hash-lock contracts, and (after 2017) SegWit scripts.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">6.8.1</span>Looking Ahead</h3>
+<p>P2SH gave Bitcoin arbitrarily complex spending conditions behind a uniform 23-byte output.  But it also introduced a new cost: the full redeem script must be revealed on-chain when spending, adding significant weight to transactions.  In Chapter 7, we examine multisig in detail—both bare and P2SH-wrapped—exploring the <code>OP_CHECKMULTISIG</code> opcode, its famous off-by-one bug, and the <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> combinations that made P2SH indispensable.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What is the version byte for a mainnet P2SH address?</li>
+<li>How many bytes is a P2SH scriptPubKey?</li>
+<li>What three opcodes appear in every P2SH scriptPubKey?</li>
+<li>Why does the scriptSig begin with <code>OP_0</code>?</li>
+<li>What is the fee in our specimen, in satoshis?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Compute the Hash160 of the redeem script from our specimen.  Verify it matches the prevout's script hash (<code>d0982dd391d674f1\-01898e8500586019e01d9aa7</code>).</li>
+<li>Extract the three public keys from the redeem script.  How can you tell they are compressed?</li>
+<li>Compute the P2SH address for Output 0's script hash:</li>
+<p><code>3aa40fcb5b0f6b41c7eb67f8c2fc627da9d49b44</code>.</p>
+<li>What would the scriptSig size be for a 3-of-5 P2SH multisig with compressed keys?</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Explain why P2SH cannot be nested (a P2SH redeem script cannot itself be P2SH).  What would go wrong if it could?</li>
+<li>Why does P2SH use <code>OP_EQUAL</code> instead of <code>OP_EQUALVERIFY</code> in the scriptPubKey?</li>
+<li>Prove that a P2SH output reveals nothing about the spending conditions until the output is spent.</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li>P2SH-P2WPKH (Chapter 11) wraps a SegWit script inside a P2SH redeem script for backward compatibility.  Write out the full scriptSig for such a transaction.</li>
+<li>Compare the UTXO-set cost of 1 million bare 2-of-3 multisig outputs vs 1 million P2SH 2-of-3 outputs.</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>How does P2WSH (Chapter 10) differ from P2SH?  What hash function does it use, and why is the hash 32 bytes instead of 20?</li>
+<li>Taproot (Chapter 12) eliminates the need for P2SH in many cases.  Explain how a 2-of-3 multisig could be represented as a Taproot output without revealing the multisig structure.</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   <code>0x05</code>.</p>
+<p><strong>L2.</strong>   23 bytes: <code>a9 14</code> (2 bytes) + 20-byte script hash + <code>87</code> (1 byte).</p>
+<p><strong>L3.</strong>   <code>OP_HASH160</code> (<code>0xa9</code>), <code>OP_PUSHBYTES_20</code> (<code>0x14</code>), and <code>OP_EQUAL</code> (<code>0x87</code>).</p>
+<p><strong>L4.</strong>   The <code>OP_CHECKMULTISIG</code> off-by-one bug causes it to pop one extra item from the stack.  The dummy <code>OP_0</code> is consumed by this bug.  BIP 147 requires it to be exactly <code>OP_0</code> (not any other value) as a standardness and consensus rule.</p>
+<p><strong>L5.</strong>   <span class="math" title="25,605,948 - 24,500,000 - 1,043,948 = 62,000">25,605,948 - 24,500,000 - 1,043,948 = 62,000</span> satoshis.</p>
+<p><strong>H1.</strong>   The redeem script (105 bytes) starts with <code>52 21 02ca…</code> and ends with <code>… 53 ae</code>.</p>
+<ol>
+<li>SHA-256(105-byte redeem script) <span class="math" title="→">→</span> 32-byte intermediate hash.</li>
+<li>RIPEMD-160(32-byte hash) <span class="math" title="→">→</span> <code>d0982dd3 91d674f1 01898e85 00586019 e01d9aa7</code>.</li>
+</ol>
+<p>This matches the prevout script hash. <span class="math" title=""></span></p>
+<p><strong>H2.</strong>   The three public keys are:</p>
+<ol>
+<li><code>02ca355b567bff51c9b4a1c1590e25f685f8d12273efb7f7685a50e546786d0de7</code></li>
+<li><code>03e5fa93cffa7533c6b68906c4a9b8665f5167f3ed95b830328835ca4d39b6495f</code></li>
+<li><code>03ee6664f625e0a44fad0ad53ae1ecdc7c7239346b81514e8f87cfd2be4f8fec21</code></li>
+</ol>
+<p>They are compressed because each is 33 bytes and begins with <code>02</code> or <code>03</code> (the parity prefix for the <span class="math" title="y">y</span>-coordinate).  An uncompressed key would be 65 bytes starting with <code>04</code>.</p>
+<p><strong>H3.</strong>   Script hash <code>3aa40fcb5b0f6b41c7eb67f8c2fc627da9d49b44</code>:</p>
+<ol>
+<li>Prepend version <code>05</code>: <code>05 3aa40fcb… d49b44</code> (21 bytes).</li>
+<li>SHA-256d checksum (first 4 bytes): compute and append.</li>
+<li>Base58-encode: <strong><code>3735esnd2JiPEfZzanKeZf7gAH42kMGGir</strong></code> <span class="math" title=""></span></li>
+</ol>
+<p><strong>H4.</strong>   A 3-of-5 P2SH multisig scriptSig:</p>
+<ul>
+<li>OP_0 (dummy): 1 byte</li>
+<li>3 signatures: <span class="math" title="3 × (1 + 72) = 219">3 × (1 + 72) = 219</span> bytes (max)</li>
+<li>OP_PUSHDATA1 + length: 2 bytes</li>
+<li>Redeem script: <span class="math" title="1 + 5 × (1+33) + 1 + 1 = 173">1 + 5 × (1+33) + 1 + 1 = 173</span> bytes</li>
+</ul>
+<p>Total: <span class="math" title="1 + 219 + 2 + 173 = 395">1 + 219 + 2 + 173 = 395</span> bytes (max).</p>
+<p><strong>P1.</strong>   P2SH is a consensus rule that fires when the scriptPubKey matches <code>OP_HASH160 <20> OP_EQUAL</code>.  If the redeem script itself were P2SH (another <code>a9 14 … 87</code> pattern), Phase 2 would need to trigger <em>again</em> on the inner script—requiring recursive evaluation.  This was deliberately forbidden because: (a) recursion could enable unbounded computation depth, creating denial-of-service vectors; (b) it complicates validation logic for all nodes; (c) there is no practical use case that requires nesting, since a single P2SH layer can wrap arbitrarily complex scripts.</p>
+<p><strong>P2.</strong>   P2SH uses <code>OP_EQUAL</code> rather than <code>OP_EQUALVERIFY</code> because the P2SH consensus rule needs to examine the <em>result</em> of the comparison.  After Phase 1, the node checks whether the top stack item is TRUE to decide if Phase 2 should proceed.  If <code>OP_EQUALVERIFY</code> were used, the result would be consumed (VERIFY pops TRUE on success)—leaving nothing for the P2SH rule to inspect.  The two-phase model requires the hash-check result to remain on the stack.</p>
+<p><strong>P3.</strong>   A P2SH scriptPubKey contains only <code>OP_HASH160 <20-byte hash> OP_EQUAL</code>.  The 20-byte hash is the Hash160 of the redeem script, which is a preimage-resistant one-way function.  Given only the hash, an observer cannot determine: (a) how many keys are involved, (b) what the threshold is (<span class="math" title="m">m</span>-of-<span class="math" title="n">n</span>), (c) whether timelocks or other conditions exist, or (d) the total size of the script.  All P2SH outputs look identical: 23 bytes in the same format.  Only when the output is spent does the scriptSig reveal the redeem script. <span class="math" title=""></span></p>
+<p><strong>C1.</strong>   A P2SH-P2WPKH scriptSig contains only the redeem script (no signatures—those move to the witness):</p>
+<p style="text-align:center"><code><push 22 bytes> 00 14 <20-byte witness program></code></p>
+<p>The redeem script is <code>00 14 <20-byte key hash></code> (22 bytes), which is the P2WPKH witness program.  The scriptSig pushes this 22-byte script.  Total scriptSig: <span class="math" title="1 + 22 = 23">1 + 22 = 23</span> bytes.  The actual signature and public key appear in the segregated witness field.</p>
+<p><strong>C2.</strong></p>
+<ul>
+<li>1M bare 2-of-3 outputs: <span class="math" title="1,000,000 × 105 = 105,000,000">1,000,000 × 105 = 105,000,000</span> bytes <span class="math" title="≈ 100.1">≈ 100.1</span> MiB.</li>
+<li>1M P2SH 2-of-3 outputs: <span class="math" title="1,000,000 × 23 = 23,000,000">1,000,000 × 23 = 23,000,000</span> bytes <span class="math" title="≈ 21.9">≈ 21.9</span> MiB.</li>
+<li>Savings: <span class="math" title="82,000,000">82,000,000</span> bytes <span class="math" title="≈ 78.2">≈ 78.2</span> MiB, a 78.1% reduction.</li>
+</ul>
+<p><strong>B1.</strong>   P2WSH uses SHA-256 (not Hash160) to hash the witness script, producing a 32-byte hash instead of 20.  The longer hash provides <span class="math" title="2^128">2^128</span> collision resistance (vs <span class="math" title="2^80">2^80</span> for Hash160's 20-byte output), which matters because P2SH's 20-byte hash is vulnerable to birthday attacks—a 2-of-2 multisig counterparty could theoretically find a colliding script with <span class="math" title=""></span><span class="math" title="2^80">2^80</span> work.  The P2WSH scriptPubKey is <code>OP_0 <32-byte SHA-256 hash></code> (34 bytes).</p>
+<p><strong>B2.</strong>   In Taproot, a 2-of-3 multisig can be split into three 2-of-2 key combinations (<span class="math" title="32 = 3">32 = 3</span> pairs).  Each pair is aggregated into a single Schnorr public key using MuSig2.  The three aggregated keys form three script leaves in a Taproot Merkle tree.  The output looks like a standard P2TR key-path output (34 bytes)—indistinguishable from a single-signature spend.  If two of three participants cooperate, they can spend via the corresponding script leaf, revealing only that leaf (not the others).  In the best case (key-path spend via a designated quorum), the multisig is completely invisible on-chain.</p>
+  <div class="chapter-nav">
+    <a href="ch05.html">← Ch. 5</a>
+    <a href="ch07.html">Ch. 7 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

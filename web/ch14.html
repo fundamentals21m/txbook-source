@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 14: OP_RETURN: Data on the Blockchain — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN" class="active">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part V · Special Transactions</span>
+  <h1>OP_RETURN: Data on the Blockchain</h1>
+<div class="epigraph">"The OP_RETURN change creates a provably-prunable output, to avoid data storage schemes—some of which were already deployed—that were storing arbitrary data such as images as forever-unspendable TX outputs, bloating bitcoin's UTXO database."<span class="source">—Bitcoin Core 0.9.0 Release Notes, March 2014</span></div>
+<p class="lettrine">The blockchain is a ledger, not a filing cabinet.  Every byte stored on-chain is replicated across tens of thousands of nodes, validated by every full node forever, and can never be deleted.  Yet from Bitcoin's earliest days, people have found ways to embed arbitrary data alongside financial transactions—love notes, political statements, images, and entire protocols.</p>
+<p>The question was never <em>whether</em> people would embed data on-chain.  They were already doing it before Bitcoin Core 0.9.0—hiding messages in fake addresses, stuffing data into multisig scripts, and creating forever-unspendable outputs that bloated every node's UTXO set.  The question was whether to provide a <strong>clean, prunable channel</strong> for data, or force it underground where it does more damage.</p>
+<p><code>OP_RETURN</code> was Bitcoin's answer: a designated opcode that makes an output <strong>provably unspendable</strong>.  Nodes can safely prune OP_RETURN outputs from their UTXO set—the data is stored in the blockchain history but doesn't consume memory in the critical set of spendable coins.</p>
+<p>Our specimen is a declaration of love, etched permanently into block 308,570 on a summer day in 2014.</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.1</span>The Specimen</h2>
+<div class="specimen-hex" data-specimen="opreturn_308k"></div>
+<p>Txid:<sup class="footnote-ref"><a href="https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684.">†</a></sup></p>
+<p><code>8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684</code></p>
+<p><strong>Field</strong> | <strong>Value</strong> | <strong>Notes</strong></p>
+<p>Block | 308,570 | June 30, 2014</p>
+<p>Version | 1 | Legacy</p>
+<p>Inputs | 1 | P2PKH (uncompressed key)</p>
+<p>Outputs | 2 | OP_RETURN + P2PKH change</p>
+<p>OP_RETURN data | 19 bytes | "charley loves heidi"</p>
+<p>Total size | 254 bytes | Legacy format (no witness)</p>
+<p>Weight | 1,016 WU | <span class="math" title="254 × 4">254 × 4</span> (all non-witness)</p>
+<p>Fee | 20,000 sats | 78.7 sat/byte</p>
+<h2 id="the-op-return-output"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.2</span>The OP_RETURN Output</h2>
+<p>The heart of this transaction is Output 0—the OP_RETURN:</p>
+<div class="box parsebox">
+<div class="box-title">OP_RETURN Output Anatomy</div>
+<p><code class="hex-inline">00 00 00 00 00 00 00 00</code></p>
+<p><code class="hex-inline">15</code></p>
+<p><code class="hex-inline">6a</code></p>
+<p><code class="hex-inline">13</code></p>
+<p><code class="hex-inline">63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code></p>
+<p><br> </p>
+<table>
+<tr><th>OutputGreen8pt8pt</th><th><code>00...00</code></th><th>8 bytes</th><th>Value: 0 sats</th></tr>
+<tr><th>VarintTeal8pt8pt</th><th><code>15</code></th><th>1 byte</th><th>Script length: 21 bytes</th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>6a</code></th><th>1 byte</th><th><code>OP_RETURN</code></th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>13</code></th><th>1 byte</th><th><code>OP_PUSHBYTES_19</code></th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>63...69</code></th><th>19 bytes</th><th>"charley loves heidi" (ASCII)</th></tr>
+</table>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.2.1</span>The Zero Value</h3>
+<p>An OP_RETURN output always carries <strong>zero satoshis</strong>.  Any value assigned to it would be permanently destroyed—the output can never be spent.  While Bitcoin consensus allows non-zero OP_RETURN values (they're simply burned), all standard node policies reject OP_RETURN outputs with non-zero values as wasteful.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.2.2</span>The Opcode</h3>
+<p><code>OP_RETURN</code> (<code>0x6a</code>) immediately <strong>terminates script execution with failure</strong>.  When the Script interpreter encounters this opcode, it does not evaluate any further bytes—the script fails unconditionally.  This makes the output <strong>provably unspendable</strong>: no combination of witness data, scriptSig, or future opcodes can ever satisfy a script that begins with <code>OP_RETURN</code>.</p>
+<div class="box insight">
+<div class="box-title">Provably Unspendable = Prunable</div>
+<p>Because no valid spending transaction can ever reference an OP_RETURN output, full nodes can safely <strong>prune</strong> these outputs from their UTXO set.  The transaction remains in the blockchain history (and is replicated by all archival nodes), but the output never occupies space in the critical in-memory set of spendable coins.  This is the key insight: OP_RETURN is <em>cheaper for the network</em> than alternatives like fake addresses, because fake addresses create UTXO entries that can never be cleaned up.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.2.3</span>The Data Payload</h3>
+<p>After <code>OP_RETURN</code>, the remaining bytes are arbitrary data.  The Script interpreter never evaluates them—it already failed at the <code>OP_RETURN</code>.  The push opcode (<code>0x13</code> = push 19 bytes) is a convention, not a requirement: nodes parse it as valid Script syntax, but the bytes after <code>OP_RETURN</code> are effectively opaque data.</p>
+<p>Our specimen's 19 bytes decode to ASCII:</p>
+<p><code>63</code> | <code>68</code> | <code>61</code> | <code>72</code> | <code>6c</code> | <code>65</code> | <code>79</code> | <code>20</code> | <code>6c</code> | <code>6f</code> | <code>76</code> | <code>65</code> | <code>73</code> | <code>20</code> | <code>68</code> | <code>65</code> | <code>69</code> | <code>64</code> | <code>69</code></p>
+<p><code>c</code> | <code>h</code> | <code>a</code> | <code>r</code> | <code>l</code> | <code>e</code> | <code>y</code> | <code>)
+    text = text.replace("'", \ </code> | <code>l</code> | <code>o</code> | <code>v</code> | <code>e</code> | <code>s</code> | <code>)
+    text = text.replace("'", \ </code> | <code>h</code> | <code>e</code> | <code>i</code> | <code>d</code> | <code>i</code></p>
+<p>A love note, immortalized across every Bitcoin full node on Earth.</p>
+<h2 id="the-data-limit"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.3</span>The Data Limit</h2>
+<p>OP_RETURN's data capacity has evolved through three stages:</p>
+<p><strong>Version</strong> | <strong>Date</strong> | <strong>Limit (scriptPubKey)</strong></p>
+<p>0.9.0 | March 2014 | 40 bytes (first standardization)</p>
+<p>0.11.0+ | July 2015 | 83 bytes (<span class="math" title="≈">≈</span>80 bytes of data)</p>
+<p>The 83-byte limit is a <strong>relay policy</strong>, not a consensus rule.  Miners can include OP_RETURN outputs of any size in their blocks—but standard Bitcoin Core nodes will not relay transactions with OP_RETURN data exceeding 83 bytes (the total scriptPubKey size, including the opcode and push bytes).<sup class="footnote-ref" title="The relay policy is defined by MAX_OP_RETURN_RELAY in Bitcoin Core&#39;s policy/policy.h.  Miners can override this with -datacarriersize.">†</sup></p>
+<div class="box warning">
+<div class="box-title">Policy <span class="math" title="≠">≠</span> Consensus</div>
+<p>Many features described in this book are <strong>relay policies</strong>—rules that nodes enforce when deciding which transactions to forward to peers—rather than consensus rules.  OP_RETURN's 83-byte limit, the "dust" threshold, and opt-in RBF signaling are all relay policies, not protocol law.  The distinction matters: a miner can include a 1,000-byte OP_RETURN in a block, and every node will accept it.  They just won't relay it.</p>
+</div>
+<h2 id="before-op-return-creative-abuses"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.4</span>Before OP_RETURN: Creative Abuses</h2>
+<p>OP_RETURN solved a problem that was already entrenched.  Before 2014, data-embedding schemes used two techniques that were far worse for the network:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.4.1</span>Fake Addresses</h3>
+<p>The simplest trick: encode 20 bytes of arbitrary data as a <strong>fake Hash160</strong> in a P2PKH output: \[ <code>OP_DUP</code> <code>OP_HASH160</code> <code><20 bytes of data></code>_looks like a hash, but isn't <code>OP_EQUALVERIFY</code> <code>OP_CHECKSIG</code> \]</p>
+<p>This creates a valid-looking P2PKH output that no one can ever spend (no key hashes to that value).  But unlike OP_RETURN, nodes <strong>cannot prune it</strong>—the output appears spendable, so it sits in the UTXO set forever, consuming memory on every full node.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.4.2</span>Multisig Data Embedding</h3>
+<p>More sophisticated: encode data in the public key slots of a bare multisig output.  A 1-of-3 multisig can carry <span class="math" title="3 × 33 = 99">3 × 33 = 99</span> bytes of data disguised as compressed public keys: \[ <code>OP_1</code> <code><33B data></code> <code><33B data></code> <code><33B data></code>_fake "keys" containing data <code>OP_3</code> <code>OP_CHECKMULTISIG</code> \]</p>
+<p>Again, the output is unspendable (no corresponding private keys), but it pollutes the UTXO set.  This was the technique used by early Counterparty transactions.</p>
+<div class="box history">
+<div class="box-title">The Blockchain as Public Record</div>
+<p>The impulse to inscribe permanent records on Bitcoin predates OP_RETURN by years.  The Bitcoin blockchain contains the <em>WikiLeaks Cablegate</em> archive (embedded in 2011 using transaction metadata), tributes to the deceased, marriage proposals, and the complete text of Satoshi's whitepaper (reassembled from multi-signature outputs).  OP_RETURN did not enable this impulse—it merely channeled it into a form less harmful to the network.</p>
+</div>
+<h2 id="protocols-built-on-op-return"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.5</span>Protocols Built on OP_RETURN</h2>
+<p>OP_RETURN's 80 bytes of structured data became the foundation for several major protocols:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.5.1</span>Omni Layer (USDT)</h3>
+<p>The Omni Layer (originally Mastercoin, launched 2013) uses OP_RETURN to embed token operations—issuance, transfer, and exchange offers.  An Omni OP_RETURN begins with the 4-byte marker <code>6f6d6e69</code> ("omni" in ASCII), followed by a structured payload encoding the token ID, amount, and operation type.</p>
+<p>For years, USDT (Tether) on Omni was the <strong>most common OP_RETURN protocol on Bitcoin</strong>—driving significant transaction volume and fee revenue.  Each USDT transfer appeared on-chain as a regular Bitcoin transaction with an OP_RETURN carrying the Omni payload, plus a small "dust" output to the recipient's address.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.5.2</span>OpenTimestamps</h3>
+<p>OpenTimestamps aggregates thousands of timestamp requests into a single Merkle tree, then commits the root hash to the blockchain via one OP_RETURN output.  A single 32-byte Merkle root can commit an unlimited number of documents to a specific point in time.</p>
+<p>To verify a timestamp, the service provides a Merkle proof: the sequence of sibling hashes from the document's leaf to the on-chain root.  Anyone can independently verify the proof in <span class="math" title="O( n)">O( n)</span> hash operations—an elegant use of OP_RETURN's limited space.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.5.3</span>Counterparty</h3>
+<p>Counterparty (launched 2014) encodes asset creation and decentralized exchange operations in OP_RETURN data, identified by the prefix <code>434e545250525459</code> ("CNTRPRTY" in ASCII).  Counterparty transactions encode token issuances, transfers, and decentralized exchange orders—enabling an asset layer on Bitcoin without any consensus changes.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.5.4</span>Witness Commitment</h3>
+<p>As we saw in Chapter 14, every modern coinbase transaction contains a SegWit witness commitment in an OP_RETURN output with the magic prefix <code>aa21a9ed</code>.  This is perhaps the most critical use of OP_RETURN in Bitcoin: it binds witness data to the block header, ensuring that stripping witness data invalidates the commitment.</p>
+<h2 id="op-return-vs-witness-embedding"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.6</span>OP_RETURN vs.\ Witness Embedding</h2>
+<p>OP_RETURN has an 83-byte limit and costs 4 WU per byte (non-witness data).  The Taproot upgrade (Part IV) opened a different channel for data: the <strong>witness field</strong>, where data costs only 1 WU per byte.  This witness discount is the foundation of the Ordinals inscription protocol (Chapter 19):</p>
+<p> | <strong>OP_RETURN</strong> | <strong>Witness embedding</strong></p>
+<p>Maximum data | <span class="math" title=""></span>80 bytes | <span class="math" title=""></span>400 KB (block weight)</p>
+<p>Cost per byte | 4 WU | 1 WU</p>
+<p>UTXO impact | None (prunable) | None (witness only)</p>
+<p>Use case | Protocol tags, hashes | Images, media, code</p>
+<p>Ordinals inscriptions use an <code>OP_FALSE OP_IF …\ OP_ENDIF</code> envelope in the witness, storing content types and data as push operations inside a dead code branch.  Because witness data is discounted 4:1, a single inscription can embed <span class="math" title=""></span>400 KB of data at one-quarter the cost of equivalent non-witness storage.  Chapter 19 examines this mechanism in detail.</p>
+<h2 id="weight-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.7</span>Weight Analysis</h2>
+<p>Our specimen is a legacy transaction (no SegWit marker/flag, no witness).  All bytes are non-witness data:</p>
+<p><strong>Component</strong> | <strong>Bytes</strong> | <strong>Notes</strong></p>
+<p>Version | 4 B | </p>
+<p>Input count | 1 B | </p>
+<p>Input (txid + vout + scriptSig + seq) | 180 B | 32+4+1+139+4</p>
+<p>Output count | 1 B | </p>
+<p>Output 0 (OP_RETURN) | 30 B | 8+1+21</p>
+<p>Output 1 (P2PKH change) | 34 B | 8+1+25</p>
+<p>Locktime | 4 B | </p>
+<p>Total | 254 B | All non-witness</p>
+<p>Weight | 1,016 WU | <span class="math" title="254 × 4">254 × 4</span></p>
+<p>vsize | 254 vB | <span class="math" title="= 1,016 / 4">= 1,016 / 4</span></p>
+<p>The OP_RETURN output contributes 30 bytes (120 WU) to the transaction.  Of those, 21 bytes are the scriptPubKey (<code>OP_RETURN</code> + push opcode + 19 bytes of ASCII data), and the rest is the 8-byte zero value and 1-byte script length.</p>
+<div class="box insight">
+<div class="box-title">The Uncompressed Key Tax</div>
+<p>Our specimen uses a 65-byte <strong>uncompressed</strong> public key, which was still common in mid-2014.  A compressed key (33 bytes) would save 32 bytes in the scriptSig, reducing the total from 254 to 222 bytes.  The OP_RETURN output itself (30 bytes) is only 12% of the transaction—the uncompressed key is the real space consumer.  Modern wallets exclusively use compressed keys (or Taproot's 32-byte x-only keys), making this inefficiency a relic of early Bitcoin.</p>
+</div>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.8</span>What We Learned</h2>
+<ul>
+<li><code>OP_RETURN</code> (<code>0x6a</code>) makes an output <strong>provably unspendable</strong>: the Script interpreter fails immediately, and no spending transaction can ever satisfy it.</li>
+<li>OP_RETURN outputs carry <strong>zero value</strong> and can be safely <strong>pruned from the UTXO set</strong>—they never consume memory in the set of spendable coins.</li>
+<li>The data limit is <strong>83 bytes</strong> (80 data + opcode + push bytes), enforced by relay policy, not consensus.</li>
+<li>Before OP_RETURN, data was embedded via <strong>fake addresses</strong> and <strong>multisig abuse</strong>—both polluting the UTXO set permanently.</li>
+<li>Major protocols built on OP_RETURN include <strong>Omni Layer</strong> (USDT), <strong>OpenTimestamps</strong>, <strong>Counterparty</strong>, and the <strong>SegWit witness commitment</strong>.</li>
+<li>Taproot's witness discount (1 WU/byte vs 4 WU/byte) opened a new data channel, enabling <strong>Ordinals inscriptions</strong> at far greater capacity than OP_RETURN.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">14.8.1</span>Looking Ahead</h3>
+<p>OP_RETURN and data embedding are atemporal—they exist across every era of Bitcoin.  Chapter 16 introduces a different dimension of transaction anatomy: <strong>time</strong>.  Timelocks make transactions programmable in time, enabling everything from delayed payments to Lightning Network channels.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What does <code>OP_RETURN</code> do when the Script interpreter encounters it?</li>
+<li>Why does an OP_RETURN output always carry zero satoshis?</li>
+<li>What is the maximum OP_RETURN data size in bytes?  Is this a consensus rule or a relay policy?</li>
+<li>Why is OP_RETURN better for the network than embedding data in fake P2PKH addresses?</li>
+<li>Decode the ASCII message from the hex bytes: <code>63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code>.</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Parse our specimen's OP_RETURN output byte by byte.  Identify the value, script length, opcode, push length, and data.  Verify the script length matches the actual byte count.</li>
+<li>Compute the fee rate for our specimen.  Given 254 bytes, weight 1,016 WU, and fee 20,000 sats, express the fee in both sat/byte and sat/WU.</li>
+<li>Construct a raw OP_RETURN scriptPubKey for the message "Hello, Bitcoin!" (15 ASCII characters).  Write the complete hex including the opcode and push byte.</li>
+<li>Our specimen uses an uncompressed public key (65 bytes).  If a compressed key (33 bytes) were used instead, what would be the new scriptSig length, total transaction size, and weight?</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Explain why embedding data in fake P2PKH addresses is "more expensive" for the network than OP_RETURN, even though the on-chain size may be similar.  Consider UTXO set growth, node memory, and initial block download.</li>
+<li>The OP_RETURN relay limit is 83 bytes for the entire scriptPubKey.  What is the maximum number of ASCII characters that can fit in a single OP_RETURN output?  Account for the <code>OP_RETURN</code> byte and the push opcode(s).</li>
+<li>Could a miner include an OP_RETURN output with 1,000 bytes of data in a valid block?  Would other nodes accept it?  Would other nodes relay transactions with such outputs?  Explain the distinction.</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li><strong>Omni Layer.</strong>   Explain how USDT transfers work on the Omni protocol.  What goes in the OP_RETURN?  Why does the transaction also need a small "dust" output to the recipient?</li>
+<li><strong>OpenTimestamps.</strong>   How does OpenTimestamps use a single 40-byte OP_RETURN to timestamp thousands of documents?  What cryptographic structure makes this possible?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>Chapter 19 covers Ordinals inscriptions, which embed data in the <strong>witness</strong> rather than in OP_RETURN.  Why does the witness discount make this economically viable for large data (images, media)?  What is the approximate maximum inscription size?</li>
+<li>The Runes protocol (Chapter 20) uses OP_RETURN with a specific tag (<code>OP_PUSHNUM_13</code>).  Why would a new protocol choose OP_RETURN over witness embedding?  What advantages does OP_RETURN offer for structured, small-payload protocols?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   <code>OP_RETURN</code> immediately terminates script execution with failure.  The script is unconditionally invalid, making the output provably unspendable.  No combination of input data can ever satisfy a script beginning with <code>OP_RETURN</code>.</p>
+<p><strong>L2.</strong>   Any satoshis sent to an OP_RETURN output are permanently destroyed—the output can never be spent, so the value is irrecoverable.  While consensus allows non-zero values (they're simply burned), standard relay policy rejects them.  Setting the value to zero avoids wasting bitcoin.</p>
+<p><strong>L3.</strong>   The maximum scriptPubKey size for a standard OP_RETURN is 83 bytes (relay policy in Bitcoin Core, set by <code>MAX_OP_RETURN_RELAY</code>).  This is <strong>not</strong> a consensus rule—miners can include larger OP_RETURN outputs in blocks, and all nodes will accept those blocks as valid.  However, transactions with OP_RETURN scriptPubKeys exceeding 83 bytes will not be relayed by standard nodes.</p>
+<p><strong>L4.</strong>   OP_RETURN outputs are <strong>provably unspendable</strong>, so nodes can prune them from the UTXO set.  Fake P2PKH addresses create outputs that <em>appear</em> spendable (the node cannot know the Hash160 is fake), so they remain in the UTXO set forever, consuming memory on every full node.  OP_RETURN explicitly marks data outputs as non-financial, allowing the network to handle them efficiently.</p>
+<p><strong>L5.</strong>   Reading each hex byte as ASCII: <code>63</code>=c, <code>68</code>=h, <code>61</code>=a, <code>72</code>=r, <code>6c</code>=l, <code>65</code>=e, <code>79</code>=y, <code>20</code>=(space), <code>6c</code>=l, <code>6f</code>=o, <code>76</code>=v, <code>65</code>=e, <code>73</code>=s, <code>20</code>=(space), <code>68</code>=h, <code>65</code>=e, <code>69</code>=i, <code>64</code>=d, <code>69</code>=i.  The message is: "<strong>charley loves heidi</strong>".</p>
+<p><strong>H1.</strong>   Output 0:</p>
+<ul>
+<li><code>00 00 00 00 00 00 00 00</code>: Value = 0 sats (8 bytes)</li>
+<li><code>15</code>: Script length = 21 bytes (1 byte)</li>
+<li><code>6a</code>: <code>OP_RETURN</code> (1 byte)</li>
+<li><code>13</code>: <code>OP_PUSHBYTES_19</code> (1 byte)</li>
+<li><code>63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code>: 19 bytes of ASCII data</li>
+</ul>
+<p>Script length check: <span class="math" title="1 + 1 + 19 = 21">1 + 1 + 19 = 21</span> bytes = <code>0x15</code>.  <span class="math" title=""></span></p>
+<p><strong>H2.</strong>   Fee rate: <span class="math" title="20,000 / 254 = 78.7">20,000 / 254 = 78.7</span> sat/byte.  In weight units: <span class="math" title="20,000 / 1,016 = 19.7">20,000 / 1,016 = 19.7</span> sat/WU.  Since this is a legacy transaction (no witness), the sat/byte and sat/vB rates are identical, and the sat/WU rate is exactly one-quarter of the sat/byte rate.</p>
+<p><strong>H3.</strong>   "Hello, Bitcoin!" = 15 ASCII characters.  Hex encoding:</p>
+<p style="text-align:center"><code>48 65 6c 6c 6f 2c 20 42 69 74 63 6f 69 6e 21</code></p>
+<p>The complete scriptPubKey: <code>6a</code> (OP_RETURN) + <code>0f</code> (push 15 bytes) + the 15 data bytes:</p>
+<p style="text-align:center"><code>6a 0f 48 65 6c 6c 6f 2c 20 42 69 74 63 6f 69 6e 21</code></p>
+<p>Total: 17 bytes.</p>
+<p><strong>H4.</strong>   With a compressed key: scriptSig = <span class="math" title="1 + 72 + 1 + 33 = 107">1 + 72 + 1 + 33 = 107</span> bytes (vs 139 with uncompressed).  Savings: 32 bytes.  New total: <span class="math" title="254 - 32 = 222">254 - 32 = 222</span> bytes.  New weight: <span class="math" title="222 × 4 = 888">222 × 4 = 888</span> WU (vs 1,016).  New vsize: 222 vB.</p>
+<p><strong>P1.</strong>   On-chain, both approaches use a similar number of bytes.  But the critical difference is in the <strong>UTXO set</strong>—the in-memory database of all spendable outputs.  An OP_RETURN output is provably unspendable, so nodes prune it immediately.  A fake P2PKH output is indistinguishable from a real one, so it must be stored in the UTXO set <em>forever</em> (or until a spending transaction proves it's been claimed—which, for a fake address, is never).</p>
+<p>The UTXO set must fit in RAM for fast validation.  As of 2024, it contains <span class="math" title=""></span>170 million entries totaling <span class="math" title=""></span>7 GB.  Every fake address adds one entry that can never be removed.  Over time, this accumulates into a permanent tax on every full node.  During IBD (initial block download), these fake UTXOs are created, indexed, and stored just like real ones—wasting disk I/O and memory that OP_RETURN avoids entirely.</p>
+<p><strong>P2.</strong>   The 83-byte limit applies to the entire scriptPubKey: <code>OP_RETURN</code> (1 byte) + push opcode(s) + data.  There are two cases:</p>
+<ul>
+<li>Data <span class="math" title="≤ 75">≤ 75</span> bytes uses a single-byte push opcode (<code>0x01</code>–<code>0x4b</code>): <span class="math" title="1 + 1 + 75 = 77">1 + 1 + 75 = 77</span> bytes, well within the 83-byte limit—but the single-byte push maxes out at 75 bytes of data.</li>
+<li>Data <span class="math" title="> 75">> 75</span> bytes requires <code>OP_PUSHDATA1</code> (2 bytes: opcode + length): <span class="math" title="83 - 1 - 2 = 80">83 - 1 - 2 = 80</span> bytes of data.</li>
+</ul>
+<p>The maximum is therefore <strong>80 ASCII characters</strong>, achieved with <code>OP_PUSHDATA1</code>.</p>
+<p><strong>P3.</strong>   Yes, a miner can include a 1,000-byte OP_RETURN in a valid block.  The OP_RETURN data limit is a <strong>relay policy</strong>, not a consensus rule.  Every node will accept the block as valid because no consensus rule restricts OP_RETURN size (beyond the overall block weight limit of 4,000,000 WU).</p>
+<p>However, standard nodes will <em>not relay</em> transactions with OP_RETURN scriptPubKeys exceeding 83 bytes.  The miner would have to create the transaction themselves and include it directly in their block template.  This is why the relay policy is often called "soft" enforcement—it controls propagation, not validity.</p>
+<p><strong>C1.</strong>   An Omni/USDT transfer is a standard Bitcoin transaction with three components: (1) an input spending the sender's BTC, (2) an OP_RETURN output containing the Omni payload (<code>6f6d6e69</code> prefix + token ID + amount + operation), and (3) a small "dust" output (546 sats) to the recipient's Bitcoin address.</p>
+<p>The dust output is necessary because Omni uses <strong>Bitcoin addresses to identify token holders</strong>.  The OP_RETURN encodes the transfer instruction ("send 100 USDT from address A to address B"), but Omni nodes need to know <em>which</em> Bitcoin output corresponds to the recipient.  The convention: the first non-OP_RETURN output is the recipient.  The dust amount is the minimum value Bitcoin Core will relay (below the dust threshold, nodes reject the transaction as spam).</p>
+<p><strong>C2.</strong>   OpenTimestamps uses a <strong>Merkle tree</strong>.  Each document submitted for timestamping is hashed, and all hashes become leaves in a binary Merkle tree.  The single root hash (32 bytes) is embedded in an OP_RETURN output.  With a 32-byte root, a tree of depth <span class="math" title="d">d</span> can timestamp <span class="math" title="2^d">2^d</span> documents.  A tree of depth 20 timestamps over 1 million documents in one OP_RETURN.</p>
+<p>To prove a document was timestamped, the service provides a <strong>Merkle proof</strong>: the sequence of sibling hashes from the document's leaf to the root.  Anyone can independently verify the proof against the on-chain root in <span class="math" title="O( n)">O( n)</span> hash operations.  This is the same structure Bitcoin uses for transaction Merkle trees in block headers.</p>
+<p><strong>B1.</strong>   Witness data costs 1 WU per byte, while non-witness data (including OP_RETURN) costs 4 WU per byte.  For a 100 KB image: via OP_RETURN, it would cost <span class="math" title="100,000 × 4 = 400,000">100,000 × 4 = 400,000</span> WU (10% of block weight); via witness, only <span class="math" title="100,000 × 1 = 100,000">100,000 × 1 = 100,000</span> WU (2.5% of block weight).  The 4:1 cost advantage makes witness embedding economically viable for large data.</p>
+<p>The maximum inscription size is bounded by the block weight limit: <span class="math" title="4,000,000">4,000,000</span> WU minus the minimum transaction overhead.  Since witness data costs 1 WU/byte, the theoretical maximum approaches <span class="math" title=""></span>400 KB.  In practice, inscriptions are slightly smaller to leave room for the transaction structure and other block transactions.</p>
+<p>=800 <strong>B2.</strong>   OP_RETURN is superior for structured, small-payload protocols like Runes because: (1) the data is in the non-witness portion, making it visible in the stripped transaction (no witness needed to read it); (2) the fixed 80-byte limit is sufficient for protocol headers, token IDs, and amounts; (3) OP_RETURN is a well-established standard supported by all node software; (4) it doesn't require Taproot or SegWit—any transaction version can include it.  Witness embedding is better for <em>large</em> opaque data (images, media), but for small structured protocol messages, OP_RETURN is simpler, more universal, and more explicit.</p>
+  <div class="chapter-nav">
+    <a href="ch13.html">← Ch. 13</a>
+    <a href="ch15.html">Ch. 15 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

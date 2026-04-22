@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Every Byte Tells a Story — A Complete Guide to Bitcoin Transaction Anatomy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">Every Byte Tells a Story<span class="accent"> ₿</span></div>
+  <nav id="chapter-nav">
+    <a href="#" title="Part I">1</a><a href="#" title="Part I">2</a>
+    <a href="ch03.html" class="active" title="Hashing and Signing">3</a>
+    <a href="#" title="Part II">4</a><a href="#" title="Part II">5</a><a href="#" title="Part II">6</a><a href="#" title="Part II">7</a>
+    <a href="#" title="Part III">8</a><a href="#" title="Part III">9</a><a href="#" title="Part III">10</a><a href="#" title="Part III">11</a>
+    <a href="#" title="Part IV">12</a><a href="#" title="Part IV">13</a>
+    <a href="#" title="Part V">14</a><a href="#" title="Part V">15</a><a href="#" title="Part V">16</a><a href="#" title="Part V">17</a>
+    <a href="#" title="Part VI">18</a><a href="#" title="Part VI">19</a><a href="#" title="Part VI">20</a>
+  </nav>
+</header>
+
+<div class="content-wrap">
+
+  <span class="chapter-label">Part I · Foundations</span>
+  <h1>Chapter 3: Hashing and Signing</h1>
+
+  <div class="epigraph">
+    "We stand today on the brink of a revolution in cryptography."
+    <span class="source">—Whitfield Diffie and Martin Hellman, "New Directions in Cryptography," 1976</span>
+  </div>
+
+  <p class="lettrine">In 1976, Whitfield Diffie and Martin Hellman published a six-page paper that upended the entire field of cryptography. For centuries, encryption had required both parties to share a secret key in advance—meet in person, exchange code books, use a trusted courier. Diffie and Hellman showed that this wasn't necessary: you could use mathematical trapdoor functions to create "public key" systems where anyone could encrypt a message, but only the holder of a private key could decrypt it. Their paper also introduced the concept of <em>digital signatures</em>—a way to prove authorship without revealing secrets.</p>
+
+  <p>And neither Diffie, Hellman, nor Merkle knew that the British signals intelligence agency GCHQ had gotten there first. In 1970, a cryptographer named James Ellis wrote an internal paper describing "non-secret encryption"—what we now call public-key cryptography. Three years later, his colleague Clifford Cocks devised a practical implementation based on the difficulty of factoring large numbers—the same foundation that RSA would independently discover in 1977. All of it remained classified until 1997. The most consequential idea in modern cryptography was invented three times, on two continents, across a decade.</p>
+
+  <p>Every Bitcoin transaction is authorized by a digital signature: a mathematical proof that the holder of a specific private key approved the transfer. But a signature must be <em>over</em> something—it signs a specific message, and any change to that message invalidates the signature. The question is: what message does a Bitcoin signature sign?</p>
+
+  <p>The answer is not "the transaction." It can't be, because the transaction <em>contains</em> the signature. Instead, Bitcoin uses a carefully constructed <strong>sighash</strong>—a digest computed from a modified version of the transaction where the signature itself has been surgically removed.</p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="sha256d">3.1 Transaction Digests: SHA-256d</h2>
+
+  <div class="demo-container" style="border-color:var(--midnight);margin-bottom:2rem">
+    <div class="demo-label" style="background:var(--midnight)"><span class="icon">🔬</span> Tool: Transaction Dissector — paste any raw tx hex, get instant color-coded parsing</div>
+    <iframe src="tools/dissector.html" title="Transaction Dissector" loading="lazy" style="min-height:700px"></iframe>
+  </div>
+
+  <p>Bitcoin uses <strong>double SHA-256</strong> (SHA-256d) as its universal hash function:</p>
+
+  <pre>H(m) = SHA-256(SHA-256(m))</pre>
+
+  <div class="box insight">
+    <div class="box-title">SHA-256: The Numbers</div>
+    <p>SHA-256 takes an arbitrary-length input and produces a fixed 256-bit (32-byte) output:</p>
+    <ul>
+      <li><strong>Preimage resistance:</strong> given <em>h</em>, finding <em>m</em> such that SHA-256(m) = h requires O(2²⁵⁶) operations.</li>
+      <li><strong>Second preimage resistance:</strong> given m₁, finding m₂ ≠ m₁ with the same hash is equally hard.</li>
+      <li><strong>Collision resistance:</strong> finding <em>any</em> pair with the same hash costs O(2¹²⁸) via the birthday bound.</li>
+      <li><strong>Avalanche effect:</strong> changing a single input bit changes ~50% of output bits.</li>
+    </ul>
+    <p>Designed by the NSA, standardized by NIST in 2002 (FIPS 180-4). Remains unbroken after nearly a quarter century.</p>
+  </div>
+
+  <h3 id="double-hashing">Why Double Hashing?</h3>
+
+  <p>SHA-256 (like all Merkle–Damgård hash functions) is vulnerable to <strong>length-extension attacks</strong>: given H(m) and the length of m, an attacker can compute H(m ‖ pad ‖ m') without knowing m. Applying SHA-256 twice eliminates this—the outer hash completely scrambles the intermediate value, breaking the extension chain.</p>
+
+  <div class="box insight">
+    <div class="box-title">The Algebra of Length Extension</div>
+    <p>SHA-256 processes a message by breaking it into 512-bit blocks and iterating a compression function <em>f</em>:</p>
+    <pre>h₀ = IV,    hᵢ = f(hᵢ₋₁, mᵢ),    H(m) = hₙ</pre>
+    <p>The IV is built from the fractional parts of the square roots of the first eight primes: √2, √3, √5, √7, √11, √13, √17, √19. "Nothing up my sleeve" numbers.</p>
+    <p>The set of all block transformations forms a <strong>semigroup</strong> under composition: closed and associative, but <em>not invertible</em>. The vulnerability: the hash output <em>is</em> the internal state. Knowing H(m) means knowing the exact state the automaton reached. An attacker simply continues composing.</p>
+    <p><strong>Why double hashing is a complete fix:</strong> SHA-256(SHA-256(m)) outputs the state of the <em>outer</em> hash, not the inner one. Recovering the inner hash requires inverting SHA-256: a preimage attack at cost O(2²⁵⁶). The outer hash severs the semigroup chain.</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="sighash-flags">3.3 SIGHASH Flags</h2>
+
+  <p>The last byte of every DER-encoded signature is the <strong>SIGHASH flag</strong>. Our Block 170 signature uses <code>0x01</code> (SIGHASH_ALL), but five other valid flags exist. Every signature answers two independent questions:</p>
+
+  <ol>
+    <li><strong>Which outputs does my signature lock down?</strong> Do I care about all the outputs, just one, or none?</li>
+    <li><strong>Which inputs does my signature lock down?</strong> Do I commit to the full list of inputs, or just my own?</li>
+  </ol>
+
+  <p>The <strong>three base types</strong> (ALL, NONE, SINGLE) answer question 1. The <strong>ANYONECANPAY modifier</strong> answers question 2. Combining gives 3 × 2 = 6 valid flags.</p>
+
+  <table>
+    <thead><tr><th>Flag</th><th>Hex</th><th>Inputs</th><th>Outputs</th></tr></thead>
+    <tbody>
+      <tr><td>ALL</td><td><code>0x01</code></td><td>All</td><td>All</td></tr>
+      <tr><td>NONE</td><td><code>0x02</code></td><td>All</td><td>None</td></tr>
+      <tr><td>SINGLE</td><td><code>0x03</code></td><td>All</td><td>One (matching index)</td></tr>
+      <tr><td>ALL|ANYONECANPAY</td><td><code>0x81</code></td><td>Mine only</td><td>All</td></tr>
+      <tr><td>NONE|ANYONECANPAY</td><td><code>0x82</code></td><td>Mine only</td><td>None</td></tr>
+      <tr><td>SINGLE|ANYONECANPAY</td><td><code>0x83</code></td><td>Mine only</td><td>One (matching index)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box insight">
+    <div class="box-title">Sighash Distribution on Mainnet</div>
+    <p>A BigQuery analysis of all standard P2PKH inputs across the first 800,000 blocks:</p>
+    <table>
+      <thead><tr><th>Flag</th><th>Hex</th><th>Count</th><th>Share</th></tr></thead>
+      <tbody>
+        <tr><td>SIGHASH_ALL</td><td><code>0x01</code></td><td>1,251,011,783</td><td>99.913%</td></tr>
+        <tr><td>ALL|ANYONECANPAY</td><td><code>0x81</code></td><td>1,002,042</td><td>0.080%</td></tr>
+        <tr><td>NONE|ANYONECANPAY</td><td><code>0x82</code></td><td>66,500</td><td>0.005%</td></tr>
+        <tr><td>SIGHASH_NONE</td><td><code>0x02</code></td><td>11,367</td><td>0.001%</td></tr>
+        <tr><td>SINGLE|ANYONECANPAY</td><td><code>0x83</code></td><td>3,454</td><td>&lt;0.001%</td></tr>
+        <tr><td>SIGHASH_SINGLE</td><td><code>0x03</code></td><td>2,385</td><td>&lt;0.001%</td></tr>
+      </tbody>
+    </table>
+    <p>Over 1.25 <em>billion</em> inputs used SIGHASH_ALL. The non-default types combined account for fewer than 1.1 million. But the ANYONECANPAY variants each see <em>more</em> use than their bare counterparts.</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="lighthouse">Lighthouse: The Rise and Fall of Bitcoin Crowdfunding</h2>
+
+  <div class="box history">
+    <div class="box-title">Historical Note</div>
+    <p>Of the six sighash combinations, <code>ALL|ANYONECANPAY</code> (<code>0x81</code>) is the most popular non-default flag—over one million uses across Bitcoin's first 800,000 blocks. Its story is the story of Bitcoin's most ambitious attempt at decentralized crowdfunding.</p>
+
+    <p>In June 2012, <strong>Gregory Maxwell</strong>—then a prolific Bitcoin developer and future Blockstream CTO—posted to BitcoinTalk outlining how Bitcoin's sighash flags could implement what economists call a <em>dominant assurance contract</em>. The idea came from game theorist Alex Tabarrok: a mechanism where pledgers contribute toward a public good, but their money is committed <em>only</em> if the funding goal is reached.</p>
+
+    <p>Two years later, <strong>Mike Hearn</strong>—a former Google engineer and Bitcoin Core developer—turned Maxwell's theoretical sketch into working software. At the Bitcoin 2014 conference in Amsterdam, Hearn announced <strong>Lighthouse</strong>: a desktop application that let anyone create a crowdfunding campaign on Bitcoin, powered entirely by <code>0x81</code> signatures.</p>
+
+    <p>Lighthouse was, in many ways, a Kickstarter without Kickstarter—no intermediary, no platform fee, no counterparty risk. The atomicity was cryptographic, not contractual. Several projects were funded on mainnet during 2014–2015. But in January 2016, Mike Hearn declared Bitcoin a failed experiment, sold all his coins, and left. Lighthouse died with his departure.</p>
+
+    <p>The mechanism lives on. On Bitcoin Cash, <strong>Flipstarter</strong> (2020–present) implemented the same pattern and has funded dozens of development projects. On Bitcoin itself, the one million <code>0x81</code> signatures are a quiet testament to capabilities most users have never heard of.</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="specimen-0x81">Specimen: The First 0x81 on Mainnet</h2>
+
+  <p>Five months after Maxwell's BitcoinTalk post, someone tested the mechanism for real. Block 207,733 (November 13, 2012) contains the earliest confirmed <code>SIGHASH_ALL|ANYONECANPAY</code> transaction:</p>
+
+  <p style="text-align:center;font-size:0.85rem;">
+    <a href="https://mempool.space/tx/51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e" target="_blank">
+      <code>51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e</code> ↗
+    </a>
+  </p>
+
+  <p>Two inputs from two different signers. Both signed with <code>0x81</code>. One output. A real assurance contract on the blockchain.</p>
+
+  <table>
+    <thead><tr><th>Field</th><th>Value</th><th>Key Detail</th></tr></thead>
+    <tbody>
+      <tr><td>Input 0</td><td><code>1D9vyX...W87</code> (200,000 sats)</td><td>Sighash: <span class="hex-inline">81</span></td></tr>
+      <tr><td>Input 1</td><td><code>137Co4...wys</code> (200,000 sats)</td><td>Sighash: <span class="hex-inline">81</span></td></tr>
+      <tr><td>Output 0</td><td><code>19PphS...r83</code> (300,000 sats)</td><td>P2PKH</td></tr>
+      <tr><td>Fee</td><td>100,000 sats (293 sat/byte)</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="anyonecanpay-demo">Interactive: How ANYONECANPAY Works</h2>
+
+  <p>Step through the assurance contract mechanism using the real Block 207,733 specimen. Watch the partially signed transaction become valid as pledgers join:</p>
+
+  <div class="demo-container">
+    <div class="demo-label"><span class="icon">⚡</span> Interactive Demo — SIGHASH_ALL|ANYONECANPAY (0x81)</div>
+    <iframe src="../anyonecanpay-demo/index.html" title="ANYONECANPAY Interactive Demo" loading="lazy"></iframe>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="sighash-preimage">How 0x81 Changes the Sighash Preimage</h2>
+
+  <p>With <code>SIGHASH_ALL</code> (<code>0x01</code>), the preimage includes <strong>every input</strong> and <strong>every output</strong>:</p>
+
+  <div class="box parsebox">
+    <div class="box-title">SIGHASH_ALL Preimage (schematic)</div>
+    <pre>[version]   [input_count=N]  [input_0] [input_1] ... [input_N-1]
+            [output_count=M] [output_0] [output_1] ... [output_M-1]
+            [locktime]       [01000000]  ← sighash type</pre>
+  </div>
+
+  <p>With <code>ALL|ANYONECANPAY</code> (<code>0x81</code>), the input list is replaced with <strong>only the signer's own input</strong>:</p>
+
+  <div class="box parsebox">
+    <div class="box-title">SIGHASH_ALL|ANYONECANPAY Preimage (schematic)</div>
+    <pre>[version]   [input_count=1]  [my_input_only]
+            [output_count=M] [output_0] [output_1] ... [output_M-1]
+            [locktime]       [81000000]  ← sighash type</pre>
+  </div>
+
+  <p>Two differences, both in the input section: the input count is forced to <code>01</code>, and the only input serialized is the one being signed. The output section is identical. This is what makes the signatures composable—they can be combined in any order, and adding a new pledger doesn't invalidate existing signatures.</p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="script-vm">Script Execution Visualizer</h2>
+
+  <p>Watch Bitcoin Script execute step by step. Each opcode pushes, pops, hashes, or verifies — the colored stack shows exactly what's happening at every moment:</p>
+
+  <div class="demo-container" style="border-color:var(--midnight)">
+    <div class="demo-label" style="background:var(--midnight)"><span class="icon">⚙️</span> Tool: Script VM — step through Bitcoin Script execution with animated stack</div>
+    <iframe src="tools/script-vm.html" title="Script VM" loading="lazy" style="min-height:650px"></iframe>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="verify">Verify This Yourself</h2>
+
+  <p>Every specimen in this guide is a real blockchain transaction. Don't trust us — check it yourself:</p>
+
+  <table>
+    <thead><tr><th>Specimen</th><th>Chapter</th><th></th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Block 170 — Satoshi → Hal (P2PK)</td><td>Ch 1, 2, 3</td>
+        <td><a href="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16" target="_blank">mempool.space ↗</a></td>
+        <td><a href="tools/dissector.html#block170">Open in Dissector ↗</a></td>
+      </tr>
+      <tr>
+        <td>Block 207,733 — First 0x81 (ANYONECANPAY)</td><td>Ch 3</td>
+        <td><a href="https://mempool.space/tx/51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e" target="_blank">mempool.space ↗</a></td>
+        <td><a href="tools/dissector.html#anyonecanpay">Open in Dissector ↗</a></td>
+      </tr>
+      <tr>
+        <td>Block 600,000 — Native SegWit (P2WPKH)</td><td>Ch 9</td>
+        <td><a href="https://mempool.space/tx/cafee3cf4697040c35ec0f3bd3778e47c569bd4afbdc81f179be9333a1c67afb" target="_blank">mempool.space ↗</a></td>
+        <td><a href="tools/dissector.html#segwit">Open in Dissector ↗</a></td>
+      </tr>
+      <tr>
+        <td>Block 709,635 — First Taproot Spend (P2TR)</td><td>Ch 12</td>
+        <td><a href="https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036" target="_blank">mempool.space ↗</a></td>
+        <td><a href="tools/dissector.html#taproot">Open in Dissector ↗</a></td>
+      </tr>
+      <tr>
+        <td>Block 840,000 — 4th Halving Coinbase</td><td>Ch 14</td>
+        <td><a href="https://mempool.space/tx/a0db149ace545beabbd87a8d6b20ffd6aa3b5a50e58add49a3d435f898c272cf" target="_blank">mempool.space ↗</a></td>
+        <td><a href="tools/dissector.html#coinbase">Open in Dissector ↗</a></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="chapter-nav">
+    <a href="#">← Ch. 2: The Script Machine</a>
+    <a href="#">Ch. 4: Pay to Public Key →</a>
+  </div>
+
+</div>
+
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+
+</body>
+</html>

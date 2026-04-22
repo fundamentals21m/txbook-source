@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Runestone Decoder</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5; --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+.container{max-width:960px;margin:0 auto;padding:1.5rem}
+
+.input-area{margin-bottom:1.5rem}
+.input-area label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.input-area textarea{width:100%;height:70px;font-family:'Courier New',monospace;font-size:0.82rem;padding:0.7rem 0.8rem;border:2px solid var(--border);border-radius:6px;resize:vertical;background:var(--field-bg)}
+.input-area textarea:focus{outline:none;border-color:var(--midnight)}
+.btn-row{display:flex;gap:0.5rem;margin-top:0.5rem;flex-wrap:wrap}
+.btn{padding:0.5rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.15s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+.btn-specimen{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border)}
+.btn-specimen:hover{background:var(--midnight);color:#fff}
+
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1.5rem}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;font-weight:700;font-size:0.8rem;color:var(--midnight);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.panel-body{padding:1rem;overflow-x:auto}
+
+/* Hex view */
+.hex-view{font-family:'Courier New',monospace;font-size:0.78rem;line-height:2;word-break:break-all}
+.hex-view .byte{display:inline;padding:1px 1px;border-radius:2px}
+
+/* Tag-value pairs */
+.tv-table{width:100%;border-collapse:collapse;font-size:0.82rem}
+.tv-table th{text-align:left;padding:0.5rem 0.8rem;font-weight:700;font-size:0.75rem;color:var(--midnight);border-bottom:2px solid var(--border);background:var(--field-bg)}
+.tv-table td{padding:0.45rem 0.8rem;border-bottom:1px solid rgba(0,0,0,0.05);vertical-align:top}
+.tv-table tr:hover{background:rgba(25,25,112,0.02)}
+.tv-tag{font-family:'Courier New',monospace;font-weight:700}
+.tv-name{font-weight:600;font-size:0.78rem}
+.tv-value{font-family:'Courier New',monospace}
+.tv-interp{font-size:0.78rem;color:var(--warm-gray)}
+
+/* Summary */
+.summary-box{background:var(--midnight);color:#fff;padding:1rem 1.2rem;border-radius:8px;margin-bottom:1.5rem}
+.summary-box .s-title{font-size:0.75rem;opacity:0.7;margin-bottom:0.5rem;text-transform:uppercase;letter-spacing:0.05em}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(180px, 1fr));gap:0.8rem}
+.summary-item .s-label{font-size:0.7rem;opacity:0.6}
+.summary-item .s-val{font-size:1rem;font-weight:700;color:var(--bitcoin);font-family:'Courier New',monospace}
+
+.error{background:rgba(220,53,69,0.08);color:var(--danger);padding:0.8rem 1rem;border-radius:6px;font-size:0.85rem;margin:1rem 0}
+
+/* Color coding for tag/value pairs */
+.c-flags{color:var(--input-red)}
+.c-rune{color:var(--bitcoin)}
+.c-premine{color:var(--value-gold)}
+.c-cap{color:var(--version-blue)}
+.c-amount{color:var(--output-green)}
+.c-height{color:var(--varint-teal)}
+.c-offset{color:var(--spk-lime)}
+.c-mint{color:var(--witness-violet)}
+.c-pointer{color:var(--locktime-gray)}
+.c-divisibility{color:var(--scriptsig-orange)}
+.c-spacers{color:var(--warm-gray)}
+.c-symbol{color:var(--bitcoin)}
+.c-nop{color:var(--locktime-gray)}
+.c-cenotaph{color:var(--danger)}
+.c-unknown{color:var(--warm-gray)}
+
+.flags-detail{display:flex;gap:0.8rem;margin-top:0.3rem;font-size:0.75rem}
+.flag-chip{padding:0.15rem 0.5rem;border-radius:10px;font-weight:600}
+.flag-on{background:rgba(40,167,69,0.15);color:var(--success)}
+.flag-off{background:rgba(0,0,0,0.04);color:var(--locktime-gray)}
+
+.note{margin-top:0.5rem;font-size:0.75rem;color:var(--warm-gray);padding:0.5rem 0.8rem;background:var(--field-bg);border-radius:6px;border:1px solid var(--border)}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>Runestone <span class="accent">Decoder</span></h1>
+</div>
+
+<div class="container">
+  <div class="input-area">
+    <label>Runestone Payload (hex — after OP_RETURN 6a + OP_13 tag)</label>
+    <textarea id="hex-input" spellcheck="false">1400c80114d80216c0843d0318f09f8fa6034a080a48454c4c4f574f524c44</textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="decode()">Decode Runestone</button>
+      <button class="btn btn-specimen" onclick="loadExample('etching1')">UNCOMMON•GOODS (Blk 840k)</button>
+      <button class="btn btn-specimen" onclick="loadExample('simple')">Simple Etching</button>
+    </div>
+  </div>
+
+  <div id="output"></div>
+
+  <div class="note">
+    <strong>How it works:</strong> Runestones encode data as LEB128 varint pairs: (tag, value). Each byte's bit 7 is a continuation flag — if set, the next byte is part of the same integer. The lower 7 bits of each byte are concatenated to form the value. Tags identify fields like Rune name, Symbol, Divisibility, etc.
+  </div>
+</div>
+
+<script>
+const TAG_NAMES = {
+  0: { name: 'Body', css: 'c-unknown', desc: 'Edict delimiter' },
+  1: { name: 'Flags', css: 'c-flags', desc: 'Etch/Terms/Turbo flags' },
+  2: { name: 'Rune', css: 'c-rune', desc: 'Rune ID (encoded name)' },
+  3: { name: 'Premine', css: 'c-premine', desc: 'Premine amount' },
+  4: { name: 'Cap', css: 'c-cap', desc: 'Mint cap' },
+  5: { name: 'Amount', css: 'c-amount', desc: 'Mint amount per tx' },
+  6: { name: 'HeightStart', css: 'c-height', desc: 'Mint start height' },
+  7: { name: 'HeightEnd', css: 'c-height', desc: 'Mint end height' },
+  8: { name: 'OffsetStart', css: 'c-offset', desc: 'Mint start offset' },
+  9: { name: 'OffsetEnd', css: 'c-offset', desc: 'Mint end offset' },
+  10: { name: 'Mint', css: 'c-mint', desc: 'Mint a rune' },
+  12: { name: 'Pointer', css: 'c-pointer', desc: 'Default output' },
+  14: { name: 'Cenotaph', css: 'c-cenotaph', desc: 'Burn flag' },
+  20: { name: 'Divisibility', css: 'c-divisibility', desc: 'Decimal places' },
+  22: { name: 'Spacers', css: 'c-spacers', desc: 'Spacer bitmask' },
+  24: { name: 'Symbol', css: 'c-symbol', desc: 'Unicode symbol' },
+  126: { name: 'Nop', css: 'c-nop', desc: 'No operation' }
+};
+
+const TAG_COLORS = {
+  1: '#dc3232', 2: '#f7931a', 3: '#c8a500', 4: '#2962ff', 5: '#009646',
+  6: '#008064', 7: '#008064', 8: '#50a000', 9: '#50a000', 10: '#8000c8',
+  12: '#787878', 14: '#dc3545', 20: '#e68214', 22: '#807669', 24: '#f7931a', 126: '#787878'
+};
+
+const EXAMPLES = {
+  etching1: '14009601' + '02a8c0d8db84d6e8c3e401' + '0300' + '0501' + '04c0843d' + '0600' + '0800' + '1808' + '16904e' + '1800',
+  simple: '1400c80114d80216c0843d0318f09f8fa6034a080a48454c4c4f574f524c44'
+};
+
+function loadExample(name) {
+  document.getElementById('hex-input').value = EXAMPLES[name] || '';
+  decode();
+}
+
+// LEB128 decoder
+function decodeLEB128(bytes, offset) {
+  let result = BigInt(0);
+  let shift = BigInt(0);
+  let bytesRead = 0;
+
+  while (offset + bytesRead < bytes.length) {
+    const b = bytes[offset + bytesRead];
+    result |= BigInt(b & 0x7f) << shift;
+    bytesRead++;
+    if ((b & 0x80) === 0) break;
+    shift += BigInt(7);
+    if (shift > BigInt(128)) break; // safety
+  }
+
+  return { value: result, bytesRead };
+}
+
+function runeNameDecode(val) {
+  // Rune names are encoded as a modified base-26 value
+  let v = val;
+  let name = '';
+  const A = 'A'.charCodeAt(0);
+
+  if (v === BigInt(0)) return 'A';
+
+  // Add one for offset encoding  
+  v = v + BigInt(1);
+  while (v > BigInt(0)) {
+    v = v - BigInt(1);
+    const rem = Number(v % BigInt(26));
+    name = String.fromCharCode(A + rem) + name;
+    v = v / BigInt(26);
+  }
+  return name;
+}
+
+function applySpacers(name, spacerBits) {
+  if (!spacerBits) return name;
+  let result = '';
+  let bitIdx = 0;
+  for (let i = 0; i < name.length; i++) {
+    result += name[i];
+    if (i < name.length - 1) {
+      if ((spacerBits >> bitIdx) & 1) {
+        result += '•';
+      }
+      bitIdx++;
+    }
+  }
+  return result;
+}
+
+function decode() {
+  const raw = document.getElementById('hex-input').value.replace(/\s/g, '').toLowerCase();
+  const container = document.getElementById('output');
+
+  if (!/^[0-9a-f]*$/.test(raw) || raw.length === 0) {
+    container.innerHTML = '<div class="error">Invalid hex input. Enter the runestone payload bytes.</div>';
+    return;
+  }
+
+  // Parse bytes
+  const bytes = [];
+  for (let i = 0; i < raw.length; i += 2) {
+    bytes.push(parseInt(raw.substr(i, 2), 16));
+  }
+
+  // Parse tag-value pairs
+  const pairs = [];
+  const byteRanges = []; // track which bytes belong to which pair
+  let offset = 0;
+
+  while (offset < bytes.length) {
+    const startOffset = offset;
+    const tagResult = decodeLEB128(bytes, offset);
+    offset += tagResult.bytesRead;
+
+    if (offset >= bytes.length) {
+      // Odd varint at end — might be body/edicts
+      byteRanges.push({ start: startOffset, end: offset, type: 'tag-only', tag: Number(tagResult.value) });
+      break;
+    }
+
+    const valResult = decodeLEB128(bytes, offset);
+    offset += valResult.bytesRead;
+
+    const tag = Number(tagResult.value);
+    const value = valResult.value;
+
+    pairs.push({ tag, value, tagBytes: tagResult.bytesRead, valBytes: valResult.bytesRead });
+    byteRanges.push({
+      start: startOffset,
+      end: offset,
+      tag,
+      value,
+      tagByteEnd: startOffset + tagResult.bytesRead
+    });
+  }
+
+  // Build color-coded hex view
+  let hexHtml = '';
+  let rangeIdx = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const byteHex = bytes[i].toString(16).padStart(2, '0');
+
+    // Find which range this byte belongs to
+    let range = null;
+    for (let r = 0; r < byteRanges.length; r++) {
+      if (i >= byteRanges[r].start && i < byteRanges[r].end) {
+        range = byteRanges[r];
+        break;
+      }
+    }
+
+    if (range) {
+      const color = TAG_COLORS[range.tag] || '#787878';
+      const isTagByte = i < range.tagByteEnd;
+      const opacity = isTagByte ? '1' : '0.7';
+      const weight = isTagByte ? 'font-weight:700' : '';
+      hexHtml += `<span class="byte" style="color:${color};opacity:${opacity};${weight}" title="Tag ${range.tag} (${TAG_NAMES[range.tag]?.name || 'Unknown'})">${byteHex}</span> `;
+    } else {
+      hexHtml += `<span class="byte" style="color:var(--warm-gray)">${byteHex}</span> `;
+    }
+  }
+
+  // Build tag-value table
+  let tableHtml = `<table class="tv-table">
+    <tr><th>Tag</th><th>Name</th><th>Raw Value</th><th>Interpretation</th></tr>`;
+
+  let flags = null;
+  let runeName = null;
+  let spacers = null;
+  let symbol = null;
+  let divisibility = null;
+  let premine = null;
+  let cap = null;
+  let amount = null;
+
+  pairs.forEach(p => {
+    const info = TAG_NAMES[p.tag] || { name: 'Unknown', css: 'c-unknown', desc: '—' };
+    let interp = '';
+
+    switch (p.tag) {
+      case 1: // Flags
+        flags = Number(p.value);
+        const etch = (flags & 1) ? true : false;
+        const terms = (flags & 2) ? true : false;
+        const turbo = (flags & 4) ? true : false;
+        interp = `<div class="flags-detail">
+          <span class="flag-chip ${etch ? 'flag-on' : 'flag-off'}">Etch: ${etch ? 'YES' : 'no'}</span>
+          <span class="flag-chip ${terms ? 'flag-on' : 'flag-off'}">Terms: ${terms ? 'YES' : 'no'}</span>
+          <span class="flag-chip ${turbo ? 'flag-on' : 'flag-off'}">Turbo: ${turbo ? 'YES' : 'no'}</span>
+        </div>`;
+        break;
+      case 2: // Rune
+        runeName = runeNameDecode(p.value);
+        interp = `Rune name: <strong>${runeName}</strong>`;
+        break;
+      case 3:
+        premine = p.value;
+        interp = `Premine: ${p.value.toLocaleString()}`;
+        break;
+      case 4:
+        cap = p.value;
+        interp = `Max mints: ${p.value.toLocaleString()}`;
+        break;
+      case 5:
+        amount = p.value;
+        interp = `Amount per mint: ${p.value.toLocaleString()}`;
+        break;
+      case 6: interp = `Start height: block ${p.value.toLocaleString()}`; break;
+      case 7: interp = `End height: block ${p.value.toLocaleString()}`; break;
+      case 8: interp = `Start offset: +${p.value} blocks from etching`; break;
+      case 9: interp = `End offset: +${p.value} blocks from etching`; break;
+      case 10: interp = `Mint rune ID ${p.value}`; break;
+      case 12: interp = `Default output index: ${p.value}`; break;
+      case 14: interp = '<strong style="color:var(--danger)">⚠ Cenotaph — runes are burned!</strong>'; break;
+      case 20:
+        divisibility = Number(p.value);
+        interp = `${divisibility} decimal places`;
+        break;
+      case 22:
+        spacers = Number(p.value);
+        const spacerBin = spacers.toString(2);
+        interp = `Binary: ${spacerBin} — dots between letter positions`;
+        break;
+      case 24:
+        try {
+          const codePoint = Number(p.value);
+          symbol = String.fromCodePoint(codePoint);
+          interp = `Symbol: <strong style="font-size:1.2em">${symbol}</strong> (U+${codePoint.toString(16).toUpperCase().padStart(4, '0')})`;
+        } catch(e) {
+          interp = `Code point: ${p.value}`;
+        }
+        break;
+      case 126: interp = 'No operation (ignored)'; break;
+      default: interp = info.desc;
+    }
+
+    tableHtml += `<tr>
+      <td class="tv-tag ${info.css}">${p.tag}</td>
+      <td class="tv-name ${info.css}">${info.name}</td>
+      <td class="tv-value">${p.value.toString()}</td>
+      <td class="tv-interp">${interp}</td>
+    </tr>`;
+  });
+  tableHtml += '</table>';
+
+  // Build display name with spacers
+  let displayName = runeName || '—';
+  if (runeName && spacers) {
+    displayName = applySpacers(runeName, spacers);
+  }
+
+  // Summary
+  let summaryHtml = '';
+  if (runeName || symbol || divisibility !== null || premine !== null) {
+    summaryHtml = `<div class="summary-box">
+      <div class="s-title">Decoded Rune Summary</div>
+      <div class="summary-grid">
+        ${runeName ? `<div class="summary-item"><div class="s-label">Rune Name</div><div class="s-val">${displayName}</div></div>` : ''}
+        ${symbol ? `<div class="summary-item"><div class="s-label">Symbol</div><div class="s-val" style="font-size:1.5rem">${symbol}</div></div>` : ''}
+        ${divisibility !== null ? `<div class="summary-item"><div class="s-label">Divisibility</div><div class="s-val">${divisibility}</div></div>` : ''}
+        ${premine !== null ? `<div class="summary-item"><div class="s-label">Premine</div><div class="s-val">${premine.toLocaleString()}</div></div>` : ''}
+        ${cap !== null ? `<div class="summary-item"><div class="s-label">Mint Cap</div><div class="s-val">${cap.toLocaleString()}</div></div>` : ''}
+        ${amount !== null ? `<div class="summary-item"><div class="s-label">Amount/Mint</div><div class="s-val">${amount.toLocaleString()}</div></div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  container.innerHTML = `
+    ${summaryHtml}
+    <div class="panel">
+      <div class="panel-hdr">Color-Coded Payload <span style="font-weight:400;color:var(--warm-gray);font-size:0.72rem">${bytes.length} bytes, ${pairs.length} tag-value pairs</span></div>
+      <div class="panel-body">
+        <div class="hex-view">${hexHtml}</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">Tag-Value Pairs</div>
+      <div class="panel-body" style="padding:0">${tableHtml}</div>
+    </div>`;
+}
+
+// Decode on load
+decode();
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 18: Ordinals and Inscriptions — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals" class="active">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part VI · Protocol Layer</span>
+  <h1>Ordinals and Inscriptions</h1>
+<div class="epigraph">"This document defines a scheme for assigning serial numbers to sats."<span class="source">—Casey Rodarmor, Ordinal Numbers</span></div>
+<p class="lettrine">Every previous chapter has treated satoshis as interchangeable.  A sat is a sat—1/100,000,000 of a bitcoin, fungible by design.  <strong>Ordinal theory</strong> upends this assumption: by assigning a unique serial number to every satoshi ever mined and tracking transfers via a deterministic first-in-first-out rule, it turns each sat into a distinct, identifiable object.</p>
+<p><strong>Inscriptions</strong> build on this foundation.  Using a Taproot script-path spend (Chapter 13), arbitrary data—images, text, HTML, even programs—can be embedded in the witness of a reveal transaction.  The inscription is permanently bound to a specific sat, which can then be transferred, sold, or held like any other UTXO.</p>
+<p>This chapter examines both the numbering scheme and the transaction anatomy that makes inscriptions possible.<sup class="footnote-ref"><a href="https://github.com/ordinals/ord/blob/master/bip.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Casey Rodarmor, &quot;Ordinal Numbers,&quot; BIP (Draft), https://github.com/ordinals/ord/blob/master/bip.mediawiki.">†</a></sup></p>
+<h2 id="ordinal-theory-numbering-every-sat"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.1</span>Ordinal Theory: Numbering Every Sat</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.1.1</span>The Assignment Algorithm</h3>
+<p>Every sat receives a serial number based on the order in which it is mined.  The algorithm is remarkably simple (from the BIP, in pseudocode):</p>
+<div class="box parsebox">
+<div class="box-title">Ordinal Assignment (BIP pseudocode)</div>
+<p><code>def subsidy(height):</code><br></p>
+<p><code>return 50 * 100_000_000 >> height // 210_000</code><br> </p>
+<p><code>def first_ordinal(height):</code><br></p>
+<p><code>start = 0</code><br></p>
+<p><code>for h in range(height):</code><br></p>
+<p><code>start += subsidy(h)</code><br></p>
+<p><code>return start</code></p>
+</div>
+<p>The first sat of block 0 is ordinal 0.  The first sat of block 1 is ordinal 5,000,000,000 (the Genesis block's full 50 BTC subsidy).  Each halving epoch shifts the numbering:</p>
+<p><strong>Epoch</strong> | <strong>Blocks</strong> | <strong>Subsidy</strong> | <strong>First Ordinal of Epoch</strong></p>
+<p>0 | 0–209,999 | 50 BTC | 0</p>
+<p>1 | 210,000–419,999 | 25 BTC | 1,050,000,000,000,000</p>
+<p>2 | 420,000–629,999 | 12.5 BTC | 1,575,000,000,000,000</p>
+<p>3 | 630,000–839,999 | 6.25 BTC | 1,837,500,000,000,000</p>
+<p>4 | 840,000–1,049,999 | 3.125 BTC | 1,968,750,000,000,000</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.1.2</span>Transfer: First-In-First-Out</h3>
+<p>When sats move through a transaction, ordinals are assigned to outputs in <strong>FIFO order</strong>: the sats from input 0 fill output 0 first, then output 1, and so on.  Any sats left over (the fee) flow to the coinbase transaction of the block.</p>
+<div class="box insight">
+<div class="box-title">No Protocol Change Required</div>
+<p>Ordinal theory is purely <strong>interpretive</strong>—it requires no changes to Bitcoin's consensus rules, transaction format, or network protocol.  Any node can independently compute the ordinal number of any sat by replaying the blockchain.  Ordinals exist in the same sense that block height exists: as a deterministic function of the chain's history.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.1.3</span>Rarity</h3>
+<p>Bitcoin's periodic events create natural rarity tiers:</p>
+<p><strong>Rarity</strong> | <strong>Definition</strong> | <strong>Total Supply</strong></p>
+<p>Common | Any sat not first in its block | <span class="math" title=""></span>2.1 quadrillion</p>
+<p>Uncommon | First sat of each block (excl.\ higher tiers) | 6,926,535</p>
+<p>Rare | First sat of each difficulty adjustment | 3,432</p>
+<p>Epic | First sat of each halving epoch | 27</p>
+<p>Legendary | First sat of each cycle (6 halvings) | 5</p>
+<p>Mythic | First sat of the genesis block | 1</p>
+<p>A <strong>cycle</strong> is the period between conjunctions of a halving and a difficulty adjustment (<span class="math" title="6 × 210,000 = 1,260,000">6 × 210,000 = 1,260,000</span> blocks, <span class="math" title=""></span>24 years).  The first conjunction has not yet occurred.</p>
+<h2 id="the-inscription-envelope"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.2</span>The Inscription Envelope</h2>
+<p>Inscriptions embed data inside a Taproot witness script using a construct called an <strong>envelope</strong>: an <code>OP_FALSE OP_IF</code> block that is syntactically valid but never executed.</p>
+<div class="box parsebox">
+<div class="box-title">Inscription Envelope Structure</div>
+<p><code>OP_FALSE</code><br></p>
+<p><code>OP_IF</code><br></p>
+<p><code>OP_PUSH "ord"</code> protocol tag<br></p>
+<p><code>OP_PUSH 1</code> content-type tag<br></p>
+<p><code>OP_PUSH "<MIME type>"</code> e.g., "image/png"<br></p>
+<p><code>OP_PUSH 0</code> body separator<br></p>
+<p><code>OP_PUSH <data></code> content (may span multiple pushes)<br></p>
+<p><code>OP_ENDIF</code></p>
+</div>
+<p>Key design properties:</p>
+<ul>
+<li><strong>No-op semantics.</strong>  <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is never entered during script execution.  The envelope does not affect the spending condition—it can be combined with any locking script.</li>
+<li><strong>The "ord" marker.</strong>  The 3-byte string <code>0x6f7264</code> (ASCII "ord") disambiguates inscriptions from other uses of envelopes.</li>
+<li><strong>Field tags.</strong>  Tag 1 = content type (MIME), tag 2 = pointer, tag 3 = parent, tag 5 = metadata, tag 7 = metaprotocol.  Tag 0 signals the start of the body.</li>
+<li><strong>520-byte push limit.</strong>  Taproot's only restriction on data pushes is that each individual push cannot exceed 520 bytes.  Large inscriptions split their content across multiple pushes within the envelope.</li>
+</ul>
+<div class="box warning">
+<p>A common misconception is that the inscription data "runs" on-chain.  It does not.  The <code>OP_FALSE</code> ensures the <code>OP_IF</code> branch is <strong>never entered</strong>.  The data pushes inside the envelope are parsed by indexers (like <code>ord</code>) but ignored by Bitcoin's script interpreter.  The actual spending condition—typically a simple <code><pubkey> OP_CHECKSIG</code>—appears <em>before</em> the envelope.</p>
+</div>
+<h2 id="the-commit-reveal-pattern"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.3</span>The Commit/Reveal Pattern</h2>
+<p>Inscriptions require a two-phase process because Taproot script-path spends can only be made from <strong>existing</strong> Taproot outputs.  You cannot create and spend a Taproot output in the same transaction.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.3.1</span>Phase 1: Commit</h3>
+<p>The <strong>commit transaction</strong> creates a P2TR output whose internal key or script tree commits to the inscription content.  From the outside, this looks like an ordinary Taproot output—nothing reveals the inscription until the output is spent.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.3.2</span>Phase 2: Reveal</h3>
+<p>The <strong>reveal transaction</strong> spends the commit output via <strong>script-path</strong> (Chapter 13).  The witness contains:</p>
+<ol>
+<li>A <strong>signature</strong> satisfying the script's spending condition.</li>
+<li>The <strong>tapscript</strong> containing the envelope (the full inscription data).</li>
+<li>The <strong>control block</strong> (parity byte + internal public key + Merkle proof).</li>
+</ol>
+<p>The inscription content becomes visible on-chain only in the reveal transaction's witness—permanently recorded in the blockchain.</p>
+<div style="margin:1.5rem auto;max-width:450px;background:#fafaf5;border:1px solid #e0ddd6;border-radius:6px;padding:1rem;font-family:monospace;font-size:0.78rem">
+  <div style="font-family:sans-serif;font-weight:700;color:#191970;font-size:0.85rem;margin-bottom:0.6rem">Reveal Transaction Witness Stack</div>
+  <div style="padding:0.3rem 0;color:#e68214">Item 0: &lt;Schnorr signature&gt; <span style="color:#807669;font-family:sans-serif;font-size:0.7rem">64 bytes</span></div>
+  <div style="padding:0.3rem 0;border:1px solid #f7931a;border-radius:4px;padding:0.5rem;margin:0.3rem 0;background:rgba(247,147,26,0.04)">
+    <div style="color:#807669;font-family:sans-serif;font-size:0.7rem;margin-bottom:0.3rem">Item 1: Tapscript (the envelope)</div>
+    <div style="color:#50a000">OP_FALSE OP_IF</div>
+    <div style="color:#2962ff;padding-left:1rem">OP_PUSH "ord"</div>
+    <div style="color:#2962ff;padding-left:1rem">OP_PUSH 01 <span style="color:#807669;font-family:sans-serif">← content type tag</span></div>
+    <div style="color:#2962ff;padding-left:1rem">OP_PUSH "image/png"</div>
+    <div style="color:#2962ff;padding-left:1rem">OP_PUSH 00 <span style="color:#807669;font-family:sans-serif">← data separator</span></div>
+    <div style="color:#8000c8;padding-left:1rem">OP_PUSHDATA2 &lt;image data...&gt;</div>
+    <div style="color:#50a000">OP_ENDIF</div>
+  </div>
+  <div style="padding:0.3rem 0;color:#191970">Item 2: &lt;control block&gt; <span style="color:#807669;font-family:sans-serif;font-size:0.7rem">33+ bytes</span></div>
+</div>
+<h2 id="specimen-inscription-0"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.4</span>Specimen: Inscription #0</h2>
+<div class="specimen-hex" data-specimen="inscription_reveal"></div>
+
+<p>The very first Ordinals inscription—a 100<span class="math" title="×">×</span>100 pixel skull image—was inscribed by Casey Rodarmor on December 14, 2022 at 20:32 UTC in block 767,430.</p>
+<p>0.5em</p>
+<p><strong>Field</strong> | <strong>Value</strong></p>
+<p>txid | <code>274bda66… 6358</code></p>
+<p>Input | 1 (P2WPKH, 111,794 sats)</p>
+<p>Output 0 | P2TR, 10,000 sats (inscription commit)</p>
+<p>Output 1 | P2WPKH, 101,531 sats (change)</p>
+<p>Fee | 263 sats</p>
+<p>Size / Weight / vsize | 234 B / 609 WU / 153 vB</p>
+<p>Output 0 is a standard-looking P2TR address.  Nothing in the commit transaction reveals the inscription content.</p>
+<p>0.5em</p>
+<p><strong>Field</strong> | <strong>Value</strong></p>
+<p>txid | <code>6fb976ab… 2799</code></p>
+<p>Version | 1</p>
+<p>nLockTime | 0</p>
+<p>Input | 1 (spends commit output, P2TR script-path)</p>
+<p>Output | 1 (P2WPKH, 9,678 sats)</p>
+<p>Fee | 322 sats</p>
+<p>nSequence | <code>0xFFFFFFFD</code> (RBF-signaling)</p>
+<p>Size | 1,040 bytes</p>
+<p>Weight | 1,286 WU</p>
+<p>vsize | 322 vB</p>
+<p>Feerate | <span class="math" title=""></span>1 sat/vB</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.4.1</span>Parsing the Witness</h3>
+<p>The reveal transaction's witness contains three items:</p>
+<p><strong>Item</strong> | <strong>Content</strong> | <strong>Size</strong></p>
+<p>0 | Schnorr signature | 64 bytes</p>
+<p>1 | Tapscript (spending condition + envelope) | <span class="math" title=""></span>856 bytes</p>
+<p>2 | Control block (<code>0xc0</code> + internal pubkey) | 33 bytes</p>
+<p>The tapscript (witness item 1) contains both the spending condition and the inscription envelope:</p>
+<div class="box parsebox">
+<div class="box-title">Inscription #0 — Tapscript Disassembly</div>
+<p><code>OP_PUSHBYTES_32 <pubkey></code> 33 bytes<br></p>
+<p><code>OP_CHECKSIG</code> spending condition<br> </p>
+<p><code>OP_0</code> OP_FALSE<br></p>
+<p><code>OP_IF</code> begin envelope<br></p>
+<p><code>OP_PUSHBYTES_3</code>  <code>6f 72 64</code> "ord"<br></p>
+<p><code>OP_PUSHBYTES_1</code>  <code>01</code> tag 1: content type<br></p>
+<p><code>OP_PUSHBYTES_9</code>  <code>69 6d 61 67 65 2f 70 6e 67</code> "image/png"<br></p>
+<p><code>OP_0</code> tag 0: body begins<br></p>
+<p><code>OP_PUSHDATA2</code>  <code>08 02</code>  <code>89 50 4e 47 …</code> 520 bytes (PNG data)<br></p>
+<p><code>OP_PUSHDATA2</code>  <code>XX XX</code>  <code>09 b1 6c 4b …</code> remaining PNG data<br></p>
+<p><code>OP_ENDIF</code> end envelope</p>
+</div>
+<ul>
+<li>The <strong>spending condition</strong> (<code><pubkey> OP_CHECKSIG</code>) comes first.  The Schnorr signature in witness item 0 satisfies it.</li>
+<li><code>OP_0 OP_IF</code> opens the envelope.  Since the top of the stack is zero, the <code>OP_IF</code> branch is <strong>never entered</strong>—the script interpreter jumps straight to <code>OP_ENDIF</code>.</li>
+<li>The PNG data begins with the magic bytes <code>89 50 4e 47 0d 0a 1a 0a</code> (the standard PNG file header).  It is split across two <code>OP_PUSHDATA2</code> pushes because each push is limited to 520 bytes.</li>
+<li>The control block starts with <code>0xc0</code>: the Tapscript leaf version byte (BIP 342 defines <code>0xc0</code> as the Tapscript leaf version; the low bit encodes even output-key parity), followed by the 32-byte internal public key.  No Merkle proof is needed because this is the only leaf in the script tree.</li>
+</ul>
+<h2 id="why-taproot-makes-this-possible"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.5</span>Why Taproot Makes This Possible</h2>
+<p>Inscriptions exploit three properties of the Taproot upgrade that converge to make on-chain data storage economical:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.5.1</span>The Witness Discount</h3>
+<p>Witness data is counted at 1 WU per byte (vs.\ 4 WU per byte for non-witness data).  For inscription #0:</p>
+<p> | <strong>Non-witness</strong> | <strong>Witness</strong></p>
+<p>Bytes | 82 | 958</p>
+<p>Weight contribution | <span class="math" title="82 × 4 = 328">82 × 4 = 328</span> WU | <span class="math" title="958 × 1 = 958">958 × 1 = 958</span> WU</p>
+<p><strong>Total weight</strong> | 2c1,286 WU (322 vB)</p>
+<p>Without the witness discount, the same 1,040 bytes would cost <span class="math" title="1,040 × 4 = 4,160">1,040 × 4 = 4,160</span> WU (1,040 vB)—more than three times the actual cost.  The witness discount provides a <strong>69% fee reduction</strong> for data-heavy transactions like inscriptions.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.5.2</span>No Script Size Limit (BIP 342)</h3>
+<p>Pre-Taproot scripts were limited to 10,000 bytes (the <code>MAX_SCRIPT_SIZE</code> consensus rule).  BIP 342 (Tapscript) <strong>removed this limit</strong> for Taproot script-path spends.  The only remaining constraint is the 4,000,000 WU block weight limit—a single inscription can theoretically consume nearly an entire block.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.5.3</span>Unexecuted Branches Are Valid</h3>
+<p>Because <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is never entered during script execution, the data inside the envelope is not subject to script-execution rules (like the stack element size limit for operations).  The 520-byte push limit still applies at the <em>serialization</em> level, but arbitrarily large content can be split across multiple pushes.</p>
+<h2 id="inscription-identity-and-transfer"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.6</span>Inscription Identity and Transfer</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.6.1</span>Inscription IDs</h3>
+<p>Each inscription is identified by its reveal transaction's txid and an index:</p>
+<p style="text-align:center"><code>6fb976ab49dcec017f1e201e84395983204ae1a7c2abf7ced0a85d692e442799<strong>i0</strong></code></p>
+<p>The <code>i0</code> suffix indicates this is the first (index 0) inscription in the reveal transaction.  A single transaction can contain multiple inscriptions across its inputs.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.6.2</span>Ordinal-Aware Transfer</h3>
+<p>The inscription is bound to the <strong>first sat</strong> of the reveal transaction's first input.  From that point, the sat (and its inscription) follows the FIFO transfer rule through subsequent transactions.</p>
+<p><strong>Ordinal-aware wallets</strong> must carefully control input/output ordering to avoid accidentally sending an inscribed sat to an unintended recipient—or worse, losing it to fees.  A standard (non-ordinal-aware) wallet treats all sats as fungible and may inadvertently relinquish a valuable inscribed sat.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.7</span>What We Learned</h2>
+<ul>
+<li><strong>Ordinal theory</strong> assigns a unique serial number to every sat, based on mining order, with FIFO transfer through transactions.</li>
+<li><strong>Inscriptions</strong> embed arbitrary data in a Taproot script-path witness using an <strong>envelope</strong>: <code>OP_FALSE OP_IF …\ OP_ENDIF</code>.</li>
+<li>The <strong>commit/reveal</strong> pattern uses two transactions: the commit creates a P2TR output; the reveal spends it via script-path, exposing the inscription.</li>
+<li>Three Taproot properties make inscriptions economical: the <strong>witness discount</strong> (69% savings), <strong>no script size limit</strong> (BIP 342), and <strong>unexecuted branch validity</strong>.</li>
+<li>Inscriptions are identified by <strong>txid + index</strong> (e.g., <code>...i0</code>) and are bound to the first sat of the reveal input.</li>
+<li>Inscription #0 was a PNG skull inscribed by Casey Rodarmor in block 767,430 (December 14, 2022).</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">18.7.1</span>Looking Ahead</h3>
+<p>Inscriptions use the witness to embed <em>non-fungible</em> content—one inscription per sat.  Chapter 20 examines <strong>Runes</strong>, a protocol that uses <code>OP_RETURN</code> to create <em>fungible</em> tokens on Bitcoin, with an entirely different transaction anatomy.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>How are ordinal numbers assigned to satoshis?</li>
+<li>What does the "ord" marker in an inscription envelope signify?</li>
+<li>Why does the inscription protocol use a two-phase commit/reveal pattern?</li>
+<li>What is the maximum size of a single data push in a Taproot script?</li>
+<li>What happens to sats that are not claimed by any output (i.e., the fee)?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Calculate the ordinal number of the first sat mined in block 767,430 (Inscription #0's block).  Show your work by epoch.</li>
+<li>A "Hello, world!" text inscription (13 bytes of content, MIME type <code>text/ plain; charset= utf-8</code>) is revealed in a transaction with 82 bytes of non-witness data.  Estimate the total witness size and the transaction's weight.</li>
+<li>In Inscription #0's reveal transaction, the stripped size is 82 bytes and the total size is 1,040 bytes.  Verify the weight (1,286 WU) and vsize (322 vB) using the BIP 141 weight formula.</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Explain why <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is a <strong>no-op</strong> in Bitcoin Script.  Why is this property essential for inscriptions?</li>
+<li>Why did BIP 342's removal of the 10,000-byte script size limit have a larger practical impact on inscriptions than the witness discount?</li>
+<li>The ordinal transfer rule is FIFO.  Construct a scenario where a 3-input, 2-output transaction results in an inscribed sat ending up in the fee (lost to the miner).</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li><strong>Taproot dependency.</strong>   Compare the inscription mechanism (Taproot script-path, witness envelope) with the OP_RETURN data embedding from Chapter 15.  Why can't inscriptions use OP_RETURN?  What are the size and cost tradeoffs?</li>
+<li><strong>Block weight economics.</strong>   A 400,000-byte JPEG inscription fills nearly an entire block's witness budget.  Calculate its weight and the percentage of the 4,000,000 WU block limit it consumes.  What does this imply for other transactions in that block?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>Chapter 20 covers Runes (fungible tokens via OP_RETURN).  Compare the on-chain footprint of an inscription (witness data) vs.\ a Rune etching (OP_RETURN).  Which is more efficient per byte of protocol data, and why?</li>
+<li>Could the inscription envelope format work with pre-Taproot transaction types (e.g., P2WSH)?  What consensus or relay-policy constraints would prevent it?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   Ordinals are assigned <strong>sequentially in the order sats are mined</strong>.  The first sat of the genesis block is ordinal 0.  Each block's subsidy adds the next batch.  The first sat of block <span class="math" title="h">h</span> has ordinal <span class="math" title="_i=0^h-1 <code>subsidy</code>(i)">_i=0^h-1 <code>subsidy</code>(i)</span>.</p>
+<p><strong>L2.</strong>   The "ord" marker (<code>0x6f7264</code>) <strong>disambiguates</strong> Ordinals inscriptions from other potential uses of the <code>OP_FALSE OP_IF</code> envelope pattern.  It is the first push inside the envelope and identifies the protocol.</p>
+<p><strong>L3.</strong>   Taproot script-path spends can only be made from <strong>existing</strong> Taproot outputs.  The commit transaction creates the P2TR output that commits to the script tree containing the inscription.  The reveal transaction then spends it, exposing the tapscript (and the embedded data) in the witness.  You cannot create and spend a Taproot output in the same transaction.</p>
+<p><strong>L4.</strong>   <strong>520 bytes.</strong>  This is a Taproot consensus rule inherited from the original script push limit.  Larger content is split across multiple pushes within the envelope.</p>
+<p><strong>L5.</strong>   Unclaimed sats (the transaction fee) flow to the <strong>coinbase transaction</strong> of the block.  In ordinal theory, the coinbase has implicit inputs for fees, so these sats are assigned to the miner's coinbase outputs following the standard FIFO rule.</p>
+<p><strong>H1.</strong>   Block 767,430 is in epoch 3 (blocks 630,000–839,999).</p>
+<p><strong>Epoch</strong> | <strong>Sats Contributed</strong> | <strong>Calculation</strong></p>
+<p>0 | 1,050,000,000,000,000 | <span class="math" title="210,000 × 5,000,000,000">210,000 × 5,000,000,000</span></p>
+<p>1 | 525,000,000,000,000 | <span class="math" title="210,000 × 2,500,000,000">210,000 × 2,500,000,000</span></p>
+<p>2 | 262,500,000,000,000 | <span class="math" title="210,000 × 1,250,000,000">210,000 × 1,250,000,000</span></p>
+<p>3 (partial) | 85,893,750,000,000 | <span class="math" title="137,430 × 625,000,000">137,430 × 625,000,000</span></p>
+<p><strong>Total</strong> | <strong>1,</strong>923,393,750,000,000 | </p>
+<p>The first sat of block 767,430 is ordinal <strong>1,</strong>923,393,750,000,000.  The 137,430 partial-epoch blocks come from <span class="math" title="767,430 - 630,000">767,430 - 630,000</span>.</p>
+<p><strong>H2.</strong>   The tapscript contains:</p>
+<ul>
+<li>Spending condition: 33 bytes (<code><pubkey></code>) + 1 byte (<code>OP_CHECKSIG</code>) = 34 bytes</li>
+<li>Envelope overhead: <code>OP_0</code>(1) + <code>OP_IF</code>(1) + push "ord"(1+3) + push tag 1(1+1) + push MIME(1+24) + <code>OP_0</code>(1) + <code>OP_ENDIF</code>(1) = 36 bytes</li>
+<li>Body: 1 + 13 = 14 bytes (single push, fits in one <code>OP_PUSHBYTES_13</code>)</li>
+</ul>
+<p>Tapscript total: <span class="math" title="34 + 36 + 14 = 84">34 + 36 + 14 = 84</span> bytes.  Add Schnorr signature (64 bytes) and control block (33 bytes).  Witness items with varints: <span class="math" title=""></span><span class="math" title="1 + 64 + 1 + 84 + 1 + 33 = 184">1 + 64 + 1 + 84 + 1 + 33 = 184</span> bytes.  Add witness item count (1 byte) and marker+flag (2 bytes): total transaction <span class="math" title="≈ 82 + 2 + 1 + 184 = 269">≈ 82 + 2 + 1 + 184 = 269</span> bytes.</p>
+<p>Weight: <span class="math" title="82 × 3 + 269 = 246 + 269 = 515">82 × 3 + 269 = 246 + 269 = 515</span> WU, or <span class="math" title=" 515/4  = 129"> 515/4  = 129</span> vB.</p>
+<p>=600 <strong>H3.</strong>   Weight <span class="math" title="= stripped_size × 3 + total_size = 82 × 3 + 1,040 = 246 + 1,040 = 1,286">= stripped_size × 3 + total_size = 82 × 3 + 1,040 = 246 + 1,040 = 1,286</span> <strong>WU</strong>.</p>
+<p>vsize <span class="math" title="=  1,286 / 4  =  321.5  = 322">=  1,286 / 4  =  321.5  = 322</span> <strong>vB</strong>.</p>
+<p>Fee rate: <span class="math" title="322  sats / 322  vB ≈ 1">322  sats / 322  vB ≈ 1</span> sat/vB.</p>
+<p><strong>P1.</strong>   In Bitcoin Script, <code>OP_IF</code> pops the top stack element and executes the following code <strong>only if</strong> the element is nonzero (true).  <code>OP_FALSE</code> pushes zero, so <code>OP_IF</code> always takes the "else" branch—which, in the absence of an <code>OP_ELSE</code>, means jumping directly to <code>OP_ENDIF</code>.  All data pushes between <code>OP_IF</code> and <code>OP_ENDIF</code> are <strong>parsed but never executed</strong>.  This is essential because inscription data (binary images, HTML, etc.) would cause script failures if executed—they are not valid opcodes or stack elements in an execution context.  The envelope ensures the data is <em>recorded</em> on-chain (in the witness) but <em>ignored</em> by the script interpreter.</p>
+<p>=1000 <strong>P2.</strong>   The witness discount reduces the <em>cost per byte</em> of inscription data by <span class="math" title=""></span>75% (1 WU vs.\ 4 WU).  But the 10,000-byte script limit would have capped inscription size to <span class="math" title=""></span>10 KB regardless of cost.  BIP 342's removal of this limit changed the <em>maximum possible size</em> from 10 KB to <span class="math" title=""></span>4 MB (the entire block weight budget).  Without the size limit removal, inscriptions would be limited to small text or tiny images.  The discount makes large inscriptions <em>affordable</em>; the size limit removal makes them <em>possible</em>.</p>
+<p><strong>P3.</strong>   Suppose Alice holds three UTXOs: input 0 has 5,000 sats (with an inscription on sat 0), input 1 has 3,000 sats, input 2 has 2,000 sats.  Total: 10,000 sats.  She creates a transaction with output 0 = 4,000 sats and output 1 = 5,500 sats, paying a 500-sat fee.</p>
+<p>FIFO assignment: output 0 gets the first 4,000 sats from input 0 (ordinals 0–3,999).  Output 1 gets the remaining 1,000 from input 0 (ordinals 4,000–4,999), then 3,000 from input 1, then 1,500 from input 2.  The last 500 sats from input 2 are the fee.</p>
+<p>The inscription (on sat 0 of input 0) ends up in output 0.  Now change the outputs: output 0 = 4,000 sats, output 1 = 5,000 sats, fee = 1,000.  If Alice carelessly sets output 0 = 0 sats and output 1 = 9,000 sats, then the first 9,000 sats fill output 1 and the final 1,000 sats (from input 2) are the fee.  The inscribed sat (sat 0 of input 0) goes to output 1.</p>
+<p>For the sat to be <em>lost</em>: Alice must set total outputs such that the inscribed sat's position exceeds the sum of all output values.  For example: inputs = [5,000, 3,000, 2,000] (inscription on sat 0), output 0 = 0 sats is impossible (dust).  A practical scenario: output values sum to 4,999 sats (below the inscribed sat's position of sat 5,000 from input 1).  Actually the inscription is on input 0, sat 0—the very first sat.  It can only be lost to fees if <strong>no output</strong> exists (all value goes to fees), which is pathological.</p>
+<p>A more realistic scenario: the inscription is on sat 4,999 of input 0 (the last sat).  Output 0 = 4,999 sats, output 1 = 4,500 sats, fee = 501.  FIFO: output 0 gets sats 0–4,998 from input 0.  Output 1 gets sat 4,999 from input 0 plus 3,000 from input 1 plus 1,500 from input 2.  The inscribed sat lands in output 1.  For it to fall into the fee: outputs must sum to fewer sats than the inscribed sat's ordinal position in the combined input stream.  If the inscription is on the <em>last</em> sat of the last input, and the fee is large enough, it can be lost.</p>
+<p><strong>C1.</strong>   OP_RETURN (Chapter 15) embeds data in a <strong>scriptPubKey</strong> output, which is non-witness data (4 WU/byte).  Maximum: <span class="math" title=""></span>80 bytes of data.  Inscriptions embed data in the <strong>witness</strong>, which costs 1 WU/byte, and have no practical size limit beyond the block weight.</p>
+<p>Tradeoffs: OP_RETURN is 4<span class="math" title="×">×</span> more expensive per byte but creates a provably unspendable output (no UTXO bloat).  Inscriptions are 4<span class="math" title="×">×</span> cheaper per byte but require a spendable Taproot output, increasing UTXO set pressure.  OP_RETURN is limited to <span class="math" title=""></span>80 bytes; inscriptions can store megabytes.  For small metadata (transaction timestamps, proof anchors), OP_RETURN is simpler and cheaper in absolute terms.  For large data (images, media), only inscriptions are feasible.</p>
+<p>=800 <strong>C2.</strong>   A 400,000-byte JPEG in the witness, with <span class="math" title=""></span>82 bytes of non-witness data:</p>
+<p>Weight <span class="math" title="= 82 × 3 + (82 + 2 + 400,000 + overhead) ≈ 246 + 400,200 ≈ 400,446">= 82 × 3 + (82 + 2 + 400,000 + overhead) ≈ 246 + 400,200 ≈ 400,446</span> WU.</p>
+<p>As a fraction of the 4,000,000 WU block limit: <span class="math" title="400,446 / 4,000,000 ≈ 10.0%">400,446 / 4,000,000 ≈ 10.0%</span>.  A single large inscription consumes roughly 10% of a block's capacity, leaving 90% for other transactions.  A 4 MB inscription (the theoretical maximum) would consume the <em>entire</em> block.</p>
+<p><strong>B1.</strong>   Inscriptions store data in the <strong>witness</strong> at 1 WU/byte.  Rune etchings store protocol data in <strong>OP_RETURN outputs</strong> at 4 WU/byte.  Per byte of protocol data, inscriptions are 4<span class="math" title="×">×</span> more weight-efficient.  However, Rune protocol messages are small (typically <span class="math" title="<"><</span>80 bytes), so the absolute weight difference is modest.  Inscriptions are designed for large payloads (images, media); Runes are designed for compact token operations (etch, mint, transfer) where the total data is tiny.</p>
+<p>=800 <strong>B2.</strong>   The <code>OP_FALSE OP_IF</code> envelope is syntactically valid in any script context, so it <em>could</em> appear in a P2WSH witness script.  However, pre-Taproot scripts have a 10,000-byte <code>MAX_SCRIPT_SIZE</code> consensus limit, capping inscription size to <span class="math" title=""></span>10 KB.  Additionally, P2WSH witness data still receives the SegWit discount (1 WU/byte), but the script size limit makes it impractical for anything beyond small text.  BIP 342 (Tapscript) removed this limit specifically for Taproot script-path spends, which is why inscriptions require Taproot.</p>
+  <div class="chapter-nav">
+    <a href="ch17.html">← Ch. 17</a>
+    <a href="ch19.html">Ch. 19 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

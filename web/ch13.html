@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 13: The Coinbase Transaction — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase" class="active">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part V · Special Transactions</span>
+  <h1>The Coinbase Transaction</h1>
+<div class="epigraph">"The Times 03/Jan/2009 Chancellor on brink of second bailout for banks"<span class="source">—Genesis block coinbase</span></div>
+<p class="lettrine">Every transaction we have parsed so far has one thing in common: it <em>spends</em> existing bitcoin.  Inputs reference previous outputs; signatures prove authorization; the chain of ownership extends backward, UTXO by UTXO, all the way to the moment each coin was created.  But where does that chain begin?  What transaction has no inputs to reference, no previous outputs to spend, no signatures to verify? sloppypar</p>
+<p>The answer is the <strong>coinbase transaction</strong>—the first transaction in every block.  It is the only transaction type that creates new bitcoin.  Its single "input" references nothing: the previous txid is 32 bytes of zeros, the previous vout is <code>0xFFFFFFFF</code>, and the scriptSig contains not a signature but arbitrary data chosen by the miner.  Its outputs distribute the block <strong>subsidy</strong> (newly minted bitcoin) plus all <strong>transaction fees</strong> from the block's other transactions.</p>
+<p>Our specimen is the coinbase of block 840,000—the <strong>fourth halving block</strong>—where the subsidy dropped from 6.25 BTC to 3.125 BTC.  On this historic day, the Runes protocol launched simultaneously, driving fees so high that the miner collected 37.63 BTC in fees on top of the 3.125 BTC subsidy—<strong>twelve times the subsidy</strong> in a single block.</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.1</span>The Specimen</h2>
+<div class="specimen-hex" data-specimen="coinbase_840k"></div>
+<p>Txid:<sup class="footnote-ref"><a href="https://mempool.space/tx/a0db149ace545beabbd87a8d6b20ffd6aa3b5a50e58add49a3d435f898c272cf" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/a0db149ace545beabbd87a8d6b20ffd6aa3b5a50e58add49a3d435f898c272cf.">†</a></sup></p>
+<p><code>a0db149ace545beabbd87a8d6b20ffd6aa3b5a50e58add49a3d435f898c272cf</code></p>
+<p><strong>Metric</strong> | <strong>Value</strong> | <strong>Notes</strong></p>
+<p>Block | 840,000 | 4th halving block</p>
+<p>Miner | ViaBTC | "/ViaBTC/Mined by buzz120/"</p>
+<p>Timestamp | April 20, 2024 | 00:09:27 UTC</p>
+<p>Total size | 316 B | Including witness</p>
+<p>Weight | 1,156 WU | <span class="math" title="280 × 3 + 316">280 × 3 + 316</span></p>
+<p>Subsidy | 3.125 BTC | First block at new rate</p>
+<p>Fees | 37.626 BTC | Runes launch frenzy</p>
+<p>Total reward | 40.751 BTC | <span class="math" title="3.125 + 37.626">3.125 + 37.626</span></p>
+<h2 id="the-null-input"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.2</span>The Null Input</h2>
+<p>The coinbase's single input is unlike any other in Bitcoin:</p>
+<p><strong>Field</strong> | <strong>Coinbase</strong> | <strong>Regular transaction</strong></p>
+<p>Previous txid | 32 bytes of <code>00</code> | Hash of a real transaction</p>
+<p>Previous vout | <code>0xFFFFFFFF</code> | Index of a real output</p>
+<p>ScriptSig | Arbitrary data (2–100 B) | Unlocking script</p>
+<p>Sequence | Typically <code>0xFFFFFFFF</code> | RBF/locktime signal</p>
+<p>The all-zeros txid and <code>0xFFFFFFFF</code> vout are the coinbase's fingerprint.  Every Bitcoin node recognizes this pattern: the transaction is not spending an existing UTXO but <strong>creating</strong> new bitcoin according to the consensus rules.  No signature is required—the miner who found the valid proof-of-work has earned the right to claim the reward.</p>
+<h2 id="the-coinbase-scriptsig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.3</span>The Coinbase ScriptSig</h2>
+<p>The coinbase scriptSig is the miner's canvas—up to 100 bytes of arbitrary data.  Our specimen's 96-byte scriptSig contains three distinct components:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.3.1</span>Block Height (BIP 34)</h3>
+<p>Since block 227,835 (March 2013), BIP 34<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 34, &quot;Block v2, Height in Coinbase,&quot; https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki.">†</a></sup> requires the coinbase scriptSig to begin with the block height encoded as a Script number:</p>
+<p>\[</p>
+<p><code>03</code>_push 3 bytes  <code>40 d1 0c</code>_840,000 (LE)</p>
+<p>\]</p>
+<p>The first byte <code>03</code> is <code>OP_PUSHBYTES_3</code>, followed by the 3-byte little-endian encoding of 840,000: \[ <code>0x0cd140</code> = 12 × 65,536 + 209 × 256 + 64 = 840,000 \]</p>
+<p>BIP 34 was introduced to prevent <strong>duplicate txids</strong>.  Before BIP 34, two coinbase transactions in different blocks could have identical content (same outputs, same scriptSig), producing the same txid.  By forcing the block height into the scriptSig, every coinbase is guaranteed to be unique.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.3.2</span>Mining Pool Tag</h3>
+<p>The next 25 bytes encode the pool's identity:</p>
+<p style="text-align:center"><code>/ViaBTC/Mined by buzz120/</code></p>
+<p>Mining pools embed their name in the coinbase as a form of attribution—proving which pool found the block.  This tradition began with Satoshi embedding <em>The Times</em> headline in the Genesis block's coinbase and continues today with every major pool.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.3.3</span>Auxiliary Data</h3>
+<p>The remaining bytes contain merge-mining commitments (the <code>fabe6d6d</code> prefix signals RSK/Rootstock merge-mining data) and extra nonce space for the mining hardware.  Miners who exhaust the 4-byte nonce in the block header can vary these coinbase bytes to search additional hash space.</p>
+<div class="box history">
+<div class="box-title">The Genesis Block Coinbase</div>
+<p>Block 0's coinbase scriptSig contains Satoshi's famous message—not as a pool tag, but as a timestamp proving the block was mined no earlier than January 3, 2009.  Unlike every subsequent coinbase, the Genesis block's output is <strong>unspendable</strong>: a quirk of the original code excluded it from the UTXO set.  The 50 BTC reward sits at address <code>1A1zP1…</code> forever, receiving donations from Bitcoiners who recognize its symbolic significance.</p>
+</div>
+<h2 id="the-outputs"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.4</span>The Outputs</h2>
+<p>Our specimen has three outputs:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.4.1</span>Output 0: The Block Reward</h3>
+<p><strong>Field</strong> | <strong>Value</strong></p>
+<p>Value | 4,075,061,499 sats (40.751 BTC)</p>
+<p>Type | P2PKH</p>
+<p>Address | <code>18cBEMRxXHqzWWCxZNtU91F5sbUNKhL5PX</code></p>
+<p>This output collects the entire block reward: the 3.125 BTC subsidy plus all transaction fees.  The total value must not exceed the sum of the subsidy and fees—this is a consensus rule enforced by every node.</p>
+<div class="box insight">
+<div class="box-title">The Halving Schedule</div>
+<p>The subsidy halves every 210,000 blocks (<span class="math" title="≈">≈</span>4 years):</p>
+<p><strong>Era</strong> | <strong>Blocks</strong> | <strong>Subsidy</strong> | <strong>Date</strong></p>
+<p>0 | 0–209,999 | 50 BTC | Jan 2009</p>
+<p>1 | 210,000–419,999 | 25 BTC | Nov 2012</p>
+<p>2 | 420,000–629,999 | 12.5 BTC | Jul 2016</p>
+<p>3 | 630,000–839,999 | 6.25 BTC | May 2020</p>
+<p>4 | 840,000–1,049,999 | 3.125 BTC | Apr 2024</p>
+<p>After 33 halvings (<span class="math" title="≈">≈</span>2140), the subsidy reaches zero and miners are compensated entirely by transaction fees.  The total supply asymptotically approaches 21 million BTC.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.4.2</span>Output 1: RSK Merge-Mining (OP_RETURN)</h3>
+<p style="text-align:center"><code>OP_RETURN RSKBLOCK:<41-byte hash></code></p>
+<p>This OP_RETURN output commits to an RSK (Rootstock) sidechain block hash.  Through <strong>merge-mining</strong>, the same proof-of-work that secures Bitcoin simultaneously secures the RSK network.  The miner embeds the RSK block hash in the coinbase at no additional energy cost.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.4.3</span>Output 2: SegWit Witness Commitment</h3>
+<p style="text-align:center"><code>OP_RETURN</code> <code>aa21a9ed</code> <code><32-byte hash></code></p>
+<p>The 4-byte magic prefix <code>aa21a9ed</code> identifies this as the <strong>SegWit witness commitment</strong> required by BIP 141.<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#commitment-structure" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141 requires the coinbase to contain a witness commitment if any transaction in the block has witness data.  See https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#commitment-structure.">†</a></sup>  The 32-byte hash commits to the Merkle root of all witness data in the block:</p>
+<p>\[</p>
+<p>witness commitment = SHA-256d(witness root  \|  coinbase nonce)</p>
+<p>\]</p>
+<p>The <strong>witness root</strong> is computed by building a Merkle tree of all transactions' <code>wtxid</code>s (with the coinbase's wtxid replaced by 32 zero bytes).  The <strong>coinbase nonce</strong> is a 32-byte value in the coinbase's own witness field (see below).</p>
+<p>This commitment ensures that witness data is cryptographically bound to the block header—even though the block header's Merkle root uses <code>txid</code>s (which exclude witness data).  Without this commitment, a node could strip witness data from a block without invalidating the header.</p>
+<h2 id="the-coinbase-witness"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.5</span>The Coinbase Witness</h2>
+<p>The coinbase witness contains a single item: a 32-byte <strong>nonce</strong> (all zeros in our specimen):</p>
+<div class="box parsebox">
+<div class="box-title">Coinbase Witness Nonce</div>
+<p><code class="hex-inline">01 20</code><br></p>
+<p><code class="hex-inline">00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</code><br></p>
+<p><code class="hex-inline">00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</code></p>
+</div>
+<p>The nonce is part of the witness commitment computation.  Miners can vary this nonce to produce different witness commitment hashes without changing any transaction content—providing additional hash-grinding space beyond the block header nonce and extra nonce in the scriptSig.</p>
+<p>In practice, most miners use all zeros for the coinbase witness nonce, since the extra nonce in the scriptSig already provides sufficient search space.</p>
+<h2 id="the-maturity-rule"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.6</span>The Maturity Rule</h2>
+<p>Coinbase outputs cannot be spent until they have <strong>100 confirmations</strong>—the <strong>coinbase maturity rule</strong>.  A coinbase created in block <span class="math" title="n">n</span> becomes spendable at block <span class="math" title="n + 100">n + 100</span>.  Our specimen's reward at block 840,000 became spendable at block 840,100.</p>
+<p>This rule exists because blockchain reorganizations can invalidate coinbase transactions.  If block 840,000 is orphaned (replaced by a competing block at the same height), its coinbase disappears—and any transactions spending it would become invalid.  The 100-block wait provides a safety margin, making reorganizations that deep extremely unlikely.</p>
+<div class="box warning">
+<div class="box-title">Coinbase Maturity Is Enforced by Consensus</div>
+<p>Unlike RBF signaling or fee conventions, the 100-block maturity rule is a <strong>hard consensus rule</strong>.  Any transaction attempting to spend a coinbase output with fewer than 100 confirmations will be rejected by every node on the network.  This is one of the few cases where Bitcoin imposes an absolute timelock at the consensus level rather than through script opcodes.</p>
+</div>
+<h2 id="weight-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.7</span>Weight Analysis</h2>
+<p><strong>Component</strong> | <strong>Bytes</strong> | <strong>Notes</strong></p>
+<p>Non-witness data | 280 B | Version, input, outputs, locktime</p>
+<p>Marker + flag | 2 B | SegWit serialization</p>
+<p>Witness | 34 B | 1 item count + 1 length + 32 nonce</p>
+<p>Total | 316 B | </p>
+<p>Stripped | 280 B | <span class="math" title="316 - 2 - 34">316 - 2 - 34</span></p>
+<p>Weight | 1,156 WU | <span class="math" title="280 × 3 + 316">280 × 3 + 316</span></p>
+<p>vsize | 289 vB | <span class="math" title=" 1,156 / 4 "> 1,156 / 4 </span></p>
+<p>The coinbase contributes to the block's weight like any other transaction.  Since the SegWit witness commitment is mandatory (for blocks containing SegWit transactions), every modern coinbase includes the 34-byte witness overhead.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.8</span>What We Learned</h2>
+<ul>
+<li>The <strong>coinbase</strong> is the first transaction in every block and the only one that creates new bitcoin.</li>
+<li>Its input is a <strong>null reference</strong>: 32 zero bytes for the txid, <code>0xFFFFFFFF</code> for the vout.</li>
+<li>The <strong>scriptSig</strong> contains arbitrary miner data: block height (BIP 34), pool tags, extra nonce space, and optional merge-mining commitments.</li>
+<li>The <strong>block reward</strong> (subsidy + fees) is collected in the output(s).  The subsidy halves every 210,000 blocks.</li>
+<li>The <strong>SegWit witness commitment</strong> (<code>aa21a9ed</code> prefix) binds witness data to the block via a Merkle root in an OP_RETURN output.</li>
+<li>The <strong>coinbase witness nonce</strong> (32 bytes, typically all zeros) is part of the witness commitment hash.</li>
+<li>Coinbase outputs require <strong>100 confirmations</strong> before they can be spent (the maturity rule).</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">13.8.1</span>Looking Ahead</h3>
+<p>The coinbase's OP_RETURN outputs hint at a larger story.  Chapter 15 explores OP_RETURN as a general-purpose data embedding mechanism—from simple messages to the protocols that drive Ordinals, Runes, and on-chain attestations.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What two values identify the coinbase's null input?</li>
+<li>What does BIP 34 require at the beginning of every coinbase scriptSig?  Why?</li>
+<li>What is the SegWit witness commitment, and where does it appear in the coinbase?</li>
+<li>How long must a coinbase output wait before it can be spent?  Why?</li>
+<li>In our specimen, what is the block subsidy?  How does it compare to the total fees?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Decode the block height from the scriptSig bytes <code>03 40 d1 0c</code>.  Verify it equals 840,000.</li>
+<li>Compute the total block reward.  Given the subsidy of 3.125 BTC and total output value of 40.751 BTC, what are the total fees?  Express the fee-to-subsidy ratio.</li>
+<li>Parse the coinbase witness.  What is the nonce value?  How many bytes is it?  Why does this exist even though the coinbase has no real input to sign?</li>
+<li>Identify the ASCII text in the coinbase scriptSig.  What mining pool mined this block?  Who is "buzz120"?</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Why were duplicate coinbase txids possible before BIP 34?  Construct a scenario in which two blocks produce identical coinbase transactions.</li>
+<li>Prove that after all 33 halvings, the total supply converges to exactly 20,999,999.9769 BTC (2,099,999,997,690,000 sats).  Show the geometric series.</li>
+<li>Why does the witness commitment use <span class="math" title="SHA-256d(witness root \| nonce)">SHA-256d(witness root \| nonce)</span> rather than just the witness root directly?  What flexibility does the nonce provide?</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li><strong>Merge-mining.</strong>   Our specimen contains an RSK merge-mining commitment.  Explain how merge-mining works: how can one proof-of-work simultaneously secure two blockchains?  What are the trade-offs?</li>
+<li><strong>Fee economics.</strong>   At block 840,000, fees were 12<span class="math" title="×">×</span> the subsidy.  Is this sustainable?  What does it imply about Bitcoin's long-term security budget as the subsidy approaches zero?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>The coinbase's OP_RETURN outputs carry data (RSK hash, witness commitment).  Chapter 15 explores OP_RETURN in depth.  What other protocols use OP_RETURN, and what data do they embed?</li>
+<li>How does the coinbase maturity rule interact with Lightning Network channel funding?  Can a Lightning channel be opened with coinbase funds before 100 confirmations?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   The null input has: (1) a previous txid of 32 zero bytes (<code>00…00</code>), and (2) a previous vout of <code>0xFFFFFFFF</code> (4,294,967,295).  Together, these signal that the input is not referencing any existing UTXO but is a coinbase (new coin creation).</p>
+<p><strong>L2.</strong>   BIP 34 requires the coinbase scriptSig to begin with the block height encoded as a Script number (push opcode + little-endian bytes).  This prevents duplicate coinbase txids: without the height, two blocks with identical reward structures could produce the same coinbase transaction content and thus the same txid.</p>
+<p><strong>L3.</strong>   The SegWit witness commitment is a hash that binds all witness data in the block to the block header.  It appears as an OP_RETURN output in the coinbase with the magic prefix <code>aa21a9ed</code> followed by a 32-byte hash: <span class="math" title="SHA-256d(witness Merkle root \| coinbase nonce)">SHA-256d(witness Merkle root \| coinbase nonce)</span>.</p>
+<p><strong>L4.</strong>   100 confirmations (the coinbase maturity rule).  This protects against blockchain reorganizations: if the block is orphaned, its coinbase is invalidated, and any transactions spending it would also become invalid.  The 100-block wait makes such deep reorganizations extremely unlikely before the funds are spent.</p>
+<p><strong>L5.</strong>   The subsidy is 3.125 BTC (312,500,000 sats)—the first block at the 4th halving rate.  Total fees: <span class="math" title="40.751 - 3.125 = 37.626">40.751 - 3.125 = 37.626</span> BTC.  Fees exceeded the subsidy by a factor of <span class="math" title=""></span>12<span class="math" title="×">×</span>, driven by the simultaneous launch of the Runes protocol.</p>
+<p><strong>H1.</strong>   <code>03</code> = push 3 bytes.  <code>40 d1 0c</code> in little-endian = <code>0x0cd140</code>:</p>
+<p>\[</p>
+<p>12 × 65,536 + 209 × 256 + 64 = 786,432 + 53,504 + 64 = 840,000 \]</p>
+<p><strong>H2.</strong>   Total output: 4,075,061,499 sats (40.751 BTC).  Subsidy: 312,500,000 sats (3.125 BTC).  Fees: <span class="math" title="4,075,061,499 - 312,500,000 = 3,762,561,499">4,075,061,499 - 312,500,000 = 3,762,561,499</span> sats (<span class="math" title="≈">≈</span>37.626 BTC).  Fee-to-subsidy ratio: <span class="math" title="37.626 / 3.125 ≈ 12.0×">37.626 / 3.125 ≈ 12.0×</span>.</p>
+<p>=800 <strong>H3.</strong>   The coinbase witness has 1 item (<code>01</code>), of length 32 bytes (<code>20</code>), with value all zeros.  This 32-byte nonce is used in the witness commitment computation: <span class="math" title="SHA-256d(witness root \| nonce)">SHA-256d(witness root \| nonce)</span>.  It provides miners additional hash-grinding space, though most use all zeros since the scriptSig extra nonce is sufficient.</p>
+<p><strong>H4.</strong>   The ASCII text <code>/ViaBTC/Mined by buzz120/</code> identifies the mining pool as <strong>ViaBTC</strong>, and "buzz120" is the identifier of the specific worker or mining rig within the pool that found the winning hash.</p>
+<p><strong>P1.</strong>   Before BIP 34, the coinbase scriptSig could contain anything.  Consider two blocks at different heights that:</p>
+<ol>
+<li>Have the same coinbase outputs (same addresses, same amounts).</li>
+<li>Use the same scriptSig data (e.g., both empty or both containing the same pool tag).</li>
+</ol>
+<p>Since the txid is SHA-256d of the serialized transaction, identical content produces identical txids.  This actually occurred: blocks 91,722 and 91,880 had identical coinbase transactions (both paid 50 BTC to the same address with identical scriptSigs).  BIP 34 forces the block height into the scriptSig, making every coinbase unique.</p>
+<p><strong>P2.</strong>   The total supply is:</p>
+<p>\[</p>
+<p>S = _k=0^32 210,000 × 50 × 10^82^k  sats \] Since sats are integers and the subsidy is halved (integer division), the exact sum uses <span class="math" title=" 50 × 10^8 / 2^k "> 50 × 10^8 / 2^k </span>:</p>
+<p>S = 210,000 × 10^8 × _k=0^32 502^k <br> = 210,000 × 10^8 × 50 × (2 - 12^32) <br> = 210,000 × 10^8 × 2^33 - 12^32 × 50</p>
+<p>Accounting for integer truncation at each halving, the precise total is 2,099,999,997,690,000 sats = 20,999,999.97690000 BTC, just under 21 million.  <span class="math" title=""></span></p>
+<p><strong>P3.</strong>   The nonce provides <strong>commitment flexibility</strong>.  If the witness commitment were just the witness root, miners could not vary it without changing a transaction (which changes the witness root).  With the nonce, miners can produce different commitment hashes by changing the 32-byte nonce in their coinbase witness—useful for additional proof-of-work grinding.  The nonce also future-proofs the commitment structure: additional protocol commitments could be bound to the nonce in future soft forks without changing the OP_RETURN format.</p>
+<p><strong>C1.</strong>   Merge-mining allows a miner to submit the same proof-of-work to both the Bitcoin blockchain and a secondary chain (like RSK).  The miner includes a commitment to the secondary chain's block hash in the Bitcoin coinbase (the <code>RSKBLOCK</code> OP_RETURN).  When the miner finds a valid Bitcoin block, the embedded commitment proves they also did work on the secondary chain.  The secondary chain accepts this as proof-of-work for its own block.</p>
+<p>Trade-offs: the secondary chain inherits Bitcoin's hashrate security (positive), but miners must run software for both chains (operational overhead).  Miners can also choose not to mine the secondary chain (no enforcement), and the secondary chain's block times are constrained by Bitcoin's <span class="math" title=""></span>10-minute blocks.</p>
+<p><strong>C2.</strong>   Block 840,000's extreme fee ratio was unusual—driven by Runes launch speculation, not normal transaction demand.  For long-term security, fees must eventually replace the declining subsidy.  Whether this is sustainable depends on Bitcoin's transaction demand: if each block consistently generates significant fee revenue (through Lightning channel operations, Ordinals, or simple transfers), the security budget remains adequate.  The halving block demonstrated that fees <em>can</em> far exceed the subsidy—but whether they <em>will</em> on average remains one of Bitcoin's most important open questions.</p>
+<p><strong>B1.</strong>   Protocols using OP_RETURN include: (1) Omni Layer (formerly Mastercoin) for token issuance, (2) OpenTimestamps for timestamping, (3) USDT (Tether, on Omni Layer), (4) Counterparty for asset creation, and (5) various anchoring/attestation services.  The Runes protocol (Chapter 20) uses OP_RETURN with the <code>OP_PUSHNUM_13</code> tag.  Chapter 15 examines these in detail.</p>
+<p><strong>B2.</strong>   No.  Lightning channel funding requires spending an output to create the 2-of-2 multisig funding output.  If that output comes from a coinbase, it must have 100 confirmations first.  The Lightning node will reject the funding attempt if the input has insufficient maturity.  In practice, miners who want to fund Lightning channels must wait <span class="math" title=""></span>16.5 hours (100 blocks <span class="math" title="×">×</span> 10 minutes) after mining a block before using the coinbase reward.</p>
+  <div class="chapter-nav">
+    <a href="ch12.html">← Ch. 12</a>
+    <a href="ch14.html">Ch. 14 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

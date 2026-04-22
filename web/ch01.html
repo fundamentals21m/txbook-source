@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 1: The Raw Transaction — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction" class="active">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part I · Foundations</span>
+  <h1>The Raw Transaction</h1>
+<div class="epigraph">"The Times 03/Jan/2009 Chancellor on brink of second bailout for banks."<span class="source">—Satoshi Nakamoto<br>Genesis block coinbase, 2009</span></div>
+<p class="lettrine">On January 9, 2009, Hal Finney—a 52-year-old cryptographer living in Temple City, California—noticed a post on the Cryptography Mailing List announcing something called "Bitcoin."<sup class="footnote-ref" title="S. Nakamoto, &quot;Bitcoin v0.1 released,&quot; Cryptography Mailing List, January 9, 2009.">†</sup>  Finney had spent decades in the cypherpunk trenches: he'd written key components of PGP, built the first reusable proof-of-work system (RPOW), and maintained a quiet conviction that digital cash would eventually work.  He downloaded the software, compiled it, and on January 10 posted to Twitter: "Running bitcoin."<sup class="footnote-ref" title="Hal Finney (@halfin), Twitter, January 10, 2009.">†</sup>  He was the first person besides Satoshi Nakamoto to run a Bitcoin node.</p>
+<p>Satoshi reached out by email.  They exchanged bug reports.  And on January 12, at 3:30 in the morning UTC, Satoshi broadcast a transaction to a network that consisted of exactly two computers—his and Hal's.  He sent 10 bitcoins.  Block 170 confirmed it.<sup class="footnote-ref"><a href="https://mempool.space/block/00000000d1145790a8694403d4063f323d499e655c83426834d4ce2f8dd4a2ee" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Block 170 timestamp: January 12, 2009, 03:30:25 UTC. Viewable at https://mempool.space/block/00000000d1145790a8694403d4063f323d499e655c83426834d4ce2f8dd4a2ee.">†</a></sup>  It was the first-ever transfer of Bitcoin from one person to another: a test payment between a pseudonymous inventor and the only person who showed up.</p>
+<p>Hal Finney would later be diagnosed with ALS and pass away in 2014.<sup class="footnote-ref"><a href="https://bitcointalk.org/index.php?topic=155054.msg1643833" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Hal Finney (1956–2014). See his final BitcoinTalk post: https://bitcointalk.org/index.php?topic=155054.msg1643833.">†</a></sup>  His body is cryonically preserved at the Alcor Life Extension Foundation.  But the 275 bytes of that test transaction are preserved too—in a more permanent medium.  They are stored in Block 170, buried under nearly a million subsequent blocks of proof-of-work, immutable for as long as the Bitcoin network operates.</p>
+<p>Here is every one of those bytes.</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.1</span>The Specimen</h2>
+<div class="specimen-hex" data-specimen="block170"></div>
+<p>275 bytes.  That's it.  This is the complete transaction—everything that was broadcast to the network and stored in the blockchain forever.  Let's parse it.</p>
+<h2 id="the-four-fields"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.2</span>The Four Fields</h2>
+<p>Every Bitcoin transaction (pre-SegWit) has exactly four top-level fields, always in the same order:</p>
+<div style="display:flex;justify-content:center;align-items:center;gap:0.5rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem">
+  <div style="background:rgba(41,98,255,0.1);border:2px solid #2962ff;border-radius:6px;padding:0.8rem 1.2rem;text-align:center;min-width:90px">
+    <div style="font-weight:700;color:#2962ff;font-size:0.95rem">Version</div>
+    <div style="font-size:0.7rem;color:#807669;margin-top:0.2rem">4 bytes</div>
+    <div style="font-family:monospace;font-size:0.65rem;color:#807669;margin-top:0.1rem">offset 0</div>
+  </div>
+  <div style="color:#807669;font-size:1.5rem">→</div>
+  <div style="background:rgba(220,50,50,0.08);border:2px solid #dc3232;border-radius:6px;padding:0.8rem 1.5rem;text-align:center;min-width:140px">
+    <div style="font-weight:700;color:#dc3232;font-size:0.95rem">Inputs</div>
+    <div style="font-size:0.7rem;color:#807669;margin-top:0.2rem">variable</div>
+  </div>
+  <div style="color:#807669;font-size:1.5rem">→</div>
+  <div style="background:rgba(0,150,70,0.08);border:2px solid #009646;border-radius:6px;padding:0.8rem 1.5rem;text-align:center;min-width:140px">
+    <div style="font-weight:700;color:#009646;font-size:0.95rem">Outputs</div>
+    <div style="font-size:0.7rem;color:#807669;margin-top:0.2rem">variable</div>
+  </div>
+  <div style="color:#807669;font-size:1.5rem">→</div>
+  <div style="background:rgba(120,120,120,0.08);border:2px solid #787878;border-radius:6px;padding:0.8rem 1.2rem;text-align:center;min-width:90px">
+    <div style="font-weight:700;color:#787878;font-size:0.95rem">Locktime</div>
+    <div style="font-size:0.7rem;color:#807669;margin-top:0.2rem">4 bytes</div>
+    <div style="font-family:monospace;font-size:0.65rem;color:#807669;margin-top:0.1rem">offset 271</div>
+  </div>
+</div>
+<p>The outer structure is rigid: version, then inputs, then outputs, then locktime.  Always in that order, never rearranged.  But within the inputs and outputs, the sizes are variable—they depend on how many there are and what kind of scripts they carry.  Variable-length integers (<em>varints</em>) stitch the variable-size sections together, telling the parser how many items to expect and how many bytes each script occupies.</p>
+<h2 id="version-4-bytes"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.3</span>Version (4 bytes)</h2>
+<div class="box parsebox">
+<div class="box-title">Bytes 0–3: Version</div>
+<p><code class="hex-inline">01 00 00 00</code></p>
+</div>
+<p>The first four bytes are the <strong>transaction version number</strong>, encoded as a 32-bit unsigned integer in <strong>little-endian</strong> byte order.</p>
+<div class="box insight">
+<div class="box-title">Little-Endian: The First Trap</div>
+<p>Bitcoin stores multi-byte integers with the <em>least significant byte first</em>.  The bytes <code>01 00 00 00</code> represent the integer <span class="math" title="1">1</span>, not <span class="math" title="16,777,216">16,777,216</span> (which would be <code>01 00 00 00</code> in big-endian).</p>
+<p>This is the opposite of how humans write numbers, and it trips up every developer the first time.  When you see <code>01 00 00 00</code> in raw hex, think: "<span class="math" title="<code>0x00000001</code> = 1"><code>0x00000001</code> = 1</span>."</p>
+<p><strong>Why little-endian?</strong>   Bitcoin was written on an x86 machine, and x86 processors use little-endian natively.  Satoshi simply used the hardware's native byte order.  Every Bitcoin implementation must handle this, regardless of platform.</p>
+</div>
+<p><strong>Version 1</strong> is the original transaction format.  Version 2 was introduced by BIP 68<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 68, &quot;Relative lock-time using consensus-enforced sequence numbers,&quot; https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki.">†</a></sup> (2016) to enable relative timelocks via the <code>nSequence</code> field.  The version number affects how certain fields are interpreted—we'll see this in Chapter 16 when we cover timelocks.</p>
+<h2 id="input-count-1-byte"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.4</span>Input Count (1 byte)</h2>
+<div class="box parsebox">
+<div class="box-title">Byte 4: Input Count (varint)</div>
+<p><code class="hex-inline">01</code></p>
+</div>
+<p>The next field is the number of inputs, encoded as a <strong>variable-length integer</strong> (varint).  This transaction has 1 input.</p>
+<div class="box insight">
+<div class="box-title">Varint Encoding</div>
+<p>Bitcoin uses a compact encoding for integers that might be small:</p>
+<p><strong>First byte</strong> | <strong>Format</strong> | <strong>Range</strong></p>
+<p><code>0x00</code>–<code>0xFC</code> | 1 byte, value is the byte itself | 0–252</p>
+<p><code>0xFD</code> | 3 bytes: <code>FD</code> + 2-byte LE integer | 253–65,535</p>
+<p><code>0xFE</code> | 5 bytes: <code>FE</code> + 4-byte LE integer | 65,536–<span class="math" title="2^32-1">2^32-1</span></p>
+<p><code>0xFF</code> | 9 bytes: <code>FF</code> + 8-byte LE integer | <span class="math" title="2^32">2^32</span>–<span class="math" title="2^64-1">2^64-1</span></p>
+<p>Most transactions have fewer than 253 inputs and outputs, so the varint is a single byte.  This saves space: a 1-byte count instead of a fixed 4-byte integer saves 3 bytes per count field, and every byte matters when millions of transactions compete for block space.</p>
+</div>
+<h2 id="input-0-spending-satoshi-s-coins"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5</span>Input 0: Spending Satoshi's Coins</h2>
+<p>Each input identifies a specific previously-created output (a "UTXO"—Unspent Transaction Output) and provides the proof that the spender is authorized to spend it.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5.1</span>Previous Transaction Hash (32 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 5–36: Previous Transaction ID</div>
+<p><code class="hex-inline">c9 97 a5 e5 6e 10 41 02 fa 20 9c 6a 85 2d d9 06</code><br></p>
+<p><code class="hex-inline">60 a2 0b 2d 9c 35 24 23 ed ce 25 85 7f cd 37 04</code></p>
+</div>
+<p>These 32 bytes are the <strong>txid</strong> of the transaction whose output is being spent—but in <strong>reversed byte order</strong> (little-endian hash).</p>
+<p>The bytes above, reversed, give us the txid:</p>
+<p style="text-align:center"><code>0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9</code></p>
+<p>This is the coinbase transaction of Block 9<sup class="footnote-ref"><a href="https://mempool.space/tx/0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Block 9 coinbase txid: 0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9. Viewable at https://mempool.space/tx/0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9.">†</a></sup>—mined by Satoshi on January 9, 2009, the day the Bitcoin software was publicly released.  The Genesis Block had been mined five days earlier on January 3, but no additional blocks appeared until Satoshi restarted mining on the 9th.  Block 9 was one of the first blocks after that restart.  The 50 BTC block reward sat unspent for three days before Satoshi sent 10 BTC of it to Hal.</p>
+<div class="box history">
+<div class="box-title">Block 9 and the Coinbase Maturity Rule</div>
+<p>Block 9 was mined on January 9, 2009.  At the time, Satoshi was the sole miner on the network; Hal Finney wouldn't join until the next day.  The 50 BTC coinbase reward from Block 9 couldn't be spent immediately—Bitcoin enforces a <strong>coinbase maturity rule</strong> requiring 100 confirmations before a coinbase output is spendable.<sup class="footnote-ref" title="Coinbase maturity rule: COINBASE_MATURITY = 100, defined in Bitcoin Core&#39;s consensus/consensus.h.">†</sup>  By Block 170, Block 9 had 161 confirmations (<span class="math" title="170 - 9 = 161">170 - 9 = 161</span>), so the coins were available.  This rule prevents miners from spending rewards that might vanish if the block is orphaned in a chain reorganization.</p>
+</div>
+<div class="box warning">
+<div class="box-title">The Reversed Txid Trap</div>
+<p>Transaction IDs are SHA-256d hashes, and hashes are displayed in big-endian by convention (most significant byte first).  But in the raw transaction, they are stored in little-endian (least significant byte first).  You must reverse the 32 bytes to match what block explorers show.</p>
+<p>This catches <em>everyone</em>.  Even experienced developers get confused by it.  The convention exists because SHA-256 produces bytes in a specific order, and Bitcoin stores them in the opposite order for consistency with its internal representation of 256-bit integers.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5.2</span>Output Index (4 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 37–40: Output Index (vout)</div>
+<p><code class="hex-inline">00 00 00 00</code></p>
+</div>
+<p>This is the <strong>index</strong> of the specific output being spent within the referenced transaction, as a 32-bit little-endian integer.  Value: <span class="math" title="0">0</span>—the first (and only) output of the Block 9 coinbase transaction.</p>
+<p>Together, the previous txid and vout form a <strong>unique pointer</strong> to a specific UTXO:</p>
+<p style="text-align:center"><code>0437cd7f...a597c9<strong>:0</strong></code></p>
+<p>This is the fundamental data structure of Bitcoin: every input points to exactly one previous output.  Outputs are created; inputs consume them.  An output that has never been consumed is "unspent"—a UTXO.</p>
+<div class="box insight">
+<div class="box-title">The UTXO Model: Bitcoin Has No Accounts</div>
+<p>Bitcoin does not use accounts or balances.  Instead, the entire state of the system is a set of <strong>unspent transaction outputs (UTXOs)</strong>—coins that have been created but not yet consumed.</p>
+<p>Every transaction destroys some UTXOs (by referencing them as inputs) and creates new ones (as outputs).  A wallet's "balance" is simply the sum of all UTXOs it can unlock.  There is no database row that says "address X has Y bitcoins"—a node must scan the UTXO set and sum the values.</p>
+<p>As of 2026, the UTXO set contains roughly 180 million entries.  Every full node maintains this set in memory or on fast storage, because validating a new transaction requires proving that its inputs reference UTXOs that actually exist and have not been previously spent.</p>
+<p>This model has a profound consequence: <strong>spending is destructive</strong>.  You cannot "partially spend" a UTXO.  If you want to spend less than its full value, you must consume it entirely and create a change output back to yourself.  We will see exactly this pattern in the outputs below.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5.3</span>ScriptSig Length (1 byte)</h3>
+<div class="box parsebox">
+<div class="box-title">Byte 41: ScriptSig Length (varint)</div>
+<p><code class="hex-inline">48</code></p>
+</div>
+<p>The next varint tells us the length of the <strong>scriptSig</strong> (the unlocking script) in bytes.  <code>0x48</code> = 72 in decimal.  The next 72 bytes are the scriptSig.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5.4</span>ScriptSig (72 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 42–113: ScriptSig (unlocking script)</div>
+<p><code class="hex-inline">47</code> <code class="hex-inline">30 44 02 20 4e 45 e1 69 32 b8 af 51 49 61 a1 d3</code><br></p>
+<p><code class="hex-inline">a1 a2 5f df 3f 4f 77 32 e9 d6 24 c6 c6 15 48 ab</code><br></p>
+<p><code class="hex-inline">5f b8 cd 41 02 20 18 15 22 ec 8e ca 07 de 48 60</code><br></p>
+<p><code class="hex-inline">a4 ac dd 12 90 9d 83 1c c5 6c bb ac 46 22 08 22</code><br></p>
+<p><code class="hex-inline">21 a8 76 8d 1d 09 01</code></p>
+</div>
+<p>This is the <strong>unlocking script</strong>—the proof that Satoshi is authorized to spend the Block 9 coinbase output.  Let's trace every byte:</p>
+<ul>
+<li><code class="hex-inline">47</code> — <strong>Push opcode</strong>: push the next 71 bytes (<code>0x47</code> = 71) onto the stack.  This is not an OP_code—push opcodes from <code>0x01</code> to <code>0x4b</code> are <em>data push</em> instructions that simply indicate how many following bytes to push.</li>
+</ul>
+<p>The 71 bytes that get pushed are a <strong>DER-encoded ECDSA signature</strong> followed by a SIGHASH flag.  Let's parse the DER structure byte by byte:</p>
+<p><strong>Byte(s)</strong> | <strong>Hex</strong> | <strong>Meaning</strong></p>
+<p>43 | <code>30</code> | DER <strong>sequence</strong> tag—everything that follows is a structured sequence</p>
+<p>44 | <code>44</code> | Sequence length: 68 bytes follow (the entire signature minus SIGHASH)</p>
+<p>45 | <code>02</code> | DER <strong>integer</strong> tag—the next value is a big-endian integer</p>
+<p>46 | <code>20</code> | Integer length: 32 bytes (<span class="math" title="r">r</span> component)</p>
+<p>47–78 | <code>4e45e169...5fb8cd41</code> | The <span class="math" title="r">r</span> value (32 bytes): one of two integers that make up the ECDSA signature<sup class="footnote-ref" title="Mathematically, <span class="math" title="r">r</span> is the <span class="math" title="x">x</span>-coordinate of an ephemeral curve point <span class="math" title="R = kG">R = kG</span>, where <span class="math" title="k">k</span> is a secret random number (called a nonce) chosen by the signer and destroyed after use.  The nonce never appears on-chain—<span class="math" title="r">r</span> is the only surviving trace of it.  Chapter 3 covers the full signing algorithm.">†</sup></p>
+<p>79 | <code>02</code> | DER <strong>integer</strong> tag (second integer)</p>
+<p>80 | <code>20</code> | Integer length: 32 bytes (<span class="math" title="s">s</span> component)</p>
+<p>81–112 | <code>181522ec...8d1d09</code> | The <span class="math" title="s">s</span> value (32 bytes): the second signature integer, computed from the private key, the message hash, and the nonce (Chapter 3)</p>
+<p>113 | <code>01</code> | <strong>SIGHASH_ALL</strong>: this signature commits to all inputs and all outputs</p>
+<p>Note that both <span class="math" title="r">r</span> and <span class="math" title="s">s</span> are exactly 32 bytes here (their first bytes, <code>4e</code> and <code>18</code>, both have the high bit clear, so no leading zero is needed).</p>
+<div class="box insight">
+<div class="box-title">DER Encoding: Why Signatures Have Variable Length</div>
+<p>ECDSA signatures consist of two 256-bit integers <span class="math" title="(r, s)">(r, s)</span>.  In theory, each is exactly 32 bytes.  In practice, DER encoding adds structure bytes and sometimes pads with a leading zero (when the high bit is set, to prevent the integer from being interpreted as negative).</p>
+<p>A DER-encoded Bitcoin signature is typically 70–72 bytes:</p>
+<ul>
+<li>1 byte: sequence tag (<code>30</code>)</li>
+<li>1 byte: total length</li>
+<li>1 byte: integer tag (<code>02</code>)</li>
+<li>1 byte: <span class="math" title="r">r</span> length (32 or 33)</li>
+<li>32–33 bytes: <span class="math" title="r">r</span> value</li>
+<li>1 byte: integer tag (<code>02</code>)</li>
+<li>1 byte: <span class="math" title="s">s</span> length (32 or 33)</li>
+<li>32–33 bytes: <span class="math" title="s">s</span> value</li>
+<li>1 byte: SIGHASH flag</li>
+</ul>
+<p>Total: 70–72 bytes (plus the push opcode).  Taproot's Schnorr signatures (Chapter 12) fixed this: they are always exactly 64 bytes, with no DER encoding.</p>
+</div>
+<p>Note what is <em>not</em> in the scriptSig: there is no public key.  In a P2PK transaction, the public key is in the <em>output</em> script (the scriptPubKey of the previous transaction), not in the input.  The scriptSig contains only the signature.  We'll see this change in P2PKH (Chapter 5), where the public key moves to the scriptSig.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.5.5</span>Sequence Number (4 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 114–117: Sequence Number</div>
+<p><code class="hex-inline">ff ff ff ff</code></p>
+</div>
+<p>The <strong>sequence number</strong>, as a 32-bit little-endian integer: <code>0xFFFFFFFF</code> = <span class="math" title="4,294,967,295">4,294,967,295</span>.</p>
+<p>Satoshi originally intended this field for a transaction replacement mechanism that was never implemented in its original form.  The maximum value <code>0xFFFFFFFF</code> means "this input is final—do not replace."</p>
+<p>Later, this field was repurposed for two mechanisms:</p>
+<ul>
+<li><strong>BIP 125 (Replace-By-Fee)</strong><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 125, &quot;Opt-in Full Replace-by-Fee Signaling,&quot; https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki.">†</a></sup>: If the sequence is less than <code>0xFFFFFFFE</code>, the transaction signals that it can be replaced by a higher-fee version.</li>
+<li><strong>BIP 68 (Relative Timelocks)</strong>: In version-2 transactions, sequence numbers below <code>0x80000000</code> encode a relative timelock.</li>
+</ul>
+<p>We'll explore both in Chapter 16.</p>
+<h2 id="output-count-1-byte"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.6</span>Output Count (1 byte)</h2>
+<div class="box parsebox">
+<div class="box-title">Byte 118: Output Count (varint)</div>
+<p><code class="hex-inline">02</code></p>
+</div>
+<p>Two outputs.  Satoshi is sending 10 BTC to Hal Finney and returning 40 BTC to himself as change.</p>
+<h2 id="output-0-10-btc-to-hal-finney"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.7</span>Output 0: 10 BTC to Hal Finney</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.7.1</span>Value (8 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 119–126: Output Value</div>
+<p><code class="hex-inline">00 ca 9a 3b 00 00 00 00</code></p>
+</div>
+<p>The output value in <strong>satoshis</strong>, as a 64-bit little-endian integer:</p>
+<p>\[</p>
+<p><code>0x000000003B9ACA00</code> = 1,000,000,000  satoshis = 10  BTC</p>
+<p>\]</p>
+<div class="box insight">
+<div class="box-title">Satoshis: Bitcoin's Atomic Unit</div>
+<p>All values in Bitcoin transactions are denominated in <strong>satoshis</strong> (1 sat = <span class="math" title="10^-8">10^-8</span> BTC).  There are no floating-point numbers anywhere in the protocol.  This eliminates rounding errors entirely—an underappreciated design decision.</p>
+<p>The maximum value of a 64-bit unsigned integer is <span class="math" title="2^64 - 1 ≈ 1.8 × 10^19">2^64 - 1 ≈ 1.8 × 10^19</span>, which is far larger than the maximum possible supply of <span class="math" title="21,000,000 × 10^8 = 2.1 × 10^15">21,000,000 × 10^8 = 2.1 × 10^15</span> satoshis.  The value field will never overflow.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.7.2</span>ScriptPubKey Length (1 byte)</h3>
+<div class="box parsebox">
+<div class="box-title">Byte 127: ScriptPubKey Length</div>
+<p><code class="hex-inline">43</code></p>
+</div>
+<p><code>0x43</code> = 67 bytes.  The next 67 bytes are the <strong>scriptPubKey</strong> (the locking script)—the conditions that must be satisfied to spend this output.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.7.3</span>ScriptPubKey (67 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 128–194: ScriptPubKey (locking script)</div>
+<p><code class="hex-inline">41</code> <code class="hex-inline">04 ae 1a 62 fe 09 c5 f5 1b 13 90 5f 07 f0 6b 99</code><br></p>
+<p><code class="hex-inline">a2 f7 15 9b 22 25 f3 74 cd 37 8d 71 30 2f a2 84</code><br></p>
+<p><code class="hex-inline">14 e7 aa b3 73 97 f5 54 a7 df 5f 14 2c 21 c1 b7</code><br></p>
+<p><code class="hex-inline">30 3b 8a 06 26 f1 ba de d5 c7 2a 70 4f 7e 6c d8 4c</code><br></p>
+<p><code class="hex-inline">ac</code></p>
+</div>
+<p>This is a <strong>Pay-to-Public-Key (P2PK)</strong> script—the simplest possible locking mechanism:</p>
+<pre>OP_PUSHBYTES_65 &lt;Hal Finney&#x27;s uncompressed public key&gt; OP_CHECKSIG</pre>
+<p>Breaking it down:</p>
+<ul>
+<li><code class="hex-inline">41</code> (= 65): Push the next 65 bytes onto the stack.</li>
+<li>The 65 bytes are Hal Finney's <strong>uncompressed public key</strong> on the <strong>secp256k1</strong> elliptic curve: itemize</li>
+<li><code>04</code> prefix: indicates an <strong>uncompressed</strong> point (both coordinates included)</li>
+<li>Next 32 bytes: the <span class="math" title="x">x</span>-coordinate of the public key point</li>
+<li>Next 32 bytes: the <span class="math" title="y">y</span>-coordinate of the public key point</li>
+</ul>
+<li><code class="hex-inline">ac</code>: <code>OP_CHECKSIG</code> — verify the signature against this public key.</li>
+</ul>
+<div class="box insight">
+<div class="box-title">Public Keys and the secp256k1 Curve</div>
+<p>Bitcoin's cryptography is built on the elliptic curve <strong>secp256k1</strong>,<sup class="footnote-ref"><a href="https://www.secg.org/sec2-v2.pdf" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Standards for Efficient Cryptography (SEC), &quot;SEC 2: Recommended Elliptic Curve Domain Parameters,&quot; Certicom Research, 2010, https://www.secg.org/sec2-v2.pdf.">†</a></sup> defined by the equation \[ y^2 = x^3 + 7 p \] where <span class="math" title="p = 2^256 - 2^32 - 977">p = 2^256 - 2^32 - 977</span>, a 256-bit prime.  A public key is a <em>point</em> <span class="math" title="(x, y)">(x, y)</span> on this curve, derived from a private key <span class="math" title="d">d</span> by computing <span class="math" title="Q = dG">Q = dG</span>, where <span class="math" title="G">G</span> is a fixed generator point.</p>
+<p>An <strong>uncompressed</strong> public key stores both coordinates: the prefix byte <code>04</code> followed by 32 bytes for <span class="math" title="x">x</span> and 32 bytes for <span class="math" title="y">y</span>, totaling 65 bytes.  But since the curve equation determines <span class="math" title="y">y</span> from <span class="math" title="x">x</span> (up to a sign), you can save 32 bytes by storing only <span class="math" title="x">x</span> plus a single bit indicating which of the two possible <span class="math" title="y">y</span> values to use:</p>
+<p><strong>Format</strong> | <strong>Prefix</strong> | <strong>Size</strong></p>
+<p>Uncompressed | <code>04</code> | 65 bytes (<span class="math" title="1 + 32 + 32">1 + 32 + 32</span>)</p>
+<p>Compressed (even <span class="math" title="y">y</span>) | <code>02</code> | 33 bytes (<span class="math" title="1 + 32">1 + 32</span>)</p>
+<p>Compressed (odd <span class="math" title="y">y</span>) | <code>03</code> | 33 bytes (<span class="math" title="1 + 32">1 + 32</span>)</p>
+<p>In 2009, Bitcoin used uncompressed keys exclusively.  Compressed keys were introduced later (2012–2013) and save 32 bytes per output—a significant savings at scale.  Taproot (Chapter 12) uses 32-byte <em>x-only</em> keys, dropping even the prefix byte.</p>
+</div>
+<div class="box history">
+<div class="box-title">Hal Finney's Public Key</div>
+<p>The 65-byte uncompressed public key beginning with <code>04ae1a62...</code> belongs to Hal Finney (1956–2014).  This key is permanently recorded in Block 170 of the Bitcoin blockchain—the first public key ever used to <em>receive</em> a person-to-person Bitcoin transfer.  Every byte of it is visible to anyone who queries the blockchain.</p>
+<p>As we'll see in Chapter 5 (P2PKH) and Chapter 12 (Taproot), later transaction types go to great lengths to <em>hide</em> the public key behind a hash, revealing it only at the moment of spending.  But P2PK puts it right in the output, naked and permanent.  This 65-byte key is the reason Hal Finney's coins are among the most quantum-vulnerable UTXOs on the network.</p>
+</div>
+<h2 id="output-1-40-btc-change-to-satoshi"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.8</span>Output 1: 40 BTC Change to Satoshi</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.8.1</span>Value (8 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 195–202: Output Value</div>
+<p><code class="hex-inline">00 28 6b ee 00 00 00 00</code></p>
+</div>
+<p>\[</p>
+<p><code>0x00000000EE6B2800</code> = 4,000,000,000  satoshis = 40  BTC</p>
+<p>\]</p>
+<p>Satoshi spent the entire 50 BTC coinbase output from Block 9 and sent 40 BTC back to himself.  There is no explicit "change" mechanism in Bitcoin—you simply create a new output paying yourself.</p>
+<p>Note: <span class="math" title="50 - 10 - 40 = 0">50 - 10 - 40 = 0</span>.  The <strong>fee</strong> is zero.  In 2009, there was no fee market—blocks were nearly empty and Satoshi was the miner.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.8.2</span>ScriptPubKey Length (1 byte)</h3>
+<div class="box parsebox">
+<div class="box-title">Byte 203: ScriptPubKey Length</div>
+<p><code class="hex-inline">43</code></p>
+</div>
+<p><code>0x43</code> = 67 bytes.  Same length as Output 0—both are P2PK scripts with uncompressed keys.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.8.3</span>ScriptPubKey (67 bytes)</h3>
+<div class="box parsebox">
+<div class="box-title">Bytes 204–270: ScriptPubKey (locking script)</div>
+<p><code class="hex-inline">41 04 11 db 93 e1 dc db 8a 01 6b 49 84 0f 8c 53</code><br></p>
+<p><code class="hex-inline">bc 1e b6 8a 38 2e 97 b1 48 2e ca d7 b1 48 a6 90</code><br></p>
+<p><code class="hex-inline">9a 5c b2 e0 ea dd fb 84 cc f9 74 44 64 f8 2e 16</code><br></p>
+<p><code class="hex-inline">0b fa 9b 8b 64 f9 d4 c0 3f 99 9b 86 43 f6 56 b4</code><br></p>
+<p><code class="hex-inline">12 a3 ac</code></p>
+</div>
+<p>Same structure: <code>OP_PUSHBYTES_65 <pubkey> OP_CHECKSIG</code>.  This public key (<code>0411db93e1...</code>) is Satoshi's—the same key that received the Block 9 coinbase reward.</p>
+<div class="box history">
+<div class="box-title">Satoshi's Public Key: The Most Watched Coins in History</div>
+<p>The public key <code>0411db93e1dcdb8a...</code> is one of the most analyzed artifacts in Bitcoin.  Researcher Sergio Demian Lerner identified a distinctive pattern in Satoshi's early mining activity—the "Patoshi pattern"—which links approximately 1.1 million BTC across Blocks 1 through 36,000 to a single miner, almost certainly Satoshi.<sup class="footnote-ref"><a href="https://bitslog.com/2013/04/17/the-well-deserved-fortune-of-satoshi-nakamoto/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="S. D. Lerner, &quot;The Well Deserved Fortune of Satoshi Nakamoto,&quot; https://bitslog.com/2013/04/17/the-well-deserved-fortune-of-satoshi-nakamoto/, 2013.">†</a></sup></p>
+<p>The coins sent back to this key in our transaction—40 BTC—have never moved.  Nor have the vast majority of Patoshi coins.  As of 2026, they have been dormant for over 17 years, worth billions of dollars at current prices.  Every transaction from a Satoshi-era address makes worldwide news, and blockchain analysts monitor these UTXOs continuously.</p>
+<p>Whether Satoshi lost the private keys, chose never to spend, or is simply waiting is unknown.  The blockchain records the outputs but reveals nothing about intent.</p>
+</div>
+<div class="box warning">
+<div class="box-title">Key Reuse: A Nuance</div>
+<p>Satoshi sent the change back to the <em>same public key</em> that received the original coinbase output.  This is key reuse—the same 65-byte public key now appears in multiple UTXOs.</p>
+<p>In a P2PK transaction, however, this is less damaging than it sounds.  The public key is already <strong>exposed in the scriptPubKey of every output</strong>, whether reused or not.  There is no hash layer to lose.  Satoshi's key <code>0411db93e1…</code> was visible the moment the Block 9 coinbase was mined—before he ever spent a satoshi.  Reusing it in the Block 170 change output revealed nothing new.</p>
+<p>The practical consequences are limited to <strong>linkability</strong> (trivially connecting Block 9 and Block 170 to the same entity—useful to researchers like Lerner, meaningless in a two-person network) and <strong>consolidated quantum exposure</strong> (if a quantum computer ever factors the discrete log for this key, <em>all</em> UTXOs sharing it fall at once—but every P2PK output is equally quantum-vulnerable regardless of reuse).</p>
+<p>The <em>real</em> sin of key reuse arrives in Chapter 5 with P2PKH, where the public key is hidden behind <code>RIPEMD160(SHA256(pubkey))</code> until the moment of spending.  In that world, reusing an address means that once you spend <em>any</em> output, the exposed public key strips the hash protection from every <em>remaining</em> unspent output at that address.  <em>That</em> is the original sin—losing a security layer you were supposed to have.  P2PK never had the layer to lose.</p>
+<p>In January 2009, none of this mattered: Satoshi was the only user besides Hal, hierarchical deterministic wallets (BIP 32)<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 32, &quot;Hierarchical Deterministic Wallets,&quot; https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki.">†</a></sup> wouldn't exist for another four years, and there was no address-graph adversary to worry about.  But the pattern Satoshi established here—reusing keys by default—persisted into the P2PKH era, where the consequences became real.</p>
+</div>
+<h2 id="locktime-4-bytes"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.9</span>Locktime (4 bytes)</h2>
+<div class="box parsebox">
+<div class="box-title">Bytes 271–274: Locktime</div>
+<p><code class="hex-inline">00 00 00 00</code></p>
+</div>
+<p>The <strong>locktime</strong> field: <code>0x00000000</code> = <span class="math" title="0">0</span>.</p>
+<p>A locktime of zero means the transaction is valid immediately—it can be included in any block.  Non-zero values restrict when the transaction can be mined:</p>
+<ul>
+<li>Values <span class="math" title="< 500,000,000">< 500,000,000</span>: interpreted as a <strong>block height</strong>.  The transaction cannot be mined before that block.</li>
+<li>Values <span class="math" title="≥ 500,000,000">≥ 500,000,000</span>: interpreted as a <strong>Unix timestamp</strong>.  The transaction cannot be mined before that time.</li>
+</ul>
+<p>The dual interpretation based on a threshold value is unusual—but it works because the block height will not reach 500 million for roughly 9,500 years.</p>
+<h2 id="the-complete-map"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.10</span>The Complete Map</h2>
+<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
+<h2 id="computing-the-transaction-id"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.11</span>Computing the Transaction ID</h2>
+<p>The transaction ID (txid) is the fingerprint of the transaction, computed by double-hashing the entire serialized byte sequence:</p>
+<p>\[</p>
+<p>txid = SHA-256(SHA-256(raw_tx))</p>
+<p>\]</p>
+<p>The process has three steps:</p>
+<ol>
+<li><strong>Serialize</strong>: concatenate all 275 bytes exactly as they appear in the raw hex above—version through locktime, no gaps, no padding.</li>
+<li><strong>Double hash</strong>: feed the 275 bytes into SHA-256 to get a 32-byte intermediate hash, then feed that intermediate hash into SHA-256 again to get the final 32-byte digest.</li>
+<li><strong>Reverse</strong>: display the resulting 32 bytes in big-endian (reversed) order, because Bitcoin's internal hash representation is little-endian but human convention is big-endian.</li>
+</ol>
+<p>The result for our specimen:</p>
+<p>SHA-256 pass 1 | <code>240cf324ec3cf59609733e2a45e140</code></p>
+<p> | <code>8673306be8dcd4caf3067aa9355a0269e3</code> </p>
+<p>SHA-256 pass 2 | <code>169e1e83e930853391bc6f35f605c6</code></p>
+<p> | <code>754cfead57cf8387639d3b4096c54f18f4</code> </p>
+<p>Reversed (txid) | <code>f4184fc596403b9d638783cf57adfe</code></p>
+<p>This is the permanent, immutable identifier of the first person-to-person Bitcoin transaction.  You can verify it yourself: take the 275 raw bytes, run them through any SHA-256 implementation twice, and reverse the result.  Every block explorer in the world will return the same hash.</p>
+<p>The txid can never change because the transaction bytes can never change—they are embedded in Block 170, which is buried under 940,000+ subsequent blocks of proof-of-work.</p>
+<div class="box insight">
+<div class="box-title">Why Double SHA-256?</div>
+<p>Bitcoin uses SHA-256 applied twice (<em>SHA-256d</em>) rather than once.<sup class="footnote-ref"><a href="https://bitcoin.org/bitcoin.pdf" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="S. Nakamoto, &quot;Bitcoin: A Peer-to-Peer Electronic Cash System,&quot; 2008, https://bitcoin.org/bitcoin.pdf.  The whitepaper specifies double-SHA-256 for block headers and Merkle trees.">†</a></sup>  Satoshi never explained why, but the likely reason is defense against <strong>length-extension attacks</strong>.  SHA-256 (like all Merkle–Damgård hash functions) is vulnerable to an attack where knowing <span class="math" title="H(m)">H(m)</span> lets you compute <span class="math" title="H(m \| padding \| m')">H(m \| padding \| m')</span> without knowing <span class="math" title="m">m</span>.  Applying SHA-256 twice prevents this.</p>
+<p>This same construction is used for block hashes, Merkle trees, and address derivation throughout Bitcoin.</p>
+</div>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.12</span>What We Learned</h2>
+<p>This 275-byte transaction contains:</p>
+<ol>
+<li>A <strong>version number</strong> (4 bytes, little-endian) declaring the serialization format.</li>
+<li>An <strong>input</strong> that references a specific UTXO by txid:vout and provides a signature proving authorization.</li>
+<li>Two <strong>outputs</strong> that lock new UTXOs behind public-key scripts.</li>
+<li>A <strong>locktime</strong> of zero (immediately valid).</li>
+</ol>
+<p>The total value of the input (50 BTC from Block 9's coinbase) equals the total value of the outputs (<span class="math" title="10 + 40 = 50">10 + 40 = 50</span> BTC).  The difference (the <strong>fee</strong>) is zero.  In modern Bitcoin, the fee is always positive—miners would not include a zero-fee transaction.</p>
+<p>The output scripts are P2PK: raw public keys with <code>OP_CHECKSIG</code>.  This is the simplest possible locking mechanism, and we'll see in Chapter 2 how the Script VM executes it.  But first, notice what this format tells us about Bitcoin's architecture:</p>
+<ul>
+<li><strong>There is no "from" address.</strong>   Inputs don't specify who is sending—they point to a UTXO and provide a proof.  The concept of a "sender" is an abstraction that wallets construct for the user.</li>
+<li><strong>There is no "balance" anywhere.</strong>   A wallet's balance is the sum of all UTXOs it can spend.  The protocol knows nothing about balances.</li>
+<li><strong>Change is explicit.</strong>   If you want to spend less than the full UTXO, you must create a change output back to yourself.  There is no implicit "remainder."</li>
+<li><strong>The fee is implicit.</strong>   The fee is the difference between total input value and total output value.  It is never stated explicitly—it is computed by every validating node.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.12.1</span>Looking Ahead: The Script Machine</h3>
+<p>We have parsed every byte of this transaction, but we have not yet <em>executed</em> it.  The scriptSig and scriptPubKey are not just data—they are programs.  Bitcoin nodes don't simply check that the fields are well-formed; they run the scripts through a stack-based virtual machine and accept the transaction only if execution succeeds.</p>
+<p>In Chapter 2, we will watch the Script VM execute this exact transaction step by step, seeing how <code>OP_CHECKSIG</code> pops a signature and a public key off the stack, performs an ECDSA verification, and pushes <code>TRUE</code> if and only if Satoshi's signature is valid for Hal Finney's public key.  The stack machine is where Bitcoin's programmable money lives—and it is surprisingly simple.</p>
+<h2 id="exercises"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.13</span>Exercises</h2>
+<h3>Litmus</h3>
+<ol>
+<li>The version field bytes are <code>01 00 00 00</code>.  What integer does this represent, and why isn't it <span class="math" title="16,777,216">16,777,216</span>?</li>
+<li>The varint byte <code>48</code> appears at offset 41.  What decimal value does it represent, and what does it count?</li>
+<li>The output value bytes <code>00 28 6b ee 00 00 00 00</code> encode how many satoshis?  How many BTC is that?</li>
+<li>True or false: the transaction ID displayed on block explorers has the <em>same</em> byte order as the 32-byte hash stored in the raw transaction.</li>
+<li>What is the total fee (in satoshis) for this transaction?  How do you compute it from the raw bytes?</li>
+</ol>
+<h3>Hands-On</h3>
+<ol>
+<li>Using a block explorer (e.g., <code>mempool.space</code>), look up the Block 9 coinbase transaction (txid <code>0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9</code>).  Identify its output value and scriptPubKey.  Verify that the input of our specimen points to output index 0 of this transaction.</li>
+<li>Take the raw hex of our specimen and manually locate every varint.  List each one with its byte offset, hex value, and the decimal value it encodes.  How many total varints are there?  (Remember: every count field and every script-length field uses varint encoding.)</li>
+<li>The DER-encoded signature in the scriptSig starts at byte 43.  Extract the <span class="math" title="r">r</span> and <span class="math" title="s">s</span> components (32 bytes each).  Write them in hex.  Why might <span class="math" title="r">r</span> or <span class="math" title="s">s</span> sometimes be 33 bytes in other transactions?</li>
+<li>Reverse the 32-byte previous transaction hash from the raw input to produce the txid in standard (big-endian) display format.  Verify your result matches the Block 9 coinbase txid.</li>
+</ol>
+<h3>Proofs</h3>
+<ol>
+<li><strong>Varint efficiency.</strong>   Consider a transaction with <span class="math" title="n">n</span> inputs and <span class="math" title="m">m</span> outputs, where all counts and script lengths are <span class="math" title="≤ 252">≤ 252</span>.  How many varint fields does the transaction contain?  How many bytes does varint encoding save compared to fixed 4-byte integers?  Compute the savings for our specimen (<span class="math" title="n = 1, m = 2">n = 1, m = 2</span>).</li>
+<li><strong>Fee uniqueness.</strong>   Prove that the transaction fee is uniquely determined by the raw bytes alone—that is, no external information is needed to compute it, assuming you have access to the referenced UTXO set.  Then explain why this means a node <em>cannot</em> verify fees from the transaction alone: it needs the UTXO set.</li>
+<li><strong>No sender identity.</strong>   In a traditional banking system, a wire transfer has a "from" field.  Explain precisely why Bitcoin transactions have no "from" field.  What information would a node need to reconstruct a "sender," and where would it come from?</li>
+</ol>
+<h3>Connections</h3>
+<ol>
+<li><strong>Quantum vulnerability.</strong>   Hal Finney's uncompressed public key (<code>04ae1a62...</code>) is exposed directly in the scriptPubKey.  In the context of <em>The Quantum Threat</em>, explain why P2PK outputs are the most vulnerable to a quantum computer running Shor's algorithm.  How does the P2PKH scheme (Chapter 5) add a layer of protection, and what are its limits?</li>
+<li><strong>SegWit weight.</strong>   This pre-SegWit transaction is 275 bytes.  If SegWit had existed in 2009, the transaction could have moved the signature to the witness.  Using the weight formula <span class="math" title="weight = base size × 3 + total size">weight = base size × 3 + total size</span>, estimate the weight and virtual size (vsize) of a hypothetical SegWit version of this transaction.  (Assume the witness would contain the 72-byte signature; the remaining fields stay in the base.)</li>
+</ol>
+<h3>Bridge</h3>
+<ol>
+<li><strong>What does OP_CHECKSIG actually do?</strong>   We know the scriptPubKey is <code><pubkey> OP_CHECKSIG</code> and the scriptSig is <code><signature></code>.  Describe, in words, the sequence of stack operations that must happen to verify this transaction.  What gets pushed?  What gets popped?  What determines "success"?  (Chapter 2 will make this precise.)</li>
+<li><strong>What gets signed?</strong>   The scriptSig contains a signature, but a signature must be <em>over</em> something—some message digest.  The signature cannot be over the full transaction, because the transaction <em>contains</em> the signature (circular dependency).  Speculate: what parts of the transaction does the signature commit to, and how is the circularity resolved?  (Chapter 3 gives the full answer.)</li>
+</ol>
+<h2 id="solutions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">1.14</span>Solutions</h2>
+<h3>Litmus Solutions</h3>
+<p><strong>L1.</strong>   The bytes <code>01 00 00 00</code> are in <strong>little-endian</strong> order, meaning the least significant byte comes first.  Reading them as a 32-bit integer: <span class="math" title="<code>0x00000001</code> = 1"><code>0x00000001</code> = 1</span>.  The value <span class="math" title="16,777,216 = <code>0x01000000</code>">16,777,216 = <code>0x01000000</code></span> would be the big-endian interpretation, which is not how Bitcoin encodes integers.</p>
+<p><strong>L2.</strong>   <code>0x48</code> = <span class="math" title="72">72</span> in decimal.  It is a varint encoding the <strong>length of the scriptSig</strong> in bytes.  Since <span class="math" title="72 < 253">72 < 253</span>, the varint is a single byte equal to the value itself.</p>
+<p><strong>L3.</strong>   Little-endian:</p>
+<p>\[</p>
+<p><code>00 28 6b ee 00 00 00 00</code>    <code>0x00000000EE6B2800</code> = 4,000,000,000  satoshis = 40  BTC.</p>
+<p>\]</p>
+<p><strong>L4.</strong>   False.  Transaction IDs on block explorers are displayed in</p>
+<p><strong>big-endian</strong> (most significant byte first), but they are stored in the</p>
+<p>raw transaction in <strong>little-endian</strong> (reversed) byte order.  You must reverse the 32 bytes to convert between the two formats.</p>
+<p><strong>L5.</strong>   The input spends a 50 BTC coinbase output.  The outputs are 10 BTC + 40 BTC = 50 BTC.  The fee is <span class="math" title="50 - 50 = 0">50 - 50 = 0</span> satoshis.  You compute it as: (sum of input values) <span class="math" title="-">-</span> (sum of output values).  The input values are <em>not</em> in the transaction itself—they come from the referenced UTXOs.</p>
+<h3>Hands-On Solutions</h3>
+<p><strong>H1.</strong>   The Block 9 coinbase transaction has one output: 50 BTC (<span class="math" title="5,000,000,000">5,000,000,000</span> satoshis) locked to scriptPubKey <code>410411db93...ac</code>—a P2PK script containing Satoshi's public key (<code>0411db93e1dcdb8a…</code>).  Our specimen's input references txid <code>0437cd7f...a597c9</code> at vout <span class="math" title="= 0">= 0</span>, which matches this output.  (Note: this is a different key from the Genesis Block's coinbase, which uses <code>04678afdb0…</code>.)</p>
+<p><strong>H2.</strong>   The varints in this transaction are:</p>
+<ul>
+<li>Offset 4: <code>01</code> = 1 (input count)</li>
+<li>Offset 41: <code>48</code> = 72 (scriptSig length)</li>
+<li>Offset 118: <code>02</code> = 2 (output count)</li>
+<li>Offset 127: <code>43</code> = 67 (output 0 scriptPubKey length)</li>
+<li>Offset 203: <code>43</code> = 67 (output 1 scriptPubKey length)</li>
+</ul>
+<p>Total: 5 varints.  (The output count uses the same varint encoding as input count—both are varints.  Every count and every script length field is a varint.)</p>
+<p><strong>H3.</strong>   The DER signature begins at byte 43 (after the push opcode <code>47</code> at byte 42):</p>
+<ul>
+<li><span class="math" title="r">r</span> (bytes 47–78): <code>4e45e16932b8af514961a1d3a1a25fdf</code> <code>3f4f7732e9d624c6c61548ab5fb8cd41</code></li>
+<li><span class="math" title="s">s</span> (bytes 81–112): <code>181522ec8eca07de4860a4acdd12909d</code> <code>831cc56cbbac462208221a8768d1d09</code></li>
+</ul>
+<p>An <span class="math" title="r">r</span> or <span class="math" title="s">s</span> value is 33 bytes when its most significant bit is 1 (i.e., the first byte is <span class="math" title="≥">≥</span> <code>0x80</code>).  DER encoding prepends a <code>00</code> byte to prevent the integer from being interpreted as negative.</p>
+<p><strong>H4.</strong>   The raw bytes (in transaction order):</p>
+<p style="text-align:center"><code>c997a5e5 6e104102 fa209c6a 852dd906 60a20b2d 9c352423 edce2585 7fcd3704</code></p>
+<p>Reversed (reading 32 bytes from right to left):</p>
+<p style="text-align:center"><code>0437cd7f 8525ceed 2324359c 2d0ba260 06d92d85 6a9c20fa 0241106e e5a597c9</code></p>
+<p>This matches the Block 9 coinbase txid.</p>
+<h3>Proofs Solutions</h3>
+<p><strong>P1.</strong>   The varint fields in a transaction with <span class="math" title="n">n</span> inputs and <span class="math" title="m">m</span> outputs are:</p>
+<ul>
+<li>1 input count varint</li>
+<li><span class="math" title="n">n</span> scriptSig length varints (one per input)</li>
+<li>1 output count varint</li>
+<li><span class="math" title="m">m</span> scriptPubKey length varints (one per output)</li>
+</ul>
+<p>Total varint fields: <span class="math" title="n + m + 2">n + m + 2</span>.  When all values are <span class="math" title="≤ 252">≤ 252</span>, each varint uses exactly 1 byte.  A fixed 4-byte encoding would use <span class="math" title="4(n + m + 2)">4(n + m + 2)</span> bytes.  Savings: \[ 4(n + m + 2) - (n + m + 2) = 3(n + m + 2) = 3n + 3m + 6  bytes. \] For our specimen (<span class="math" title="n = 1, m = 2">n = 1, m = 2</span>): <span class="math" title="3(1) + 3(2) + 6 = 15">3(1) + 3(2) + 6 = 15</span> bytes saved.  With 5 varint fields each using 1 byte instead of 4, that's <span class="math" title="5 × 3 = 15">5 × 3 = 15</span> bytes.  On a 275-byte transaction, those 15 bytes represent a 5.5%\ reduction—modest, but across millions of transactions, it adds up to megabytes of block space.</p>
+<p><strong>P2.</strong>   The fee equals <span class="math" title=" V_in -  V_out"> V_in -  V_out</span>.  The output values <span class="math" title="V_out">V_out</span> are encoded directly in the transaction bytes.  However, the input values <span class="math" title="V_in">V_in</span> are <em>not</em> in the transaction—each input specifies only a (txid, vout) pair pointing to a previous output.  To learn <span class="math" title="V_in">V_in</span>, a node must look up the referenced UTXO in its UTXO set (or in the referenced transaction).  Therefore, the fee is uniquely determined by the raw bytes <em>plus</em> the UTXO set, but a node cannot verify the fee from the transaction bytes alone—it must have access to the UTXOs being spent.</p>
+<p><strong>P3.</strong>   A Bitcoin transaction input contains a reference to a UTXO (txid:vout) and a scriptSig that satisfies the UTXO's locking conditions.  It does <em>not</em> contain a "from" field—there is no sender address, no account identifier, no identity.  The concept of "sender" is a wallet-layer abstraction constructed by:</p>
+<ol>
+<li>Looking up the scriptPubKey of the referenced UTXO.</li>
+<li>Deriving the address that scriptPubKey encodes (e.g., hashing the public key for P2PKH).</li>
+<li>Labeling that address as the "sender."</li>
+</ol>
+<p>This is imprecise: the "sender" is really the entity that can produce a valid scriptSig, which may be different from the entity that originally received the UTXO.  Bitcoin's protocol knows only UTXOs and proofs, not identities.</p>
+<h3>Connections Solutions</h3>
+<p><strong>C1.</strong>   P2PK outputs store the full public key directly in the scriptPubKey.  A quantum computer running Shor's algorithm on a sufficiently large quantum register could extract the private key from this exposed public key, then forge a valid signature to steal the funds.  Every P2PK output is vulnerable the moment it is created—the public key is visible to anyone scanning the blockchain.</p>
+<p>P2PKH (Chapter 5) replaces the raw public key with its RIPEMD-160(SHA-256) hash.  The public key is not revealed until the UTXO is <em>spent</em> (when the spender provides the key in the scriptSig).  This means an <em>unspent</em> P2PKH output is protected: a quantum attacker cannot run Shor's algorithm without the public key.  However, once the UTXO is spent (or if the address is reused), the public key is exposed, and the protection vanishes.  P2PKH buys time, not immunity.</p>
+<p><strong>C2.</strong>   Our transaction is 275 bytes total.  If we moved the 72-byte signature to the witness:</p>
+<ul>
+<li>Base size (non-witness): <span class="math" title="275 - 72 = 203">275 - 72 = 203</span> bytes (approximately—the exact split depends on the serialization format, which includes the marker/flag bytes and witness count varint).</li>
+<li>Total size: 275 bytes (witness is still transmitted).</li>
+<li>More precisely, a SegWit serialization would add marker (1 byte) + flag (1 byte) + witness item count (1 byte) + witness item length (1 byte), so total size <span class="math" title="≈ 275 + 4 - 0 = 279">≈ 275 + 4 - 0 = 279</span> bytes and base size <span class="math" title="≈ 275 - 72 = 203">≈ 275 - 72 = 203</span> bytes.</li>
+<li>Weight <span class="math" title="= 203 × 3 + 279 = 609 + 279 = 888">= 203 × 3 + 279 = 609 + 279 = 888</span> weight units.</li>
+<li>Vsize <span class="math" title="=  888 / 4  = 222">=  888 / 4  = 222</span> vbytes.</li>
+</ul>
+<p>The virtual size (222 vbytes) is smaller than the actual size (275 bytes), which means lower fees under SegWit's fee calculation.  This is the fee incentive that drives SegWit adoption.</p>
+<h3>Bridge Solutions</h3>
+<p><strong>B1.</strong>   The Script VM concatenates the scriptSig and scriptPubKey and evaluates them as a single program on a stack:</p>
+<ol>
+<li><strong>Push signature</strong> (from scriptSig): The 71-byte DER-encoded signature is pushed onto the stack.</li>
+<li><strong>Push public key</strong> (from scriptPubKey): The 65-byte uncompressed public key is pushed onto the stack.  (The push opcode <code>41</code> in the scriptPubKey handles this.)</li>
+<li><strong>OP_CHECKSIG</strong>: Pops the top two items (public key, then signature).  Computes the transaction digest (the "message" being signed), performs ECDSA verification of the signature against the public key, and pushes <code>TRUE</code> (1) if valid, <code>FALSE</code> (0) if not.</li>
+</ol>
+<p>The transaction is valid if and only if the stack's top element is <code>TRUE</code> after execution.  Chapter 2 traces this process with the actual hex values.</p>
+<p><strong>B2.</strong>   The signature cannot cover the entire transaction because the scriptSig <em>contains</em> the signature—a chicken-and-egg problem.  The solution: before computing the signature hash, the scriptSig field is replaced with the scriptPubKey of the output being spent (or emptied, depending on the SIGHASH flag).  The modified transaction (with the signature "hole" filled by the locking script) is then serialized and double-SHA-256 hashed to produce the message digest that gets signed.  This is the <em>sighash</em> algorithm, and Chapter 3 covers it in full detail, including all four SIGHASH flag variants.</p>
+  <div class="chapter-nav">
+    <a href="frontmatter.html">← Preface</a>
+    <a href="ch02.html">Ch. 2 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

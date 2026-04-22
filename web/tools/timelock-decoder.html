@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timelock Decoder</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5; --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+.container{max-width:860px;margin:0 auto;padding:1.5rem}
+
+/* Tabs */
+.tabs{display:flex;gap:0;margin-bottom:1.5rem;border-bottom:2px solid var(--border)}
+.tab{padding:0.6rem 1.4rem;font-weight:600;font-size:0.85rem;cursor:pointer;border:2px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;background:var(--field-bg);color:var(--warm-gray);transition:all 0.15s;margin-bottom:-2px}
+.tab:hover{color:var(--midnight)}
+.tab.active{background:#fff;color:var(--midnight);border-color:var(--border);border-bottom-color:#fff}
+.tab-content{display:none}
+.tab-content.active{display:block}
+
+.input-area{margin-bottom:1rem}
+.input-area label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.input-row{display:flex;gap:0.6rem;align-items:flex-end;flex-wrap:wrap}
+.input-row input{font-family:'Courier New',monospace;font-size:0.9rem;padding:0.6rem 0.8rem;border:2px solid var(--border);border-radius:6px;background:var(--field-bg);width:220px}
+.input-row input:focus{outline:none;border-color:var(--midnight)}
+.btn{padding:0.5rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.15s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+.btn-preset{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border);font-size:0.75rem;padding:0.4rem 0.7rem}
+.btn-preset:hover{background:var(--midnight);color:#fff}
+.btn-preset.active{background:var(--bitcoin);color:#fff;border-color:var(--bitcoin)}
+.preset-row{display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.6rem}
+.preset-row .lbl{font-size:0.75rem;color:var(--warm-gray);margin-right:0.3rem;align-self:center}
+
+/* Result */
+.result-box{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:1rem}
+.result-hdr{background:var(--field-bg);padding:0.5rem 1rem;font-weight:700;font-size:0.8rem;color:var(--midnight);border-bottom:1px solid var(--border)}
+.result-body{padding:1rem}
+.result-row{display:flex;gap:1rem;padding:0.4rem 0;border-bottom:1px solid rgba(0,0,0,0.04);align-items:baseline}
+.result-row:last-child{border-bottom:none}
+.result-label{font-weight:600;font-size:0.8rem;color:var(--midnight);min-width:140px;flex-shrink:0}
+.result-value{font-family:'Courier New',monospace;font-size:0.82rem;word-break:break-all}
+.result-note{font-size:0.78rem;color:var(--warm-gray);margin-top:0.1rem}
+.result-big{font-size:1.1rem;font-weight:700;color:var(--bitcoin);margin:0.5rem 0}
+.result-interp{padding:0.8rem 1rem;background:rgba(25,25,112,0.04);border-radius:6px;margin-top:0.8rem;font-size:0.85rem}
+
+/* Bit layout */
+.bit-layout{display:flex;flex-wrap:wrap;gap:1px;margin:0.8rem 0;font-family:'Courier New',monospace;font-size:0.68rem}
+.bit-cell{width:26px;height:32px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:3px;color:#fff;font-weight:700;line-height:1.1}
+.bit-cell .bit-idx{font-size:0.55rem;opacity:0.7;font-weight:400}
+.bit-unused{background:var(--locktime-gray)}
+.bit-disable{background:var(--input-red)}
+.bit-type{background:var(--version-blue)}
+.bit-value{background:var(--output-green)}
+.bit-reserved{background:var(--warm-gray)}
+
+.legend{display:flex;flex-wrap:wrap;gap:0.8rem;margin:0.5rem 0;font-size:0.72rem}
+.legend-item{display:flex;align-items:center;gap:0.25rem}
+.legend-sw{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>Timelock <span class="accent">Decoder</span></h1>
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('locktime')">nLockTime</div>
+    <div class="tab" onclick="switchTab('sequence')">nSequence</div>
+  </div>
+
+  <!-- nLockTime Tab -->
+  <div id="tab-locktime" class="tab-content active">
+    <div class="input-area">
+      <label>nLockTime — 4 hex bytes (little-endian) or decimal</label>
+      <div class="input-row">
+        <input type="text" id="locktime-input" value="00000000" placeholder="e.g. 40420f00 or 500000" spellcheck="false">
+        <button class="btn btn-primary" onclick="decodeLocktime()">Decode</button>
+      </div>
+      <div class="preset-row">
+        <span class="lbl">Presets:</span>
+        <button class="btn btn-preset" onclick="setLocktime('00000000')">0 (no lock)</button>
+        <button class="btn btn-preset" onclick="setLocktime('40420f00')">Block 1,000,000</button>
+        <button class="btn btn-preset" onclick="setLocktime('c0d8a763')">Unix 1672531200</button>
+        <button class="btn btn-preset" onclick="setLocktime('840d0000')">Block 3,460</button>
+      </div>
+    </div>
+    <div id="locktime-result"></div>
+  </div>
+
+  <!-- nSequence Tab -->
+  <div id="tab-sequence" class="tab-content">
+    <div class="input-area">
+      <label>nSequence — 4 hex bytes (little-endian)</label>
+      <div class="input-row">
+        <input type="text" id="sequence-input" value="fdffffff" placeholder="e.g. fdffffff" spellcheck="false">
+        <button class="btn btn-primary" onclick="decodeSequence()">Decode</button>
+      </div>
+      <div class="preset-row">
+        <span class="lbl">Common:</span>
+        <button class="btn btn-preset" onclick="setSequence('ffffffff')">0xffffffff (final)</button>
+        <button class="btn btn-preset" onclick="setSequence('feffffff')">0xfffffffe (RBF)</button>
+        <button class="btn btn-preset" onclick="setSequence('fdffffff')">0xfffffffd (RBF+locktime)</button>
+        <button class="btn btn-preset" onclick="setSequence('90000000')">0x00000090 (144 blocks ≈ 1 day)</button>
+        <button class="btn btn-preset" onclick="setSequence('00400100')">0x00014000 (80 × 512s ≈ 11.4 hrs)</button>
+      </div>
+    </div>
+    <div id="sequence-result"></div>
+  </div>
+</div>
+
+<script>
+// Genesis block date for estimation
+const GENESIS_TIMESTAMP = 1231006505; // Jan 3, 2009
+const AVG_BLOCK_TIME = 600; // seconds
+const CURRENT_HEIGHT = 890000; // approximate
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  if (tab === 'locktime') {
+    document.querySelectorAll('.tab')[0].classList.add('active');
+    document.getElementById('tab-locktime').classList.add('active');
+  } else {
+    document.querySelectorAll('.tab')[1].classList.add('active');
+    document.getElementById('tab-sequence').classList.add('active');
+  }
+}
+
+function hexLeToUint32(hex) {
+  hex = hex.replace(/\s/g, '').toLowerCase();
+  if (hex.length !== 8 || !/^[0-9a-f]+$/.test(hex)) return null;
+  // little-endian to big-endian
+  const be = hex.match(/../g).reverse().join('');
+  return parseInt(be, 16);
+}
+
+function uint32ToHexLe(val) {
+  const hex = val.toString(16).padStart(8, '0');
+  return hex.match(/../g).reverse().join('');
+}
+
+function estimateBlockDate(height) {
+  // Rough estimate based on genesis + block time
+  const timestamp = GENESIS_TIMESTAMP + (height * AVG_BLOCK_TIME);
+  return new Date(timestamp * 1000);
+}
+
+function formatDate(date) {
+  return date.toISOString().replace('T', ' ').replace(/\.\d+Z/, ' UTC');
+}
+
+function setLocktime(val) {
+  document.getElementById('locktime-input').value = val;
+  decodeLocktime();
+}
+
+function setSequence(val) {
+  document.getElementById('sequence-input').value = val;
+  decodeSequence();
+}
+
+function decodeLocktime() {
+  const raw = document.getElementById('locktime-input').value.trim();
+  const container = document.getElementById('locktime-result');
+  let val;
+
+  // Try as hex LE first
+  if (/^[0-9a-fA-F]{8}$/.test(raw.replace(/\s/g, ''))) {
+    val = hexLeToUint32(raw);
+  } else if (/^\d+$/.test(raw)) {
+    val = parseInt(raw, 10);
+  } else {
+    container.innerHTML = '<div style="color:var(--danger);padding:0.8rem;background:rgba(220,53,69,0.08);border-radius:6px;font-size:0.85rem">Enter 4 hex bytes (little-endian, e.g. 40420f00) or a decimal value.</div>';
+    return;
+  }
+
+  const hexLe = uint32ToHexLe(val);
+  const hexBe = hexLe.match(/../g).reverse().join('');
+
+  let interp = '';
+  let interpClass = '';
+
+  if (val === 0) {
+    interp = `<strong>No lock</strong> — transaction is valid immediately. The nLockTime field is ignored when set to 0.`;
+    interpClass = 'color:var(--success)';
+  } else if (val >= 1 && val <= 499999999) {
+    const estDate = estimateBlockDate(val);
+    const blocksAway = val - CURRENT_HEIGHT;
+    const timeStr = blocksAway > 0 ? `~${Math.round(blocksAway * 10 / 60)} hours from current tip (~block ${CURRENT_HEIGHT.toLocaleString()})` : 'already passed';
+    interp = `<strong style="color:var(--version-blue)">Block height lock: block ${val.toLocaleString()}</strong><br>
+      <span style="font-size:0.8rem;color:var(--warm-gray)">Estimated date: ${formatDate(estDate)}<br>
+      ${timeStr}<br>
+      Transaction cannot be mined until this block height is reached.</span>`;
+  } else {
+    const date = new Date(val * 1000);
+    interp = `<strong style="color:var(--witness-violet)">Unix timestamp: ${val.toLocaleString()}</strong><br>
+      <span style="font-size:0.8rem;color:var(--warm-gray)">Date: ${formatDate(date)}<br>
+      Values ≥ 500,000,000 are interpreted as Unix timestamps.<br>
+      Transaction cannot be mined until this time has passed.</span>`;
+  }
+
+  container.innerHTML = `
+    <div class="result-box">
+      <div class="result-hdr">nLockTime Interpretation</div>
+      <div class="result-body">
+        <div class="result-row">
+          <div class="result-label">Hex (LE)</div>
+          <div class="result-value">${hexLe}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Hex (BE)</div>
+          <div class="result-value">${hexBe}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Decimal</div>
+          <div class="result-value">${val.toLocaleString()}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Threshold</div>
+          <div class="result-value">${val < 500000000 ? '&lt; 500,000,000 → block height' : '≥ 500,000,000 → Unix timestamp'}</div>
+        </div>
+        <div class="result-interp">${interp}</div>
+      </div>
+    </div>`;
+}
+
+function decodeSequence() {
+  const raw = document.getElementById('sequence-input').value.trim().replace(/\s/g, '').toLowerCase();
+  const container = document.getElementById('sequence-result');
+
+  if (!/^[0-9a-f]{8}$/.test(raw)) {
+    container.innerHTML = '<div style="color:var(--danger);padding:0.8rem;background:rgba(220,53,69,0.08);border-radius:6px;font-size:0.85rem">Enter 4 hex bytes (little-endian, e.g. fdffffff).</div>';
+    return;
+  }
+
+  const val = hexLeToUint32(raw);
+  const hexBe = val.toString(16).padStart(8, '0');
+  const bits = val.toString(2).padStart(32, '0');
+
+  const bit31 = (val >>> 31) & 1; // disable flag
+  const bit22 = (val >>> 22) & 1; // type flag
+  const lower16 = val & 0xffff;
+
+  // Build bit layout
+  let bitCells = '';
+  for (let i = 31; i >= 0; i--) {
+    const b = (val >>> i) & 1;
+    let cls = 'bit-unused';
+    if (i === 31) cls = 'bit-disable';
+    else if (i === 22) cls = 'bit-type';
+    else if (i >= 23 && i <= 30) cls = 'bit-reserved';
+    else if (i >= 16 && i <= 21) cls = 'bit-reserved';
+    else cls = 'bit-value';
+    bitCells += `<div class="bit-cell ${cls}"><span class="bit-idx">${i}</span>${b}</div>`;
+  }
+
+  let interp = '';
+  let summary = '';
+
+  if (val === 0xffffffff) {
+    summary = '<strong>Final sequence</strong> — signals that this input is "final." Disables both RBF (BIP125) and relative timelocks (BIP68). nLockTime is also disabled.';
+  } else if (val === 0xfffffffe) {
+    summary = '<strong>RBF signaling + nLockTime enabled</strong> — sequence &lt; 0xffffffff enables nLockTime. Also commonly used for RBF (BIP125). BIP68 is disabled (bit 31 = 1).';
+  } else if (val === 0xfffffffd) {
+    summary = '<strong>RBF + nLockTime enabled</strong> — sequence &lt; 0xfffffffe signals opt-in RBF (BIP125). BIP68 disabled (bit 31 = 1).';
+  }
+
+  if (bit31 === 1) {
+    interp = `<div style="margin-bottom:0.5rem"><strong style="color:var(--input-red)">BIP68 Disabled</strong> (bit 31 = 1)</div>
+      <div style="font-size:0.82rem;color:var(--warm-gray)">Relative timelock rules do not apply. Lower bits are ignored for BIP68 purposes.</div>`;
+    if (val < 0xffffffff) {
+      interp += `<div style="font-size:0.82rem;color:var(--warm-gray);margin-top:0.4rem">Sequence &lt; 0xffffffff → <strong>nLockTime is active</strong> and <strong>RBF is signaled</strong> (BIP125).</div>`;
+    }
+  } else {
+    // BIP68 active
+    if (bit22 === 0) {
+      const blocks = lower16;
+      const hours = (blocks * 10 / 60).toFixed(1);
+      const days = (blocks * 10 / 1440).toFixed(2);
+      interp = `<div style="margin-bottom:0.5rem"><strong style="color:var(--output-green)">BIP68 Active — Block-based Relative Lock</strong></div>
+        <div style="font-size:0.85rem">Type flag (bit 22) = 0 → <strong>block count</strong></div>
+        <div style="font-size:0.85rem">Value (bits 0-15) = <strong>${blocks} blocks</strong></div>
+        <div style="font-size:0.85rem;color:var(--warm-gray)">≈ ${hours} hours ≈ ${days} days (at ~10 min/block)</div>
+        <div style="font-size:0.82rem;color:var(--warm-gray);margin-top:0.3rem">This input's UTXO must have at least ${blocks} confirmations before spending.</div>`;
+    } else {
+      const units = lower16;
+      const totalSeconds = units * 512;
+      const hours = (totalSeconds / 3600).toFixed(2);
+      const days = (totalSeconds / 86400).toFixed(2);
+      interp = `<div style="margin-bottom:0.5rem"><strong style="color:var(--version-blue)">BIP68 Active — Time-based Relative Lock</strong></div>
+        <div style="font-size:0.85rem">Type flag (bit 22) = 1 → <strong>time-based (512-second granularity)</strong></div>
+        <div style="font-size:0.85rem">Value (bits 0-15) = <strong>${units} × 512 seconds = ${totalSeconds.toLocaleString()} seconds</strong></div>
+        <div style="font-size:0.85rem;color:var(--warm-gray)">≈ ${hours} hours ≈ ${days} days</div>
+        <div style="font-size:0.82rem;color:var(--warm-gray);margin-top:0.3rem">This input's UTXO must be at least this old (by MTP) before spending.</div>`;
+    }
+  }
+
+  container.innerHTML = `
+    <div class="result-box">
+      <div class="result-hdr">nSequence Bit Layout</div>
+      <div class="result-body">
+        <div class="result-row">
+          <div class="result-label">Hex (LE)</div>
+          <div class="result-value">${raw}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Hex (BE)</div>
+          <div class="result-value">0x${hexBe}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Decimal</div>
+          <div class="result-value">${val.toLocaleString()}</div>
+        </div>
+
+        <div style="margin-top:0.8rem">
+          <div style="font-weight:600;font-size:0.8rem;color:var(--midnight);margin-bottom:0.3rem">Bit-by-Bit Layout (MSB → LSB)</div>
+          <div class="bit-layout">${bitCells}</div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-sw" style="background:var(--input-red)"></div>Bit 31: Disable (BIP68)</div>
+            <div class="legend-item"><div class="legend-sw" style="background:var(--warm-gray)"></div>Bits 23-30: Reserved</div>
+            <div class="legend-item"><div class="legend-sw" style="background:var(--version-blue)"></div>Bit 22: Type flag</div>
+            <div class="legend-item"><div class="legend-sw" style="background:var(--warm-gray)"></div>Bits 16-21: Reserved</div>
+            <div class="legend-item"><div class="legend-sw" style="background:var(--output-green)"></div>Bits 0-15: Value</div>
+          </div>
+        </div>
+
+        <div class="result-row" style="margin-top:0.5rem">
+          <div class="result-label">Bit 31 (Disable)</div>
+          <div class="result-value">${bit31} — ${bit31 ? 'BIP68 disabled' : 'BIP68 enabled'}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Bit 22 (Type)</div>
+          <div class="result-value">${bit22} — ${bit22 ? 'time-based (512s units)' : 'block-based'}</div>
+        </div>
+        <div class="result-row">
+          <div class="result-label">Bits 0-15 (Value)</div>
+          <div class="result-value">${lower16} (0x${lower16.toString(16).padStart(4,'0')})</div>
+        </div>
+
+        <div class="result-interp">${interp}</div>
+        ${summary ? `<div class="result-interp" style="margin-top:0.5rem;background:rgba(247,147,26,0.08)">${summary}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+// Decode on load
+decodeLocktime();
+decodeSequence();
+</script>
+</body>
+</html>

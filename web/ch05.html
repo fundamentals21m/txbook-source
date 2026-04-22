@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 5: Pay to Public Key Hash (P2PKH) — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH" class="active">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part II · The Classic Era</span>
+  <h1>Pay to Public Key Hash (P2PKH)</h1>
+<div class="epigraph">"As an additional firewall, a new key pair should be used for each transaction to keep them from being linked to a common owner."<span class="source">—Satoshi Nakamoto<br>Bitcoin: A Peer-to-Peer Electronic Cash System</span></div>
+<p class="lettrine">Thirteen days after the Genesis Block, something changed.  In Block 728, mined on January 16, 2009, a transaction appeared with a scriptPubKey that looked nothing like the P2PK outputs that had preceded it.  Instead of pushing a 65-byte public key followed by <code>OP_CHECKSIG</code>, the output contained five opcodes and only twenty bytes of key material: center <code>OP_DUP  OP_HASH160  <20 bytes>  OP_EQUALVERIFY  OP_CHECKSIG</code> center</p>
+<p>This was P2PKH—Pay to Public Key Hash—and it would become the dominant transaction type for the next eight years, producing the familiar addresses that begin with <code>1</code> and defining what most people think of when they hear "a Bitcoin address."</p>
+<p>The innovation was deceptively simple: instead of embedding the public key directly in the output, <em>hash it first</em>.  Store only the 20-byte hash.  Require the spender to provide the original public key—along with a valid signature—when claiming the coins.  The network verifies that the provided key hashes to the stored value, then checks the signature as before.</p>
+<p>This one change bought three things.  First, <strong>shorter outputs</strong>: 25 bytes instead of P2PK's 67, because a 20-byte hash replaces a 65-byte key.  Second, <strong>human-readable addresses</strong>: the 20-byte hash, wrapped in Base58Check encoding, produces compact strings like <code>1BNwxHGaFbeUBitpjy</code>2AsKpJ29Ybxntqvb that can be copied, printed, and shared.  Third, <strong>a quantum firewall</strong>: the public key stays hidden behind a hash until the moment of spending.  An attacker who knows only the address cannot derive the public key, much less the private key, without breaking both RIPEMD-160 and SHA-256.</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Address Pipeline</div><iframe src="tools/address-pipeline.html" title="Address Pipeline" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.1</span>The Specimen</h2>
+<p>Our specimen for this chapter is the first non-coinbase transaction in Block 100,000—a milestone that the Bitcoin network reached on December 29, 2010, nearly two years after genesis.</p>
+<div class="box history">
+<p>Block 100,000 was mined on December 29, 2010 at 11:57 UTC.<sup class="footnote-ref"><a href="https://mempool.space/block/000000000003ba27aa200b1cecaad478d2b00432346c3f1f3986da1afd33e506" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/block/000000000003ba27aa200b1cecaad478d2b00432346c3f1f3986da1afd33e506.">†</a></sup>  By this point, Bitcoin had survived its first major crisis—the value overflow bug of August 2010, which temporarily created 184 billion BTC before being patched within hours—and was beginning to attract interest beyond the cypherpunk community.  The exchange rate was approximately $0.30.</p>
+</div>
+<div class="specimen-hex" data-specimen="p2pkh_100k"></div>
+<p>Txid (reversed double-SHA-256):<sup class="footnote-ref"><a href="https://mempool.space/tx/fff2525b8931402dd09222c50775608f75787bd2b87e56995a7bdd30f79702c4" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/fff2525b8931402dd09222c50775608f75787bd2b87e56995a7bdd30f79702c4.">†</a></sup></p>
+<p><code>fff2525b8931402dd09222c50775608f75787bd2b87e56995a7bdd30f79702c4</code></p>
+<p>Unlike our Block 170 specimen from Part I, where the input spent a P2PK output (providing only a signature in the scriptSig), this transaction both <em>spends</em> a P2PKH output and <em>creates</em> two new P2PKH outputs.  It is a pure P2PKH transaction from input to output—the "1-address" paradigm fully realized.</p>
+<h2 id="parsing-the-transaction"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.2</span>Parsing the Transaction</h2>
+<p>We parse the 259 bytes field by field.  The overall structure is identical to what we learned in Chapter 1—version, inputs, outputs, locktime—but now the scripts contain new opcodes.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.2.1</span>Header and Input</h3>
+<p><strong>Field</strong> | <strong>Hex (little-endian)</strong> | <strong>Value</strong></p>
+<p>Version | <code class="hex-inline">01000000</code> | 1</p>
+<p>Input count | <code class="hex-inline">01</code> | 1 input</p>
+<p>Prev txid | <code class="hex-inline">032e38e9…57a187</code> | <code>87a157f3…382e03</code><span class="math" title=""></span></p>
+<p>Prev vout | <code class="hex-inline">00000000</code> | 0</p>
+<p>ScriptSig length | <code class="hex-inline">8c</code> | 140 bytes</p>
+<p>ScriptSig | <code class="hex-inline">49… d3</code> | <em>(parsed below)</em></p>
+<p>Sequence | <code class="hex-inline">ffffffff</code> | Final (no RBF)</p>
+<p><span class="math" title=""></span>  Displayed in big-endian (human-readable) order; stored as little-endian on the wire.</p>
+<p>The previous transaction (<code>87a157f3fd88ac79…</code>) is a coinbase from an earlier block, paying 50 BTC to the P2PKH address <code>1BNwxHGaFbeUBitpjy2AsKpJ29Ybxntqvb</code>.  Our transaction spends that entire 50 BTC UTXO.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.2.2</span>Outputs</h3>
+<p><strong>Field</strong> | <strong>Hex (little-endian)</strong> | <strong>Value</strong></p>
+<p>Output count | <code class="hex-inline">02</code> | 2 outputs</p>
+<p>Value | <code class="hex-inline">00e3232100000000</code> | 556,000,000 sats = 5.56 BTC</p>
+<p>SPK length | <code class="hex-inline">19</code> | 25 bytes</p>
+<p>scriptPubKey | <code class="hex-inline">76a914c398…3288ac</code> | P2PKH to <code>1JqDybm2…</code></p>
+<p>Value | <code class="hex-inline">000fe20801000000</code> | 4,444,000,000 sats = 44.44 BTC</p>
+<p>SPK length | <code class="hex-inline">19</code> | 25 bytes</p>
+<p>scriptPubKey | <code class="hex-inline">76a91494…3d7c88ac</code> | P2PKH to <code>1EYTGtG4…</code></p>
+<p>Locktime | <code class="hex-inline">00000000</code> | 0 (no timelock)</p>
+<p>The fee is <span class="math" title="50.00 - 5.56 - 44.44 = 0">50.00 - 5.56 - 44.44 = 0</span> BTC—zero.  In December 2010, this was still common; the network had ample capacity and miners accepted feeless transactions.</p>
+<div class="box insight">
+<div class="box-title">Recognizing P2PKH by Its Fingerprint</div>
+<p>Every P2PKH scriptPubKey follows the same 25-byte template:</p>
+<p style="text-align:center"><code>76 a9 14 <20 bytes> 88 ac</code></p>
+<p>The <code>76 a9 14 … 88 ac</code> wrapper is a reliable fingerprint.  If you see those bytes surrounding a 20-byte payload, you are looking at P2PKH.  No other standard script type produces this exact pattern.</p>
+</div>
+<h2 id="the-p2pkh-scriptpubkey"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.3</span>The P2PKH ScriptPubKey</h2>
+<p>Let us decode the 25-byte scriptPubKey of Output 0:</p>
+<div class="box parsebox">
+<div class="box-title">P2PKH ScriptPubKey — Output 0</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Effect</strong></th></tr>
+<tr><td><code>76</code></td><td><code>OP_DUP</code></td><td>Duplicate top stack item</td></tr>
+<tr><td><code>a9</code></td><td><code>OP_HASH160</code></td><td>Hash: RIPEMD-160(SHA-256(<span class="math" title="x">x</span>))</td></tr>
+<tr><td><code>14</code></td><td><code>OP_PUSHBYTES_20</code></td><td>Push next 20 bytes</td></tr>
+<tr><td><code>c3 98 ef a9 c3 92 ba 60</code></td><td>2*<em>pubkey hash</em></td><td>2*Expected Hash160</td></tr>
+<tr><td><code>13 c5 e0 4e e7 29 75 5e</code></td><td></td><td></td></tr>
+<tr><td><code>f7 f5 8b 32</code></td><td></td><td></td></tr>
+<tr><td><code>88</code></td><td><code>OP_EQUALVERIFY</code></td><td>Abort if top two <span class="math" title="≠">≠</span></td></tr>
+<tr><td><code>ac</code></td><td><code>OP_CHECKSIG</code></td><td>Verify ECDSA signature</td></tr>
+</table>
+</div>
+<p>Compare this with P2PK's scriptPubKey from Chapter 4:</p>
+<p> | <strong>P2PK</strong> | <strong>P2PKH</strong></p>
+<p>Template | <code><push> <pubkey> OP_CHECKSIG</code> | <code>OP_DUP OP_HASH160 <push> <hash> OP_EQUALVERIFY OP_CHECKSIG</code></p>
+<p>Size | 67 bytes (uncompressed) | 25 bytes</p>
+<p>Key material | Full public key | 20-byte hash</p>
+<p>Opcodes | 1 | 5</p>
+<p>The P2PKH scriptPubKey has four additional opcodes but is 42 fewer bytes.  The savings come entirely from replacing the 65-byte public key with its 20-byte hash.</p>
+<h2 id="the-p2pkh-scriptsig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.4</span>The P2PKH ScriptSig</h2>
+<p>Where P2PK's scriptSig contained only a signature, P2PKH's scriptSig must include <em>both</em> the signature and the public key:</p>
+<div class="box parsebox">
+<div class="box-title">P2PKH ScriptSig — Input 0 (140 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Element</strong></th><th><strong>Size</strong></th></tr>
+<tr><td><code>49</code></td><td><code>OP_PUSHBYTES_73</code></td><td>Push next 73 bytes</td></tr>
+<tr><td><code>30 46 02 21 00 c3 52 d3</code></td><td>3*DER-encoded signature</td><td>3*72 bytes</td></tr>
+<tr><td><code>dd 99 3a 98 …\ af 77 48</code></td><td></td><td></td></tr>
+<tr><td><code>01</code></td><td>SIGHASH_ALL</td><td>1 byte</td></tr>
+<tr><td><code>41</code></td><td><code>OP_PUSHBYTES_65</code></td><td>Push next 65 bytes</td></tr>
+<tr><td><code>04 f4 6d b5 e9 d6 1a 9d</code></td><td>2*Uncompressed public key</td><td>2*65 bytes</td></tr>
+<tr><td><code>c2 7b …\ 12 1d f2 b3 d3</code></td><td></td><td></td></tr>
+</table>
+</div>
+<p>Total: <span class="math" title="1 + 73 + 1 + 65 = 140">1 + 73 + 1 + 65 = 140</span> bytes.  This is significantly larger than P2PK's scriptSig of <span class="math" title="1 + 73 = 74">1 + 73 = 74</span> bytes maximum.  The extra cost is the public key, which must now travel in the <em>input</em> rather than sitting in the <em>output</em>.</p>
+<div class="box warning">
+<div class="box-title">Where Did the Bytes Go?</div>
+<p>P2PKH does not save total bytes across the transaction lifecycle.  It <em>moves</em> them.  The scriptPubKey shrinks by 42 bytes, but the scriptSig grows by 66 bytes (the public key plus its push opcode).  The net cost of spending a P2PKH output is 24 bytes <em>more</em> than P2PK.  The benefits of P2PKH—shorter addresses, quantum resistance before spending, Script-level flexibility—come at the price of larger inputs.  We quantify this trade-off precisely in the relevant section2pkh-size.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.4.1</span>The DER Signature</h3>
+<p>The 73-byte signature contains the standard DER encoding we parsed in Chapters 1 and 3.  This particular signature is notable because both the <span class="math" title="r">r</span> and <span class="math" title="s">s</span> integers require a leading <code>00</code> padding byte:</p>
+<p><strong>Field</strong> | <strong>Hex</strong> | <strong>Notes</strong></p>
+<p>Sequence marker | <code>30</code> | DER SEQUENCE</p>
+<p>Length | <code>46</code> | 70 bytes follow</p>
+<p>Integer marker | <code>02</code> | <span class="math" title="r">r</span> begins</p>
+<p><span class="math" title="r">r</span> length | <code>21</code> | 33 bytes (padded)</p>
+<p><span class="math" title="r">r</span> value | <code>00 c3 52 d3 dd 99…5d ce 82</code> | Leading <code>00</code>: high bit of <code>c3</code> is set</p>
+<p>Integer marker | <code>02</code> | <span class="math" title="s">s</span> begins</p>
+<p><span class="math" title="s">s</span> length | <code>21</code> | 33 bytes (padded)</p>
+<p><span class="math" title="s">s</span> value | <code>00 84 07 92 bc 1f… af 77 48</code> | Leading <code>00</code>: high bit of <code>84</code> is set</p>
+<p>SIGHASH | <code>01</code> | SIGHASH_ALL</p>
+<p>The <code>00</code> padding is required by the DER standard: without it, the values <code>c3…</code> and <code>84…</code> would be interpreted as <em>negative</em> integers (their most significant bits are 1).  This is the maximum-length DER signature (72 bytes) for secp256k1, producing a 73-byte scriptSig element including the SIGHASH flag.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.4.2</span>The Public Key</h3>
+<p>The 65-byte value starting with <code>04</code> is an uncompressed SEC-encoded point on the secp256k1 curve:</p>
+<p><strong>Prefix</strong> | <code>04</code> (uncompressed marker)</p>
+<p><strong><span class="math" title="x">x</span>-coordinate</strong> | <code>f46db5e9 d61a9dc2 7b8d64ad 23e7383a</code></p>
+<p> | <code>4e6ca164 593c2527 c038c085 7eb67ee8</code></p>
+<p><strong><span class="math" title="y">y</span>-coordinate</strong> | <code>e825dca6 5046b82c 9331586c 82e0fd1f</code></p>
+<p> | <code>633f25f8 7c161bc6 f8a63012 1df2b3d3</code></p>
+<p>By late 2010 the Bitcoin software still defaulted to uncompressed keys for most operations.  Bitcoin Core would add compressed key support in version 0.6.0 (March 2012).  The compressed form—either <code>02</code> or <code>03</code> followed by just the 32-byte <span class="math" title="x">x</span>-coordinate—saves 32 bytes per input.  We will see compressed keys become standard in Chapter 9 (P2WPKH).</p>
+<h2 id="base58check-from-hash-to-address"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.5</span>Base58Check: From Hash to Address</h2>
+<p>One of P2PKH's most visible consequences was the creation of the "Bitcoin address"—a human-readable string that hides the underlying hash.  The encoding scheme, called <strong>Base58Check</strong>, was designed by Satoshi and has three goals:</p>
+<ol>
+<li><strong>Compact representation</strong>: encode a 25-byte payload in <span class="math" title=""></span>34 characters</li>
+<li><strong>Error detection</strong>: a built-in 4-byte checksum catches typos and corruption</li>
+<li><strong>Visual clarity</strong>: exclude visually ambiguous characters (<code>0</code>, <code>O</code>, <code>I</code>, <code>l</code>)</li>
+</ol>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.5.1</span>The Hash160 Pipeline</h3>
+<p>Before encoding an address, we must first transform the public key into a 20-byte hash.  This two-stage hash is called <strong>Hash160</strong>:</p>
+<div style="display:flex;justify-content:center;align-items:center;gap:0.4rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem;font-size:0.82rem">
+  <div style="background:rgba(25,25,112,0.06);border:2px solid #191970;border-radius:6px;padding:0.6rem 0.8rem;text-align:center">
+    <div style="font-weight:700;color:#191970">Public Key</div>
+    <div style="font-size:0.7rem;color:#807669">33 bytes</div>
+  </div>
+  <div style="color:#807669">→</div>
+  <div style="background:rgba(128,0,200,0.06);border:2px solid #8000c8;border-radius:6px;padding:0.6rem 0.8rem;text-align:center">
+    <div style="font-weight:700;color:#8000c8">SHA-256</div>
+    <div style="font-size:0.7rem;color:#807669">32 bytes</div>
+  </div>
+  <div style="color:#807669">→</div>
+  <div style="background:rgba(128,0,200,0.06);border:2px solid #8000c8;border-radius:6px;padding:0.6rem 0.8rem;text-align:center">
+    <div style="font-weight:700;color:#8000c8">RIPEMD-160</div>
+    <div style="font-size:0.7rem;color:#807669">20 bytes</div>
+  </div>
+  <div style="color:#807669">→</div>
+  <div style="background:rgba(0,150,70,0.06);border:2px solid #009646;border-radius:6px;padding:0.6rem 0.8rem;text-align:center">
+    <div style="font-weight:700;color:#009646">Version + Checksum</div>
+    <div style="font-size:0.7rem;color:#807669">25 bytes</div>
+  </div>
+  <div style="color:#807669">→</div>
+  <div style="background:rgba(247,147,26,0.1);border:2px solid #f7931a;border-radius:6px;padding:0.6rem 0.8rem;text-align:center">
+    <div style="font-weight:700;color:#f7931a">Base58Check</div>
+    <div style="font-size:0.7rem;color:#807669">1-address</div>
+  </div>
+</div>
+<p>For our specimen's input, using the public key <code>04f46db5e9d61a9d…1df2b3d3</code>:</p>
+<ol>
+<li><strong>SHA-256</strong>(65-byte public key) <span class="math" title="→">→</span> 32 bytes:</li>
+<p><code>c6efd5e9 c9dac236 5c569d49 2e839967 9cc9eb08 c39f537a b35d4be2 2d87e6f2</code></p>
+<li><strong>RIPEMD-160</strong>(32-byte SHA hash) <span class="math" title="→">→</span> 20 bytes:</li>
+<p><code>71d7dd96 d9edda09 180fe9d5 7a477b5a cc9cad11</code></p>
+</ol>
+<p>These 20 bytes are the <strong>pubkey hash</strong> that appears inside the scriptPubKey of the <em>previous</em> transaction's output.  When the network receives our specimen, it hashes the public key from the scriptSig and checks that the result matches these stored bytes.</p>
+<div class="box insight">
+<div class="box-title">Why Two Different Hash Functions?</div>
+<p>Hash160 chains SHA-256 and RIPEMD-160 for defense in depth.  SHA-256 was designed by the NSA and standardized by NIST.  RIPEMD-160 was designed by European academics (Hans Dobbertin, Antoon Bosselaers, and Bart Preneel at K.U.\ Leuven).<sup class="footnote-ref" title="H. Dobbertin, A. Bosselaers, and B. Preneel, &quot;RIPEMD-160: A Strengthened Version of RIPEMD,&quot; Fast Software Encryption, LNCS 1039, 1996.">†</sup>  If either algorithm is compromised, the other still provides protection.  By chaining hash functions from independent design traditions—American government and European academia—the system avoids a single point of cryptographic failure.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.5.2</span>The Base58Check Encoding</h3>
+<p>With the 20-byte hash in hand, we build the address in four steps:</p>
+<ol>
+<li><strong>Prepend the version byte.</strong>  For mainnet P2PKH, the version byte is <code>00</code>: center <code><strong>00</strong> 71d7dd96 d9edda09 180fe9d5 7a477b5a cc9cad11</code>    (21 bytes)</li>
+<li><strong>Compute the checksum.</strong>  Double-SHA-256 the 21-byte versioned payload; take the first 4 bytes: center SHA-256d(<code>0071d7dd…9cad11</code>) <span class="math" title=" → "> → </span> checksum = <code>8d b5 e2 0c</code></li>
+<li><strong>Append the checksum</strong> to the versioned payload: center <code>00 71d7dd96 d9edda09 180fe9d5 7a477b5a cc9cad11 <strong>8db5e20c</strong></code>    (25 bytes)</li>
+<li><strong>Base58-encode</strong> the 25-byte result.  Interpret the bytes as a big-endian integer and repeatedly divide by 58, mapping each remainder to a character from the alphabet: center <code>123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz</code></li>
+<p>Each leading <code>00</code> byte maps to a leading <code>1</code> character.</p>
+</ol>
+<p>The result:</p>
+<p style="text-align:center"><code>1BNwxHGaFbeUBitpjy2AsKpJ29Ybxntqvb</code></p>
+<div class="box insight">
+<p>Every P2PKH mainnet address starts with <code>1</code>.  This is not a coincidence—it is a direct consequence of the <code>00</code> version byte.  When Base58 encounters a leading zero byte, it emits <code>1</code> (the first character in the Base58 alphabet).  Since all P2PKH addresses have version byte <code>00</code>, they all begin with <code>1</code>.  Testnet P2PKH uses version byte <code>6f</code> (<code>111</code> in decimal), producing addresses starting with <code>m</code> or <code>n</code>.</p>
+</div>
+<div class="box history">
+<div class="box-title">Why Not Base64?</div>
+<p>Satoshi chose Base58 over the more common Base64 because Base64 includes characters that cause problems in practice: <code>+</code> and <code>/</code> break URLs, <code>0</code>/<code>O</code> and <code>I</code>/<code>l</code> are visually ambiguous in many fonts.  By removing these six characters, Base58 sacrifices a small amount of encoding density for significant gains in usability.  The 4-byte checksum provides a <span class="math" title="1">1</span> in <span class="math" title="2^32">2^32</span> (<span class="math" title="≈">≈</span> 4.3 billion) chance of an undetected error—virtually zero for random typos.</p>
+</div>
+<h2 id="executing-the-script"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.6</span>Executing the Script</h2>
+<p>Now we trace the full execution of our specimen's input validation.  As described in Chapter 2, the scriptSig and scriptPubKey are evaluated in sequence: the scriptSig pushes data onto the stack, and the scriptPubKey consumes it.</p>
+<div class="box parsebox">
+<div class="box-title">P2PKH Script — Concatenated View</div>
+<p><strong>ScriptSig</strong> (from the spending input):<br> </p>
+<p><code><sig> <pubkey></code><br> </p>
+<p><strong>ScriptPubKey</strong> (from the previous output being spent):<br> </p>
+<p><code>OP_DUP OP_HASH160 <pubkey_hash> OP_EQUALVERIFY OP_CHECKSIG</code></p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.6.1</span>Step-by-Step Execution</h3>
+<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Action</strong> | <strong>Stack (top <span class="math" title="→">→</span> right)</strong></p>
+<p>1 | Push <code><sig></code> | ScriptSig pushes 73-byte signature | [<code>sig</code>]</p>
+<p>2 | Push <code><pubkey></code> | ScriptSig pushes 65-byte public key | [<code>sig</code>, <code>pk</code>]</p>
+<p>3 | <code>OP_DUP</code> | Duplicate the top item | [<code>sig</code>, <code>pk</code>, <code>pk</code>]</p>
+<p>4 | <code>OP_HASH160</code> | Pop <code>pk</code>; push Hash160(<code>pk</code>) | [<code>sig</code>, <code>pk</code>, <code>h160</code>]</p>
+<p>5 | Push <code><hash></code> | Push expected 20-byte hash | [<code>sig</code>, <code>pk</code>, <code>h160</code>, <code>hash</code>]</p>
+<p>6 | <code>OP_EQUALVERIFY</code> | Pop two; abort if <span class="math" title="≠">≠</span> | [<code>sig</code>, <code>pk</code>]</p>
+<p>7 | <code>OP_CHECKSIG</code> | Pop <code>pk</code> and <code>sig</code>; verify ECDSA | [<code>TRUE</code>]</p>
+<p>Let us walk through each step with our actual specimen values.</p>
+<p><strong>Steps 1–2:</strong> The scriptSig pushes two items.  The stack now holds the 73-byte signature (bottom) and the 65-byte public key (top).</p>
+<p><strong>Step 3</strong> (<code>OP_DUP</code>): The public key is duplicated.  The stack has three items: <code>sig</code>, <code>pk</code>, <code>pk</code>.</p>
+<p><strong>Step 4</strong> (<code>OP_HASH160</code>): The top copy of the public key is popped and hashed:</p>
+<p style="text-align:center"><code>RIPEMD160(SHA256(04f46db5… 2b3d3))</code> = <code>71d7dd96 d9edda09 180fe9d5 7a477b5a cc9cad11</code></p>
+<p>The 20-byte result is pushed.  Stack: [<code>sig</code>, <code>pk</code>, <code>71d7dd96… ad11</code>].</p>
+<p><strong>Step 5:</strong> The 20-byte hash from the scriptPubKey is pushed: <code>71d7dd96… cc9cad11</code>.  The stack now has four items.</p>
+<p><strong>Step 6</strong> (<code>OP_EQUALVERIFY</code>): The top two items are compared.  Both are <code>71d7dd96… 9cad11</code>—they match.  Both are popped.  Stack: [<code>sig</code>, <code>pk</code>].</p>
+<p>If they had <em>not</em> matched, execution would abort immediately and the transaction would be invalid.  This is the hash verification—the P2PKH "firewall" that proves the spender possesses the <em>correct</em> public key without the scriptPubKey ever having revealed it.</p>
+<p><strong>Step 7</strong> (<code>OP_CHECKSIG</code>): The signature and public key are popped.  The node computes the sighash (as described in Chapter 3), verifies the ECDSA signature against the public key, and pushes <code>TRUE</code>.</p>
+<p>The script succeeds.  The 50 BTC is unlocked.</p>
+<div class="box insight">
+<p><code>OP_EQUAL</code> pushes <code>TRUE</code> or <code>FALSE</code> onto the stack.  <code>OP_EQUALVERIFY</code> is equivalent to <code>OP_EQUAL OP_VERIFY</code>: it checks equality and <em>immediately aborts</em> on failure rather than leaving <code>FALSE</code> on the stack.  P2PKH uses <code>OP_EQUALVERIFY</code> because there is no reason to continue execution if the hash check fails—the signature check would be meaningless with the wrong public key.</p>
+</div>
+<h2 id="the-quantum-firewall"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.7</span>The Quantum Firewall</h2>
+<p>In Chapter 4 we noted that P2PK outputs expose the public key on the blockchain, making them vulnerable to an adversary who can solve the elliptic curve discrete logarithm problem (ECDLP).  P2PKH adds a layer of protection:</p>
+<ol>
+<li><strong>Before spending</strong>: only the Hash160 of the public key is on-chain.  An attacker must break <em>both</em> RIPEMD-160 and SHA-256 to recover the public key, and <em>then</em> break ECDLP to derive the private key.  This is a triple barrier.</li>
+<li><strong>After spending</strong>: the public key is revealed in the scriptSig.  The output has already been consumed, so there is nothing left to steal—<em>unless the same address is reused</em>.</li>
+</ol>
+<div class="box warning">
+<div class="box-title">Address Reuse Destroys the Quantum Shield</div>
+<p>If coins are sent to the same P2PKH address twice, the first spend reveals the public key.  Any remaining funds at that address—from the second payment—are now protected only by ECDLP, exactly like a P2PK output.  This is why the whitepaper advises using a new key pair for every transaction.  Despite this, address reuse remained common for years: some exchanges and services used a single deposit address for thousands of customers.</p>
+</div>
+<h2 id="p2pkh-vs-p2pk-the-full-cost"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.8</span>P2PKH vs P2PK: The Full Cost</h2>
+<p>Let us quantify the byte cost of both transaction types across the full UTXO lifecycle.  A UTXO is created (in a scriptPubKey) and later consumed (by a scriptSig).  We must count both.</p>
+<p><strong>Component</strong> | <strong>P2PK (uncompressed)</strong> | <strong>P2PKH (uncompressed)</strong></p>
+<p>scriptPubKey | <span class="math" title="1 + 65 + 1 = 67">1 + 65 + 1 = 67</span> bytes | <span class="math" title="3 + 20 + 2 = 25">3 + 20 + 2 = 25</span> bytes</p>
+<p>scriptSig (max) | <span class="math" title="1 + 73 = 74">1 + 73 = 74</span> bytes | <span class="math" title="1 + 73 + 1 + 65 = 140">1 + 73 + 1 + 65 = 140</span> bytes</p>
+<p><strong>Lifecycle total</strong> | <strong>141 bytes</strong> | <strong>165 bytes</strong></p>
+<p>P2PKH costs 24 extra bytes over its lifetime.  But this comparison obscures an important asymmetry: scriptPubKey bytes live in the <strong>UTXO set</strong>—the database that every full node must hold in memory—while scriptSig bytes are needed only during validation and can then be discarded.  From a UTXO-set perspective, P2PKH is dramatically cheaper: 25 bytes vs 67 bytes, a <strong>63% reduction</strong> in the most expensive storage on the network.</p>
+<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
+<p>With compressed keys (standard from 2012 onward), the comparison shifts:</p>
+<p><strong>Component</strong> | <strong>P2PK (compressed)</strong> | <strong>P2PKH (compressed)</strong></p>
+<p>scriptPubKey | <span class="math" title="1 + 33 + 1 = 35">1 + 33 + 1 = 35</span> bytes | <span class="math" title="3 + 20 + 2 = 25">3 + 20 + 2 = 25</span> bytes</p>
+<p>scriptSig (max) | <span class="math" title="1 + 73 = 74">1 + 73 = 74</span> bytes | <span class="math" title="1 + 73 + 1 + 33 = 108">1 + 73 + 1 + 33 = 108</span> bytes</p>
+<p><strong>Lifecycle total</strong> | <strong>109 bytes</strong> | <strong>133 bytes</strong></p>
+<p>Even with compressed keys, P2PKH still costs 24 extra lifecycle bytes.  But the UTXO-set savings remain: 25 vs 35 bytes.  The fundamental trade-off never changes: P2PKH trades input bloat for output efficiency and the hash-based security model.</p>
+<h2 id="the-1-address-era"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.9</span>The 1-Address Era</h2>
+<p>P2PKH quickly displaced P2PK as the standard transaction type.  The original Bitcoin client switched its default output type from P2PK to P2PKH for non-coinbase transactions early in 2009, and by mid-2010 the vast majority of user-created outputs were P2PKH.  Coinbase outputs continued using P2PK until mining pools transitioned in later years.</p>
+<div class="box history">
+<div class="box-title">The First P2PKH Output</div>
+<p>The first P2PKH output appeared in Block 728, mined on January 16, 2009—thirteen days after genesis.  Transaction <code>6f7cf958…</code><sup class="footnote-ref"><a href="https://mempool.space/tx/6f7cf9580f1c2dfb3c4d5d043cdbb128c640e3f20161245aa7372e9666168516" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/6f7cf9580f1c2dfb3c4d5d043cdbb128c640e3f20161245aa7372e9666168516.">†</a></sup> consolidated two 50-BTC P2PK coinbase outputs into a single 100-BTC P2PKH output at address <code>12higDjoCCNXSA95xZMWUdPvXNmkAduhWv</code>.  This was a transition transaction: P2PK inputs funding a P2PKH output.  The old world funding the new.</p>
+</div>
+<p>The "1-address" era lasted from 2009 until SegWit activation in August 2017, when P2SH-wrapped SegWit ("3-addresses") and later native SegWit ("bc1q-addresses") began replacing P2PKH.  Even today, P2PKH remains fully valid and understood by all nodes.  A significant fraction of Bitcoin's UTXO set still consists of P2PKH outputs, particularly from long-dormant coins.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.10</span>What We Learned</h2>
+<ul>
+<li>P2PKH replaces the raw public key with its <strong>Hash160</strong> (RIPEMD-160 of SHA-256), shrinking the scriptPubKey from 67 to 25 bytes.</li>
+<li>The trade-off: the scriptSig must carry both the <strong>signature and the full public key</strong>, making inputs larger.</li>
+<li><strong>Base58Check</strong> encoding turns the 20-byte hash into a human-readable address starting with <code>1</code>, with a 4-byte checksum for error detection.</li>
+<li>The five-opcode script (<code>OP_DUP</code>, <code>OP_HASH160</code>, push hash, <code>OP_EQUALVERIFY</code>, <code>OP_CHECKSIG</code>) creates a <strong>two-layer verification</strong>: first check that the provided key matches the hash, then check the signature.</li>
+<li>P2PKH provides a <strong>quantum firewall</strong>—but only until the address is used to spend.  Address reuse eliminates this protection.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">5.10.1</span>Looking Ahead</h3>
+<p>P2PKH solved the address problem and added a hash-based security layer.  But it introduced a new limitation: every output can contain only one spending condition—one key, one signature.  What if you want to require multiple signatures?  What if you want the spending rules to be chosen freely by the <em>recipient</em>—multisig, timelocks, arbitrary conditions—rather than limited to a single key?  In Chapter 6, we examine P2SH—Pay to Script Hash—which answers these questions by hashing the <em>entire script</em> rather than just the public key, opening the door to arbitrarily complex spending conditions behind a simple 20-byte hash.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What is the version byte for a mainnet P2PKH address?</li>
+<li>How many bytes is a P2PKH scriptPubKey?</li>
+<li>What opcode computes Hash160 (RIPEMD-160 of SHA-256)?</li>
+<li>In our specimen, what is the fee in satoshis?</li>
+<li>What character do all mainnet P2PKH addresses start with?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Extract the 20-byte pubkey hash from Output 0's scriptPubKey and compute the Base58Check address.  Verify it matches <code>1JqDybm2nWTENrHv\-MyafbSXXtTk5Uv5QAn</code>.</li>
+<li>Parse the DER signature from Input 0.  Identify the lengths of <span class="math" title="r">r</span> and <span class="math" title="s">s</span>.  Why do both require a leading <code>00</code> padding byte?</li>
+<li>Compute the Hash160 of the public key in Input 0's scriptSig.  Verify it matches the prevout's pubkey hash (<code>71d7dd96d9edda09\-180fe9d57a477b5acc9cad11</code>).</li>
+<li>Our specimen uses an uncompressed public key (65 bytes).  What would the scriptSig size be if a compressed key were used instead?</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Prove that the <code>OP_DUP</code> in P2PKH is necessary.  What would happen if the script were <code>OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG</code> without it?</li>
+<li>The Base58Check checksum is 4 bytes (32 bits).  Compute the probability that a random single-character typo in a Base58Check address passes the checksum.  Is 32 bits sufficient?</li>
+<li>Argue whether P2PKH's quantum resistance is "real" in practice, given that the public key is revealed in the mempool before confirmation.</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li>Compare the UTXO-set cost of 1 million P2PK outputs vs 1 million P2PKH outputs.  How much memory does P2PKH save at scale?</li>
+<li>SegWit (Chapter 9) moves the signature and public key from the scriptSig to the witness field, which is discounted in fee calculations.  How does this change the P2PKH size trade-off?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>P2SH (Chapter 6) hashes the <em>entire</em> spending script, not just the public key.  Write the P2SH scriptPubKey for a 2-of-3 multisig, and compare its size with a bare multisig scriptPubKey.</li>
+<li>Bech32 (Chapter 9) replaces Base58Check for SegWit addresses.  List three problems with Base58Check that Bech32 was designed to solve.</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   <code>0x00</code>.</p>
+<p><strong>L2.</strong>   25 bytes: <code>76 a9 14</code> (3 bytes prefix) + 20-byte hash + <code>88 ac</code> (2 bytes suffix).</p>
+<p><strong>L3.</strong>   <code>OP_HASH160</code> (<code>0xa9</code>).  Despite its name, this single opcode performs <em>both</em> SHA-256 and RIPEMD-160 in sequence.</p>
+<p><strong>L4.</strong>   <span class="math" title="5,000,000,000 - 556,000,000 - 4,444,000,000 = 0">5,000,000,000 - 556,000,000 - 4,444,000,000 = 0</span> satoshis.  The fee is zero.</p>
+<p><strong>L5.</strong>   <code>1</code>.  This results from the <code>0x00</code> version byte: Base58 maps leading zero bytes to the character <code>1</code>.</p>
+<p><strong>H1.</strong>   Output 0's scriptPubKey is <code>76a914c398efa9c392ba6013c5e04ee729755ef7f58b3288ac</code>.  Stripping the <code>76 a9 14 … 88 ac</code> template:</p>
+<p>\[</p>
+<p><code>c398efa9 c392ba60 13c5e04e e729755e f7f58b32</code>_20-byte pubkey hash</p>
+<p>\]</p>
+<p>Building the address:</p>
+<ol>
+<li>Prepend version <code>00</code>: <code>00 c398efa9c392ba6013c5e04ee729755ef7f58b32</code> (21 bytes).</li>
+<li>SHA-256d checksum (first 4 bytes): <code>3b e5 31 c3</code>.</li>
+<li>Full payload: 21 bytes + 4-byte checksum = 25 bytes.</li>
+<li>Base58-encode: <strong><code>1JqDybm2nWTENrHvMyafbSXXtTk5Uv5QAn</strong></code> <span class="math" title=""></span></li>
+</ol>
+<p><strong>H2.</strong>   The DER signature (72 bytes before SIGHASH):</p>
+<p style="text-align:center"><code>30 46 02 21 00 c3 52 d3 dd 99…5d ce 82  02 21 00 84 07 92 bc 1f… af 77 48</code></p>
+<p><span class="math" title="r">r</span> length = 33 bytes (<code>0x21</code>).  <span class="math" title="s">s</span> length = 33 bytes (<code>0x21</code>).  Both require a leading <code>00</code> because their first significant byte has the high bit set (<code>c3</code> = <code>1100 0011</code><span class="math" title="_2">_2</span> and <code>84</code> = <code>1000 0100</code><span class="math" title="_2">_2</span>).  In DER encoding, integers are signed; without the padding, the values would be interpreted as negative.</p>
+<p><strong>H3.</strong></p>
+<ol>
+<li>Public key: <code>04f46db5e9d61a9dc27b…121df2b3d3</code> (65 bytes).</li>
+<li>SHA-256:</li>
+<p><code>c6efd5e9 c9dac236 5c569d49 2e839967 9cc9eb08 c39f537a b35d4be2 2d87e6f2</code>. RIPEMD-160: <code>71d7dd96 d9edda09 180fe9d5 7a477b5a cc9cad11</code>.</p>
+</ol>
+<p>This matches the prevout scriptPubKey hash <code>71d7dd96d9edda09180fe9d57a477b5acc9cad11</code>.  <span class="math" title=""></span></p>
+<p><strong>H4.</strong>   With a compressed key (33 bytes instead of 65), the scriptSig would be: <span class="math" title="1 + 73 + 1 + 33 = 108">1 + 73 + 1 + 33 = 108</span> bytes instead of 140—a savings of 32 bytes per input, exactly the size of one elliptic curve coordinate.</p>
+<p><strong>P1.</strong>   Without <code>OP_DUP</code>, the script would be:</p>
+<p style="text-align:center"><code><sig> <pubkey> | OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG</code></p>
+<p><code>OP_HASH160</code> would <em>consume</em> the public key to produce the hash.  After <code>OP_EQUALVERIFY</code> succeeds, the stack would contain only [<code>sig</code>].  But <code>OP_CHECKSIG</code> requires <em>two</em> stack items—a signature and a public key.  With the public key consumed by the hash operation, <code>OP_CHECKSIG</code> would fail due to insufficient stack items.  <code>OP_DUP</code> creates a copy so that one instance is consumed by hashing and the other survives for signature verification.</p>
+<p><strong>P2.</strong>   A Base58Check address encodes 25 raw bytes (21-byte versioned payload + 4-byte checksum).  A single-character typo alters the encoded string, which decodes to a different 25-byte sequence.  The new sequence will have a valid checksum only if the first 21 decoded bytes, when double-SHA-256-hashed, happen to produce the same first 4 bytes.  For a random modification, the probability is <span class="math" title="1/2^32 ≈ 2.33 × 10^-10">1/2^32 ≈ 2.33 × 10^-10</span>, or about 1 in 4.3 billion.</p>
+<p>This is far beyond sufficient for accidental errors: a human making a single typo has essentially zero chance of producing a valid address.  It is <em>not</em> designed for adversarial forgery—a determined attacker could craft a valid-checksum address by brute force in <span class="math" title=""></span><span class="math" title="2^32">2^32</span> SHA-256d operations, which is trivial on modern hardware.  But the checksum's purpose is error <em>detection</em>, not cryptographic <em>security</em>.</p>
+<p><strong>P3.</strong>   P2PKH's quantum resistance is <strong>time-bounded, not absolute</strong>.  When a P2PKH output is unspent and the address has never been used to send, the public key is unknown—an attacker must break Hash160 to find it.  But the moment a spending transaction is broadcast to the mempool, the public key is visible to all nodes.  A quantum adversary could:</p>
+<ol>
+<li>Monitor the mempool for P2PKH spends from high-value addresses.</li>
+<li>Extract the public key from the scriptSig.</li>
+<li>Run Shor's algorithm to derive the private key.</li>
+<li>Create a conflicting transaction spending the same UTXO to their own address.</li>
+<li>Get their transaction confirmed before the original.</li>
+</ol>
+<p>This attack requires a quantum computer fast enough to break ECDLP within the window between broadcast and confirmation (typically 10–60 minutes).  Current estimates suggest this would require millions of logical qubits—far beyond near-term hardware.  But P2PKH's protection is not "unbreakable"; it is "unbreakable <em>given the current state of quantum computing</em>."  The protection is real today, but its shelf life is finite.</p>
+<p><strong>C1.</strong></p>
+<ul>
+<li>1M P2PK outputs: <span class="math" title="1,000,000 × 67 = 67,000,000">1,000,000 × 67 = 67,000,000</span> bytes <span class="math" title="≈ 63.9">≈ 63.9</span> MB in the UTXO set.</li>
+<li>1M P2PKH outputs: <span class="math" title="1,000,000 × 25 = 25,000,000">1,000,000 × 25 = 25,000,000</span> bytes <span class="math" title="≈ 23.8">≈ 23.8</span> MB in the UTXO set.</li>
+<li>Savings: <span class="math" title="42,000,000">42,000,000</span> bytes <span class="math" title="≈ 40.1">≈ 40.1</span> MB, a 62.7% reduction.</li>
+</ul>
+<p>At Bitcoin's current scale (<span class="math" title=""></span>180 million UTXOs), this matters enormously.  If the entire UTXO set were P2PK, the scriptPubKey component alone would require <span class="math" title=""></span>11.2 GiB.  With P2PKH, it is <span class="math" title=""></span>4.2 GiB—a 7.0 GiB saving, roughly the difference between fitting in RAM on a modest machine and not.</p>
+<p><strong>C2.</strong>   SegWit discounts witness data by a factor of 4 in the weight calculation.  For P2WPKH (the SegWit equivalent of P2PKH), the signature and public key move to the witness:</p>
+<ul>
+<li>The scriptSig becomes <em>empty</em> (0 bytes).</li>
+<li>The witness carries the signature (<span class="math" title=""></span>72 bytes) and compressed pubkey (33 bytes).</li>
+<li>Weight = base_size <span class="math" title="×">×</span> 3 + total_size, where witness bytes count only once.</li>
+</ul>
+<p>This means the "input bloat" of P2PKH—the extra bytes of public key in the scriptSig—is no longer penalized at full rate.  SegWit effectively eliminates the size trade-off that P2PKH introduced, giving the benefits of hash-based addresses (compact outputs, quantum firewall) without the fee penalty of carrying the public key in the expensive part of the transaction.</p>
+<p><strong>B1.</strong>   A bare 2-of-3 multisig scriptPubKey with uncompressed keys:</p>
+<p style="text-align:center"><code>OP_2 <65B key1> <65B key2> <65B key3> OP_3 OP_CHECKMULTISIG</code></p>
+<p>Size: <span class="math" title="1 + (1+65) × 3 + 1 + 1 = 201">1 + (1+65) × 3 + 1 + 1 = 201</span> bytes.</p>
+<p>The equivalent P2SH scriptPubKey:</p>
+<p style="text-align:center"><code>OP_HASH160 <20-byte script hash> OP_EQUAL</code></p>
+<p>Size: <span class="math" title="1 + 1 + 20 + 1 = 23">1 + 1 + 20 + 1 = 23</span> bytes.  The full 201-byte redeem script moves to the scriptSig, provided only when spending.  The output shrinks from 201 to 23 bytes—an 88.6% reduction.</p>
+<p><strong>B2.</strong>   Three problems with Base58Check that Bech32 solves:</p>
+<ol>
+<li><strong>Mixed case</strong>: Base58Check uses both uppercase and lowercase, making addresses harder to dictate verbally, type on mobile keyboards, and encode in QR codes (which have a more efficient mode for all-uppercase strings).  Bech32 is all lowercase (or all uppercase).</li>
+<li><strong>Error detection</strong>: Base58Check's 4-byte checksum detects errors but cannot identify <em>which</em> character is wrong.  Bech32 uses a BCH code that can detect up to 4 substitution errors and <em>locate</em> up to 2, enabling error correction in some cases.</li>
+<li><strong>Slow encoding</strong>: Base58 requires big-integer division, which is <span class="math" title="O(n^2)">O(n^2)</span> for <span class="math" title="n">n</span>-digit numbers.  Bech32 encoding is <span class="math" title="O(n)">O(n)</span>—linear in the address length—making it significantly faster in software.</li>
+</ol>
+  <div class="chapter-nav">
+    <a href="ch04.html">← Ch. 4</a>
+    <a href="ch06.html">Ch. 6 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

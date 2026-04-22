@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 7: Multisig — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig" class="active">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part II · The Classic Era</span>
+  <h1>Multisig: The m</h1>
+<div class="epigraph">"What is needed is an electronic payment system based on cryptographic proof instead of trust."<span class="source">—Satoshi Nakamoto, Bitcoin: A Peer-to-Peer Electronic Cash System</span></div>
+<p class="lettrine">Trust is a single point of failure.  A company whose treasury depends on one private key is one stolen laptop, one disgruntled employee, one compromised backup away from losing everything.  A family's inheritance locked behind one key dies with its holder.  An escrow arrangement between two parties who do not trust each other requires a third—but that third must hold power without holding funds.</p>
+<p>Bitcoin solves this with <strong>multisig</strong>: a script that requires <span class="math" title="m">m</span> valid signatures from a designated set of <span class="math" title="n">n</span> public keys.  A 2-of-3 multisig means that any two of three keyholders can authorize spending; losing one key does not lose the funds, and compromising one key does not compromise the treasury.  The construction is simple, the security improvement is profound, and the mechanism—<code>OP_CHECKMULTISIG</code>—is one of the most consequential opcodes in Bitcoin Script.</p>
+<p>In Chapter 6, we saw a 2-of-3 multisig hiding inside a P2SH wrapper.  This chapter pulls the curtain back.  We examine the opcode itself, its infamous off-by-one bug, the bare multisig format that preceded P2SH, the key-ordering rules that catch the unwary, and the <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> combinations that make distributed custody possible.</p>
+<h2 id="the-op-checkmultisig-opcode"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.1</span>The OP_CHECKMULTISIG Opcode</h2>
+<p><code>OP_CHECKMULTISIG</code> (opcode <code>0xae</code>) is the engine that powers every multisig transaction—bare or wrapped.  It takes a structured set of arguments from the stack and verifies that at least <span class="math" title="m">m</span> of <span class="math" title="n">n</span> provided public keys have valid corresponding signatures.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.1.1</span>Parameter Format</h3>
+<p>The opcode expects the stack to be arranged as follows (top at right):</p>
+<p>\[</p>
+<p><code>OP_0</code>_dummy</p>
+<p><code>sig</code>_1  …  <code>sig</code>_m_m  signatures</p>
+<p>m_threshold</p>
+<p><code>pk</code>_1  …  <code>pk</code>_n_n  public keys</p>
+<p>n_key count</p>
+<p>\]</p>
+<p>The opcode pops these values in reverse order:</p>
+<ol>
+<li>Pop <code>n</code> (the number of public keys).</li>
+<li>Pop <code>n</code> public keys.</li>
+<li>Pop <code>m</code> (the required signature count).</li>
+<li>Pop <code>m</code> signatures.</li>
+<li>Pop one additional item (the dummy byte—see the relevant section).</li>
+</ol>
+<p>If at least <span class="math" title="m">m</span> of the <span class="math" title="n">n</span> keys have valid matching signatures, the opcode pushes <code>TRUE</code> (1); otherwise it pushes <code>FALSE</code> (0).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.1.2</span>The Verification Algorithm</h3>
+<p><code>OP_CHECKMULTISIG</code> does <em>not</em> try every possible pairing of signatures to keys.  Instead, it performs a <strong>linear scan</strong>: it walks through the keys in order, attempting to match each remaining signature against the current key.</p>
+<p><strong>Step</strong> | <strong>Action</strong></p>
+<p>1 | Set key pointer <span class="math" title="←">←</span> first key, sig pointer <span class="math" title="←">←</span> first signature</p>
+<p>2 | Check: does the current signature match the current key?</p>
+<p>3a | <strong>If yes:</strong> advance both pointers (signature matched)</p>
+<p>3b | <strong>If no:</strong> advance key pointer only (try next key)</p>
+<p>4 | If all <span class="math" title="m">m</span> signatures matched: push <code>TRUE</code></p>
+<p>5 | If remaining keys <span class="math" title="<"><</span> remaining signatures: push <code>FALSE</code></p>
+<p>This algorithm has a critical consequence: <strong>signatures must appear in the same order as their corresponding keys.</strong>  If key 1 appears before key 2 in the script, then sig 1 must appear before sig 2 in the scriptSig.  The scan never backtracks—once a key is skipped, it cannot be revisited.  We explore this constraint in detail in the relevant section.</p>
+<h2 id="the-off-by-one-bug"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.2</span>The Off-By-One Bug</h2>
+<p>The most famous bug in Bitcoin Script is hiding in plain sight.  <code>OP_CHECKMULTISIG</code> pops <span class="math" title="n + m + 3">n + m + 3</span> items from the stack: <span class="math" title="n">n</span> keys, <span class="math" title="m">m</span> signatures, the two count values, and <em>one extra item</em> that is never used for anything.</p>
+<div class="box warning">
+<div class="box-title">Satoshi's Off-By-One</div>
+<p>In the original Bitcoin implementation, <code>OP_CHECKMULTISIG</code> contains a loop counter error that causes it to pop one more stack item than it should.  This extra item—the "dummy byte"—is consumed and discarded.  Every multisig scriptSig must include this dummy value as its first element, or the script will fail when the opcode tries to pop from an empty stack.</p>
+</div>
+<p>The relevant code from Bitcoin Core (simplified):</p>
+<p>The variable <code>i</code> starts at 1 instead of 0, causing one extra stack item to be consumed.  Since this bug is in consensus code, fixing it would be a hard fork—every node would need to agree simultaneously that the old behavior is invalid.  Instead, the Bitcoin community adopted the bug as part of the protocol.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.2.1</span>BIP 147: NULLDUMMY</h3>
+<p>For years, the dummy byte could be <em>any</em> value—miners and nodes accepted anything as the throwaway item.  This created a malleability vector: a third party could change the dummy byte in a transaction's scriptSig without invalidating the signature, altering the txid.</p>
+<p><strong>BIP 147</strong><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 147, &quot;Dealing with dummy stack element malleability,&quot; https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki.">†</a></sup> (deployed with SegWit activation in August 2017) closed this hole.  It requires the dummy element to be exactly <code>OP_0</code> (an empty byte array).  Any other value causes the transaction to be rejected.  In our Chapter 6 specimen, the scriptSig begins with <code>00</code>—that single byte is Satoshi's off-by-one bug, permanently enshrined in consensus.</p>
+<h2 id="bare-multisig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.3</span>Bare Multisig</h2>
+<p>Before P2SH existed (pre-April 2012), the only way to create a multisig output was to place the entire script directly in the scriptPubKey.  This is <strong>bare multisig</strong>—the unadorned form.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.3.1</span>The Bare Multisig scriptPubKey</h3>
+<p>Using the three compressed public keys from our Chapter 6 specimen, a bare 2-of-3 multisig scriptPubKey would be:</p>
+<div class="box parsebox">
+<div class="box-title">Bare 2-of-3 Multisig scriptPubKey (105 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>52</code></td><td><code>OP_2</code></td><td><span class="math" title="m = 2">m = 2</span> signatures required</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>02ca…0de7</code></td><td>Public key 1</td><td>33 bytes</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>03e5…495f</code></td><td>Public key 2</td><td>33 bytes</td></tr>
+<tr><td><code>21</code></td><td><code>OP_PUSHBYTES_33</code></td><td>Push 33-byte compressed key</td></tr>
+<tr><td><code>03ee… ec21</code></td><td>Public key 3</td><td>33 bytes</td></tr>
+<tr><td><code>53</code></td><td><code>OP_3</code></td><td><span class="math" title="n = 3">n = 3</span> keys total</td></tr>
+<tr><td><code>ae</code></td><td><code>OP_CHECKMULTISIG</code></td><td>Verify <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span></td></tr>
+</table>
+</div>
+<p>This is <em>identical</em> to the redeem script from Chapter 6—because the redeem script <em>is</em> a bare multisig script.  The difference is where it lives: in bare multisig, these 105 bytes sit in every UTXO that references this output, bloating the UTXO set.  In P2SH, only a 23-byte hash occupies the UTXO, and the full script appears only once—at spending time.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.3.2</span>The Bare Multisig scriptSig</h3>
+<p>The scriptSig for a bare multisig is simpler than its P2SH counterpart because it does not need to include the redeem script:</p>
+<div class="box parsebox">
+<div class="box-title">Bare 2-of-3 Multisig scriptSig (146 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Element</strong></th><th><strong>Size</strong></th></tr>
+<tr><td><code>00</code></td><td><code>OP_0</code> (dummy byte)</td><td>1 byte</td></tr>
+<tr><td><code>47</code></td><td><code>OP_PUSHBYTES_71</code></td><td>Push 71 bytes</td></tr>
+<tr><td><code>3044…3201</code></td><td>DER signature 1 + SIGHASH_ALL</td><td>71 bytes</td></tr>
+<tr><td><code>48</code></td><td><code>OP_PUSHBYTES_72</code></td><td>Push 72 bytes</td></tr>
+<tr><td><code>3045…4f01</code></td><td>DER signature 2 + SIGHASH_ALL</td><td>72 bytes</td></tr>
+</table>
+</div>
+<p>Total: <span class="math" title="1 + 1 + 71 + 1 + 72 = 146">1 + 1 + 71 + 1 + 72 = 146</span> bytes.  Compare this to the P2SH scriptSig (253 bytes): the difference is exactly the redeem script and its push opcode (<span class="math" title="2 + 105 = 107">2 + 105 = 107</span> bytes).</p>
+<div class="box history">
+<div class="box-title">BIP 11: M-of-N Standard Transactions</div>
+<p>BIP 11<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0011.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 11, &quot;M-of-N Standard Transactions,&quot; https://github.com/bitcoin/bips/blob/master/bip-0011.mediawiki.">†</a></sup>, authored by Gavin Andresen in October 2011, standardized bare multisig transactions.  Before BIP 11, multisig scripts existed in Bitcoin's opcode set but were classified as "non-standard" by default—most nodes would not relay them.  BIP 11 made outputs matching the pattern <code>OP_<span class="math" title="m">m</span> <keys> OP_<span class="math" title="n">n</span> OP_CHECKMULTISIG</code> standard for <span class="math" title="n ≤ 3">n ≤ 3</span>.  This limit of three keys was deliberate: it constrained the maximum scriptPubKey size for bare multisig to 105 bytes (with compressed keys).  For larger <span class="math" title="n">n</span>, P2SH became the required wrapper.</p>
+</div>
+<h2 id="stack-execution-bare-2-of-3"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.4</span>Stack Execution: Bare 2-of-3</h2>
+<p>Let us trace the full execution of a bare 2-of-3 multisig, using the same keys and signatures from Chapter 6.  In bare multisig, there is no two-phase evaluation—the scriptSig and scriptPubKey concatenate and execute as a single script.</p>
+<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Action</strong> | <strong>Stack (top right)</strong></p>
+<p>1 | <code>OP_0</code> | Push dummy byte | [<code>0</code>]</p>
+<p>2 | Push 71 bytes | Push signature 1 | [<code>0</code>, <code>s1</code>]</p>
+<p>3 | Push 72 bytes | Push signature 2 | [<code>0</code>, <code>s1</code>, <code>s2</code>]</p>
+<p>4 | <code>OP_2</code> | Push <span class="math" title="m = 2">m = 2</span> | [<code>0</code>, <code>s1</code>, <code>s2</code>, <code>2</code>]</p>
+<p>5 | Push 33 bytes | Push public key 1 | […, <code>2</code>, <code>pk1</code>]</p>
+<p>6 | Push 33 bytes | Push public key 2 | […, <code>2</code>, <code>pk1</code>, <code>pk2</code>]</p>
+<p>7 | Push 33 bytes | Push public key 3 | […, <code>pk1</code>, <code>pk2</code>, <code>pk3</code>]</p>
+<p>8 | <code>OP_3</code> | Push <span class="math" title="n = 3">n = 3</span> | […, <code>pk1</code>, <code>pk2</code>, <code>pk3</code>, <code>3</code>]</p>
+<p>9 | <code>OP_CHECKMULTISIG</code> | Verify 2-of-3 | [<code>TRUE</code>]</p>
+<p>At step 9, <code>OP_CHECKMULTISIG</code> pops <span class="math" title="3 + 2 + 3 = 8">3 + 2 + 3 = 8</span> items: <code>3</code> (key count), three public keys, <code>2</code> (sig count), two signatures, and the dummy <code>0</code>.  It runs the linear scan:</p>
+<ol>
+<li>Compare <code>s1</code> against <code>pk1</code>.  Match? <strong>Yes.</strong>  Advance both pointers.</li>
+<li>Compare <code>s2</code> against <code>pk2</code>.  Match? <strong>Yes.</strong>  Advance both pointers.</li>
+<li>All <span class="math" title="m = 2">m = 2</span> signatures matched.  Push <code>TRUE</code>.</li>
+</ol>
+<p>The script succeeds.  The transaction is valid.</p>
+<div class="box insight">
+<div class="box-title">Bare vs P2SH: Same Engine, Different Packaging</div>
+<p>Compare this nine-step trace with Chapter 6's two-phase evaluation.  The same <code>OP_CHECKMULTISIG</code> call happens in both cases—same keys, same signatures, same linear scan.  The only difference is <em>where the script lives</em>: in bare multisig, it is in the scriptPubKey from the moment the output is created; in P2SH, it is hidden until spending.  P2SH adds the hash-check overhead (Phase 1) but removes 82 bytes from the UTXO set.</p>
+</div>
+<h2 id="key-ordering-the-linear-scan-constraint"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.5</span>Key Ordering: The Linear Scan Constraint</h2>
+<p>The linear scan algorithm (the relevant section) imposes a strict rule: <strong>signatures must be provided in the same order as their corresponding public keys appear in the script.</strong>  The scan pointer moves only forward through the key list—it never backtracks.</p>
+<div class="box warning">
+<div class="box-title">Order Matters</div>
+<p>If a 2-of-3 script lists keys in order [A, B, C], then valid signature combinations are:</p>
+<ul>
+<li>sig_A, sig_B    (keys A and B, in order)</li>
+<li>sig_A, sig_C    (keys A and C, in order)</li>
+<li>sig_B, sig_C    (keys B and C, in order)</li>
+</ul>
+<p>But <strong>sig_B, sig_A</strong> is <strong>invalid</strong>—even though both signatures are genuine—because the scanner matches sig_B to key B, then cannot backtrack to match sig_A to key A (which was already passed).</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.5.1</span>Why Not Check All Permutations?</h3>
+<p>A brute-force approach would try every possible pairing of <span class="math" title="m">m</span> signatures to <span class="math" title="n">n</span> keys.  For a 2-of-3, that is only <span class="math" title="32 = 3">32 = 3</span> combinations—trivial.  But for a 15-of-15, checking all orderings would require <span class="math" title="15!">15!</span> comparisons (over <span class="math" title="1.3 × 10^12">1.3 × 10^12</span>), creating a denial-of-service vulnerability.  The linear scan keeps the algorithm <span class="math" title="O(n)">O(n)</span>, ensuring that even the maximum-size multisig validates in constant time relative to <span class="math" title="n">n</span>.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.5.2</span>Wallet Implementation</h3>
+<p>Wallets that construct multisig transactions must sort signatures to match the key order in the redeem script.  The standard approach:</p>
+<ol>
+<li>For each available private key, produce a signature.</li>
+<li>Map each signature to its public key's position in the script.</li>
+<li>Order the signatures by key position (ascending).</li>
+<li>Prepend the dummy <code>OP_0</code> byte.</li>
+</ol>
+<p>BIP 67<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0067.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 67, &quot;Deterministic Pay-to-script-hash multi-signature addresses through public key sorting,&quot; https://github.com/bitcoin/bips/blob/master/bip-0067.mediawiki.">†</a></sup> ("Deterministic Pay-to-script-hash multi-signature addresses through public key sorting") standardized lexicographic ordering of public keys in the redeem script itself, eliminating ambiguity about which key is "first."</p>
+<h2 id="p2sh-wrapped-multisig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.6</span>P2SH-Wrapped Multisig</h2>
+<p>Chapter 6 presented the full anatomy of a P2SH-wrapped 2-of-3 multisig.  Here we summarize the wrapping mechanism and its advantages.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.6.1</span>The Wrapping Process</h3>
+<p>To create a P2SH multisig output:</p>
+<ol>
+<li><strong>Construct the redeem script.</strong>  This is identical to the bare multisig scriptPubKey: <code>OP_<span class="math" title="m">m</span> <keys> OP_<span class="math" title="n">n</span> OP_CHECKMULTISIG</code>.</li>
+<li><strong>Hash the redeem script.</strong>  Compute Hash160 (SHA-256 followed by RIPEMD-160) of the serialized redeem script <span class="math" title="→">→</span> 20-byte script hash.</li>
+<li><strong>Create the P2SH output.</strong>  The scriptPubKey is <code>OP_HASH160 <20-byte hash> OP_EQUAL</code> (23 bytes).</li>
+<li><strong>Derive the address.</strong>  Base58Check-encode the script hash with version byte <code>05</code> <span class="math" title="→">→</span> a "3-address."</li>
+</ol>
+<p>The sender sees only the 23-byte output and the 3-address.  The full multisig script remains private until spending.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.6.2</span>Why P2SH Dominates</h3>
+<p>P2SH-wrapped multisig replaced bare multisig almost entirely after BIP 16 activation in April 2012:</p>
+<p><strong>Property</strong> | <strong>Bare Multisig</strong> | <strong>P2SH Multisig</strong></p>
+<p>Max <span class="math" title="n">n</span> (standard) | 3 | 15</p>
+<p>scriptPubKey size (2-of-3) | 105 bytes | 23 bytes</p>
+<p>UTXO set cost | High (full script) | Low (hash only)</p>
+<p>Privacy before spend | None (keys visible) | Full (only hash visible)</p>
+<p>Address format | None | 3-prefix</p>
+<p>Sender complexity | Must know full script | Needs only hash</p>
+<p>The UTXO-set savings alone would justify P2SH.  But the privacy advantage is equally important: a bare multisig output reveals the number of keys, the threshold, and all public keys <em>from the moment of creation</em>.  A P2SH output reveals nothing until it is spent.</p>
+<h2 id="the-m"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.7</span>The m</h2>
+<p>Any combination where <span class="math" title="1 ≤ m ≤ n ≤ 20">1 ≤ m ≤ n ≤ 20</span> is valid in consensus.  In practice, standardness rules and size constraints narrow the field.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.7.1</span>Size Formulas</h3>
+<p>For <span class="math" title="n">n</span> compressed keys (33 bytes each):</p>
+<p>Redeem script = 1 + n × (1 + 33) + 1 + 1 = 3 + 34n  bytes eq:redeem-size <br></p>
+<p>scriptSig (P2SH) = 1 + m × (1 + 72) + push(redeem) + redeem eq:ssig-size</p>
+<p>The push opcode for the redeem script depends on its size: 1 byte for scripts <span class="math" title="≤ 75">≤ 75</span> bytes (<code>OP_PUSHBYTES</code>), 2 bytes for scripts <span class="math" title="76">76</span>–<span class="math" title="255">255</span> bytes (<code>OP_PUSHDATA1</code>), or 3 bytes for scripts <span class="math" title="256">256</span>–<span class="math" title="520">520</span> bytes (<code>OP_PUSHDATA2</code>).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.7.2</span>Common Configurations</h3>
+<p><span class="math" title="m">m</span> | <span class="math" title="n">n</span> | <strong>Redeem</strong> | <strong>scriptSig</strong> | <strong>scriptPubKey</strong> | <strong>Use Case</strong></p>
+<p> |  | <strong>(bytes)</strong> | <strong>(bytes, max)</strong> | <strong>(bytes)</strong> | </p>
+<p>1 | 1 | 37 | 112 | 23 | Single-sig (unusual)</p>
+<p>1 | 2 | 71 | 146 | 23 | Recovery backup</p>
+<p>2 | 2 | 71 | 219 | 23 | Lightning channels</p>
+<p>2 | 3 | 105 | 254 | 23 | Standard custody</p>
+<p>3 | 5 | 173 | 395 | 23 | Corporate treasury</p>
+<p>5 | 7 | 241 | 609 | 23 | Board governance</p>
+<p>11 | 15 | 513 | <span class="math" title="1,320">1,320</span> | 23 | Maximum P2SH</p>
+<p>15 | 15 | 513 | <span class="math" title="1,612">1,612</span> | 23 | Max threshold</p>
+<div class="box insight">
+<div class="box-title">The 520-Byte Limit</div>
+<p>P2SH imposes a maximum redeem script size of 520 bytes—a consensus rule, not merely a standardness limit.  With compressed keys (<span class="math" title="34n + 3">34n + 3</span> bytes per Equation eq:redeem-size), the maximum <span class="math" title="n">n</span> is: \[ 34n + 3  520  n  15.2  n_ = 15 \] This is why P2SH multisig caps at 15 keys.  For higher <span class="math" title="n">n</span>, SegWit's P2WSH (Chapter 10) raises the script size limit to 10,000 bytes.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.7.3</span>The $n</h3>
+<p>A <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> multisig has <span class="math" title="nm">nm</span> valid signing combinations:</p>
+<p><strong>Configuration</strong> | <strong>Valid Combinations</strong></p>
+<p>2-of-3 | <span class="math" title="32 = 3">32 = 3</span></p>
+<p>3-of-5 | <span class="math" title="53 = 10">53 = 10</span></p>
+<p>5-of-7 | <span class="math" title="75 = 21">75 = 21</span></p>
+<p>11-of-15 | <span class="math" title="1511 = 1,365">1511 = 1,365</span></p>
+<p>These numbers matter for key management: a 3-of-5 setup tolerates the loss of any 2 keys and the compromise of any 2 keys simultaneously—a dramatic improvement over single-signature custody.</p>
+<h2 id="multisig-in-practice"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.8</span>Multisig in Practice</h2>
+<div class="box history">
+<div class="box-title">The Rise of Multisig Custody</div>
+<p>Multisig evolved from a theoretical capability to the backbone of institutional Bitcoin custody:</p>
+<ul>
+<li><strong>2011:</strong> BIP 11 standardized bare multisig (up to 3-of-3).</li>
+<li><strong>2012:</strong> BIP 16 (P2SH) enabled multisig up to 15-of-15 behind standard addresses.</li>
+<li><strong>2013:</strong> BitGo launched the first commercial multisig wallet service, using 2-of-3 P2SH.</li>
+<li><strong>2014:</strong> Armory added native multisig support; Greenaddress offered 2-of-2 with server co-signing.</li>
+<li><strong>2017:</strong> SegWit introduced P2WSH multisig with witness discount and higher script limits.</li>
+<li><strong>2019:</strong> Casa launched its 3-of-5 multisig product for sovereign individuals.</li>
+<li><strong>2020:</strong> Unchained Capital popularized "collaborative custody" (2-of-3, client holds 2 keys).</li>
+<li><strong>2021:</strong> Taproot enabled MuSig2 key aggregation, making <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> multisig indistinguishable from single-sig on-chain.</li>
+</ul>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.8.1</span>Lightning Network: 2-of-2</h3>
+<p>Every Lightning payment channel is built on a 2-of-2 multisig funding transaction.  Both parties deposit bitcoin into a shared 2-of-2 output; neither can spend unilaterally.  This is the simplest non-trivial multisig, enabling trustless off-chain payments through commitment transactions that both parties sign but do not broadcast.  We examine Lightning channels in detail in Chapter 18.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.8.2</span>The Security Model</h3>
+<p>The security of <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> multisig rests on two properties:</p>
+<ul>
+<li><strong>Fault tolerance:</strong> Up to <span class="math" title="n - m">n - m</span> keys can be lost without losing funds.</li>
+<li><strong>Compromise resistance:</strong> Up to <span class="math" title="m - 1">m - 1</span> keys can be compromised without enabling theft.</li>
+</ul>
+<p>For a 2-of-3 setup: lose 1 key and still spend; compromise 1 key and still safe.  For 3-of-5: lose 2 keys or have 2 compromised, and funds remain secure.  The art of multisig design is choosing <span class="math" title="m">m</span> and <span class="math" title="n">n</span> to balance these two risks for the specific threat model.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.9</span>What We Learned</h2>
+<ul>
+<li><code>OP_CHECKMULTISIG</code> verifies <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> signatures using a <strong>linear scan</strong> algorithm—signatures must be ordered to match their corresponding keys.</li>
+<li>Satoshi's <strong>off-by-one bug</strong> causes the opcode to pop one extra item from the stack.  BIP 147 requires this dummy to be exactly <code>OP_0</code>.</li>
+<li><strong>Bare multisig</strong> places the full script in the scriptPubKey (up to 105 bytes for 2-of-3 compressed).  It was standardized by BIP 11 but limited to <span class="math" title="n ≤ 3">n ≤ 3</span>.</li>
+<li><strong>P2SH-wrapped multisig</strong> hides the script behind a 23-byte hash, supporting up to <span class="math" title="n = 15">n = 15</span> keys (520-byte redeem script limit).</li>
+<li>Key ordering follows <strong>BIP 67</strong> (lexicographic sort) for deterministic address derivation.</li>
+<li>The <strong>security model</strong> offers <span class="math" title="n - m">n - m</span> fault tolerance and <span class="math" title="m - 1">m - 1</span> compromise resistance.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">7.9.1</span>Looking Ahead</h3>
+<p>Multisig gave Bitcoin distributed custody, but at a cost: the full redeem script—all <span class="math" title="n">n</span> public keys and the threshold—is revealed on-chain when the output is spent.  In Part III, Segregated Witness reduces this cost through the witness discount (Chapter 8) and P2WSH extends the script size limit far beyond P2SH's 520 bytes (Chapter 10).  And in Part IV, Taproot's MuSig2 protocol (Chapter 12) achieves a remarkable feat: <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> multisig that looks, on-chain, exactly like a single-signature spend—32 bytes, one Schnorr signature, no keys enumerated, no threshold revealed.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What opcode is <code>0xae</code>?</li>
+<li>How many items does <code>OP_CHECKMULTISIG</code> pop from the stack for a 2-of-3 multisig?</li>
+<li>Why must the scriptSig begin with <code>OP_0</code>?</li>
+<li>What is the maximum number of keys in a P2SH multisig?</li>
+<li>In a 3-of-5 multisig, how many keys can be lost without losing funds?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Compute the redeem script size for a 7-of-11 multisig with compressed keys.  Is this valid under P2SH's 520-byte limit?</li>
+<li>Using the formula from Equation eq:redeem-size, find the largest <span class="math" title="n">n</span> for which an <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> P2SH multisig is standard.</li>
+<li>A 2-of-3 script lists keys [A, B, C].  List all valid signature orderings in the scriptSig.  Which orderings are invalid, and why?</li>
+<li>Compute the maximum scriptSig size for a 7-of-11 P2SH multisig.</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Prove that the linear scan algorithm is correct: if <span class="math" title="m">m</span> valid signatures are present in the correct order, the algorithm always accepts.</li>
+<li>Explain why the off-by-one bug cannot be fixed without a hard fork.  What would happen if a new node enforced the "correct" behavior?</li>
+<li>Why does bare multisig impose a <em>lower</em> maximum <span class="math" title="n">n</span> than P2SH multisig, even though both use the same opcode?</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li>Lightning funding transactions use 2-of-2 multisig.  Why is <span class="math" title="m = n">m = n</span> appropriate for a payment channel, even though it offers zero fault tolerance?</li>
+<li>Compare the on-chain footprint of a P2SH 3-of-5 multisig spend with a Taproot (P2TR) key-path spend.  How many bytes does Taproot save?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>P2WSH (Chapter 10) raises the script size limit from 520 to 10,000 bytes.  What is the maximum <span class="math" title="n">n</span> for an <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> P2WSH multisig with compressed keys?</li>
+<li>Schnorr-based MuSig2 (Chapter 12) aggregates <span class="math" title="n">n</span> public keys into a single key.  Explain why this eliminates the on-chain cost of enumerating all <span class="math" title="n">n</span> keys.</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   <code>OP_CHECKMULTISIG</code>.</p>
+<p><strong>L2.</strong>   <span class="math" title="n + m + 3 = 3 + 2 + 3 = 8">n + m + 3 = 3 + 2 + 3 = 8</span> items: three public keys, two signatures, two count values (<span class="math" title="m">m</span> and <span class="math" title="n">n</span>), and the dummy byte.</p>
+<p><strong>L3.</strong>   Because of Satoshi's off-by-one bug.  <code>OP_CHECKMULTISIG</code> pops one extra item from the stack beyond what is logically needed.  The <code>OP_0</code> dummy byte is consumed by this bug.  BIP 147 requires the dummy to be exactly <code>OP_0</code> (empty byte array); any other value is now invalid.</p>
+<p><strong>L4.</strong>   15.  The P2SH redeem script has a 520-byte consensus limit.  With compressed keys: <span class="math" title="34n + 3 ≤ 520 ⇒ n ≤ 15">34n + 3 ≤ 520 ⇒ n ≤ 15</span>.</p>
+<p><strong>L5.</strong>   <span class="math" title="n - m = 5 - 3 = 2">n - m = 5 - 3 = 2</span> keys can be lost.</p>
+<p><strong>H1.</strong>   Redeem script size for 7-of-11: <span class="math" title="3 + 34 × 11 = 3 + 374 = 377">3 + 34 × 11 = 3 + 374 = 377</span> bytes.  Since <span class="math" title="377 ≤ 520">377 ≤ 520</span>, this is valid under P2SH. <span class="math" title=""></span></p>
+<p><strong>H2.</strong>   <span class="math" title="34n + 3 ≤ 520 ⇒ 34n ≤ 517 ⇒ n ≤ 15.2">34n + 3 ≤ 520 ⇒ 34n ≤ 517 ⇒ n ≤ 15.2</span>.  So <span class="math" title="n_ = 15">n_ = 15</span>.  A 15-of-15 P2SH multisig has a redeem script of <span class="math" title="3 + 34 × 15 = 513">3 + 34 × 15 = 513</span> bytes, which fits within the 520-byte limit.</p>
+<p><strong>H3.</strong>   Keys in order [A, B, C].  Valid signature orderings in scriptSig (after dummy <code>OP_0</code>):</p>
+<ul>
+<li><code>OP_0, sig_A, sig_B</code>    (A matches key 1, B matches key 2)</li>
+<li><code>OP_0, sig_A, sig_C</code>    (A matches key 1, C matches key 3)</li>
+<li><code>OP_0, sig_B, sig_C</code>    (B matches key 2, C matches key 3)</li>
+</ul>
+<p>Invalid orderings (and why):</p>
+<ul>
+<li><code>OP_0, sig_B, sig_A</code>: Scanner matches B to key 2, then tries A against key 3—fails (no backtrack).</li>
+<li><code>OP_0, sig_C, sig_A</code>: Scanner matches C to key 3, then has no more keys for A—fails.</li>
+<li><code>OP_0, sig_C, sig_B</code>: Scanner matches C to key 3, then has no more keys for B—fails.</li>
+</ul>
+<p><strong>H4.</strong>   7-of-11 P2SH scriptSig (maximum):</p>
+<ul>
+<li>Dummy: 1 byte</li>
+<li>7 signatures: <span class="math" title="7 × (1 + 72) = 511">7 × (1 + 72) = 511</span> bytes (max)</li>
+<li>OP_PUSHDATA2 + 2-byte length: 3 bytes (redeem is 377 bytes <span class="math" title="> 255">> 255</span>)</li>
+<li>Redeem script: 377 bytes</li>
+</ul>
+<p>Total: <span class="math" title="1 + 511 + 3 + 377 = 892">1 + 511 + 3 + 377 = 892</span> bytes.</p>
+<p><strong>P1.</strong>   Let keys be <span class="math" title="K_1, …, K_n">K_1, …, K_n</span> and signatures <span class="math" title="S_1, …, S_m">S_1, …, S_m</span> where <span class="math" title="S_j">S_j</span> is valid for <span class="math" title="K_f(j)">K_f(j)</span> and <span class="math" title="f(1) < f(2) < ·s < f(m)">f(1) < f(2) < ·s < f(m)</span> (signatures are in key order).</p>
+<p>The algorithm maintains a key pointer <span class="math" title="k">k</span> (initially 1) and a sig pointer <span class="math" title="s">s</span> (initially 1).  At each step:</p>
+<ul>
+<li>If <span class="math" title="S_s">S_s</span> matches <span class="math" title="K_k">K_k</span>: both pointers advance (<span class="math" title="k ← k+1">k ← k+1</span>, <span class="math" title="s ← s+1">s ← s+1</span>).</li>
+<li>If <span class="math" title="S_s">S_s</span> does not match <span class="math" title="K_k">K_k</span>: only the key pointer advances (<span class="math" title="k ← k+1">k ← k+1</span>).</li>
+</ul>
+<p>Since signatures are ordered, when the algorithm reaches <span class="math" title="S_s">S_s</span>, we know <span class="math" title="f(s) ≥ k">f(s) ≥ k</span> (because all earlier signatures matched at positions <span class="math" title="< f(s)">< f(s)</span>).  The key pointer will advance through <span class="math" title="K_k, K_k+1, …">K_k, K_k+1, …</span> until it reaches <span class="math" title="K_f(s)">K_f(s)</span>, at which point <span class="math" title="S_s">S_s</span> matches.  This happens for each <span class="math" title="s ∈ \1, …, m\">s ∈ \1, …, m\</span>, so all <span class="math" title="m">m</span> signatures match.  The algorithm never runs out of keys because <span class="math" title="f(m) ≤ n">f(m) ≤ n</span>, so there are always enough keys remaining for the remaining signatures. <span class="math" title=""></span></p>
+<p><strong>P2.</strong>   The off-by-one bug is in <em>consensus code</em>—the rules that determine whether a transaction is valid.  If a new node enforced the "correct" behavior (not popping the dummy), it would reject transactions that include the dummy byte (standard multisig transactions that the rest of the network considers valid).  This new node would fork off the network, rejecting blocks that contain valid-by-old-rules multisig transactions.  Conversely, transactions without the dummy byte would fail on old nodes.  Either way, the network splits.  This is a hard fork by definition: a change that makes previously valid transactions invalid (or vice versa).</p>
+<p><strong>P3.</strong>   Bare multisig places the full script in the <em>scriptPubKey</em>, which is part of the transaction output and stored in the UTXO set.  Bitcoin Core's relay policy (not consensus, but standardness) limits bare multisig to <span class="math" title="n ≤ 3">n ≤ 3</span> to prevent UTXO bloat.  P2SH multisig places only a 23-byte hash in the scriptPubKey; the full script appears in the scriptSig (input data, not stored in the UTXO set).  The <em>consensus</em> limit for P2SH is the 520-byte redeem script cap (<span class="math" title="n ≤ 15">n ≤ 15</span>).  The difference is not about the opcode but about where the data lives and which policy governs it.</p>
+<p><strong>C1.</strong>   In a Lightning payment channel, both parties must cooperate to update the channel state (signing new commitment transactions).  If either party becomes unresponsive, the channel can still be force-closed by broadcasting the latest commitment transaction—this is handled by the commitment/HTLC mechanism, not by multisig fault tolerance.  The <span class="math" title="m = n = 2">m = n = 2</span> ensures that <em>neither</em> party can unilaterally spend the funding output without the other's consent, which is the fundamental security property of a payment channel.  Fault tolerance (<span class="math" title="n - m = 0">n - m = 0</span>) is intentional: losing one key should <em>not</em> allow spending—it should trigger the on-chain dispute mechanism.</p>
+<p><strong>C2.</strong>   P2SH 3-of-5 multisig spend:</p>
+<ul>
+<li>scriptPubKey: 23 bytes (P2SH)</li>
+<li>scriptSig: <span class="math" title="1 + 3 × 73 + 2 + 173 = 395">1 + 3 × 73 + 2 + 173 = 395</span> bytes</li>
+<li>Total spend-side: 395 bytes</li>
+</ul>
+<p>P2TR key-path spend:</p>
+<ul>
+<li>scriptPubKey: 34 bytes (<code>OP_1</code> + 32-byte x-only key)</li>
+<li>Witness: 64 bytes (single Schnorr signature, no script reveal)</li>
+<li>scriptSig: 0 bytes (witness-only)</li>
+</ul>
+<p>Savings: the P2TR spend reveals 64 witness bytes (discounted at <span class="math" title="14">14</span> weight) vs.\ 395 non-witness bytes in P2SH.  In weight units: P2TR key-path <span class="math" title="≈ 64">≈ 64</span> WU for the signature; P2SH multisig <span class="math" title="≈ 395 × 4 = 1,580">≈ 395 × 4 = 1,580</span> WU for the scriptSig.  Taproot saves over <strong>95%</strong> of the signature weight.</p>
+<p><strong>B1.</strong>   P2WSH maximum: <span class="math" title="34n + 3 ≤ 10,000 ⇒ 34n ≤ 9,997 ⇒ n ≤ 294">34n + 3 ≤ 10,000 ⇒ 34n ≤ 9,997 ⇒ n ≤ 294</span>.  In consensus, the maximum <span class="math" title="n">n</span> value <code>OP_CHECKMULTISIG</code> accepts is 20 (a separate consensus rule).  So the practical maximum under P2WSH is <span class="math" title="n = 20">n = 20</span>, limited by the opcode, not the script size.</p>
+<p><strong>B2.</strong>   MuSig2 aggregates <span class="math" title="n">n</span> public keys into a single 32-byte aggregate key <span class="math" title="X">X</span> using a non-interactive key aggregation protocol.  All <span class="math" title="n">n</span> participants contribute partial signatures, which are summed into a single 64-byte Schnorr signature that is valid for <span class="math" title="X">X</span>.  On-chain, the output contains only <span class="math" title="X">X</span> (32 bytes), and the spend reveals only the aggregate signature (64 bytes).  No individual public keys are enumerated, no threshold is revealed, and the transaction is indistinguishable from a single-signer spend.  This eliminates the <span class="math" title="O(n)">O(n)</span> on-chain cost of traditional multisig.</p>
+  <div class="chapter-nav">
+    <a href="ch06.html">← Ch. 6</a>
+    <a href="ch08.html">Ch. 8 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+</body>
+</html>

@@ -1,0 +1,2211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transaction Validator</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  function initKaTeX() {
+    if (typeof renderMathInElement === 'function') {
+      renderMathInElement(document.body, {
+        delimiters: [
+          {left: '\\(', right: '\\)', display: false},
+          {left: '\\[', right: '\\]', display: true}
+        ],
+        throwOnError: false
+      });
+    } else {
+      setTimeout(initKaTeX, 100);
+    }
+  }
+  initKaTeX();
+});
+</script>
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --value-gold: #c8a500;
+  --varint-teal: #008064; --danger: #dc3545; --success: #28a745;
+  --field-bg: #fafaf5; --warm-gray: #807669;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+/* Header */
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem}
+.tool-header h1{font-size:1.3rem;font-weight:800;letter-spacing:-0.02em}
+.tool-header .accent{color:var(--bitcoin)}
+.tool-header .curve-info{font-family:'Courier New',monospace;font-size:0.8rem;color:rgba(255,255,255,0.6)}
+
+.container{max-width:1240px;margin:0 auto;padding:1.5rem}
+
+/* Main layout */
+.main-grid{display:grid;grid-template-columns:460px 1fr;gap:1.5rem;margin-bottom:1.5rem}
+@media(max-width:1000px){.main-grid{grid-template-columns:1fr}}
+
+/* Panels */
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1rem}
+.panel-hdr{background:var(--field-bg);padding:0.55rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.82rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.72rem;font-family:'Courier New',monospace}
+.panel-body{padding:1rem}
+
+/* Canvas */
+.canvas-wrap{position:relative;background:#0f0f23;border-radius:6px;overflow:hidden}
+#curve-canvas{display:block;width:100%;height:auto;cursor:crosshair}
+.canvas-tooltip{position:absolute;background:rgba(0,0,0,0.85);color:#fff;font-family:'Courier New',monospace;font-size:0.72rem;padding:3px 8px;border-radius:4px;pointer-events:none;display:none;white-space:nowrap;z-index:10}
+
+.canvas-legend{display:flex;flex-wrap:wrap;gap:0.8rem;margin-top:0.7rem;font-size:0.72rem;color:var(--warm-gray)}
+.legend-item{display:flex;align-items:center;gap:0.3rem}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* Buttons */
+.btn{padding:0.5rem 1.2rem;border:none;border-radius:5px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.15s;display:inline-flex;align-items:center;gap:0.4rem}
+.btn:disabled{opacity:0.35;cursor:not-allowed}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover:not(:disabled){background:#2a2a8a}
+.btn-bitcoin{background:var(--bitcoin);color:#fff}
+.btn-bitcoin:hover:not(:disabled){background:#e5850f}
+.btn-success{background:var(--success);color:#fff}
+.btn-success:hover:not(:disabled){background:#22a03e}
+.btn-outline{background:transparent;color:var(--midnight);border:1.5px solid var(--midnight)}
+.btn-outline:hover:not(:disabled){background:var(--midnight);color:#fff}
+.btn-sm{padding:0.35rem 0.8rem;font-size:0.75rem}
+.btn-row{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-danger:hover:not(:disabled){background:#c82333}
+
+/* Mode tabs */
+.mode-tabs{display:flex;gap:0;margin-bottom:1rem;border-radius:6px;overflow:hidden;border:2px solid var(--midnight)}
+.mode-tab{flex:1;padding:0.6rem 1rem;text-align:center;font-weight:700;font-size:0.82rem;cursor:pointer;transition:all 0.15s;background:var(--field-bg);color:var(--midnight)}
+.mode-tab:hover{background:rgba(25,25,112,0.08)}
+.mode-tab.active{background:var(--midnight);color:#fff}
+
+/* Math blocks */
+.math-block{background:var(--field-bg);border:1px solid var(--border);border-radius:6px;padding:0.7rem 1rem;margin:0.5rem 0;font-family:'Courier New',monospace;font-size:0.82rem;line-height:1.9;overflow-x:auto}
+.math-line{display:block;padding:1px 0}
+.math-label{font-family:'Inter',sans-serif;font-size:0.72rem;font-weight:600;color:var(--warm-gray);margin-bottom:0.15rem;text-transform:uppercase;letter-spacing:0.04em}
+.math-formula{font-family:'Inter',sans-serif;font-size:0.8rem;color:var(--midnight);margin-bottom:0.3rem;font-weight:600}
+
+/* Color spans */
+.c-priv{color:var(--danger);font-weight:700}
+.c-nonce{color:var(--scriptsig-orange);font-weight:700}
+.c-gen{color:var(--success);font-weight:700}
+.c-pub{color:var(--version-blue);font-weight:700}
+.c-hash{color:var(--witness-violet);font-weight:700}
+.c-r{color:var(--version-blue);font-weight:700}
+.c-s{color:var(--value-gold);font-weight:700}
+.c-n{color:var(--warm-gray);font-weight:600}
+.c-result{color:var(--varint-teal);font-weight:700}
+.c-op{color:#888}
+.c-eq{color:#aaa}
+.c-dim{color:#999}
+.c-check{color:var(--success);font-weight:800}
+.c-u1g{color:var(--scriptsig-orange);font-weight:700}
+.c-u2q{color:var(--witness-violet);font-weight:700}
+.c-rprime{color:var(--danger);font-weight:700}
+
+/* Steps */
+.step-section{border-top:1px solid var(--border);padding:0.8rem 1rem;animation:fadeSlide 0.4s ease}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.step-header{display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem}
+.step-badge{display:inline-flex;align-items:center;justify-content:center;background:var(--midnight);color:#fff;width:22px;height:22px;border-radius:50%;font-size:0.7rem;font-weight:700;flex-shrink:0}
+.step-badge.done{background:var(--success)}
+.step-badge.active{background:var(--bitcoin)}
+.step-title{font-weight:700;font-size:0.88rem;color:var(--midnight)}
+
+/* Inputs */
+.hash-input{width:80px;padding:0.3rem 0.5rem;font-family:'Courier New',monospace;font-size:0.9rem;font-weight:700;border:2px solid var(--border);border-radius:5px;text-align:center;color:var(--witness-violet);background:var(--field-bg)}
+.hash-input:focus{outline:none;border-color:var(--witness-violet)}
+
+/* Key info row */
+.key-row{display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0;font-size:0.82rem}
+.key-label{font-weight:600;color:var(--warm-gray);min-width:28px;font-size:0.75rem}
+.key-val{font-family:'Courier New',monospace;font-weight:700}
+.key-note{font-size:0.7rem;color:var(--warm-gray);font-style:italic}
+
+/* DER */
+.der-hex{font-family:'Courier New',monospace;font-size:1.05rem;line-height:2.4;word-break:break-all;letter-spacing:0.8px}
+.der-byte{padding:2px 4px;border-radius:3px;margin:0 1px;transition:all 0.15s}
+.der-byte:hover{transform:scale(1.15);box-shadow:0 2px 8px rgba(0,0,0,0.15)}
+.der-seq{color:var(--midnight);font-weight:900}
+.der-len{color:var(--varint-teal);font-weight:700;background:rgba(0,128,100,0.08)}
+.der-int{color:var(--midnight);font-weight:800}
+.der-rlen{color:var(--varint-teal);font-weight:600}
+.der-rval{color:var(--version-blue);font-weight:700;background:rgba(41,98,255,0.08)}
+.der-slen{color:var(--varint-teal);font-weight:600}
+.der-sval{color:var(--value-gold);font-weight:700;background:rgba(200,165,0,0.1)}
+.der-sighash{color:var(--danger);font-weight:900;background:rgba(220,53,69,0.1);border-radius:3px}
+
+.der-legend{display:flex;flex-wrap:wrap;gap:1rem;font-size:0.72rem;color:var(--warm-gray);margin-top:0.7rem}
+.der-legend-item{display:flex;align-items:center;gap:0.3rem}
+.der-legend-swatch{width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,0.08)}
+
+/* Sub-computation rows */
+.sub-comp{display:block;padding:2px 0 2px 1rem;border-left:2px solid var(--border);margin:2px 0}
+.sub-comp.final{border-left-color:var(--success);background:rgba(40,167,69,0.04);padding:4px 8px 4px 1rem;border-radius:0 4px 4px 0;margin-top:4px}
+
+/* Callouts */
+.callout{background:rgba(25,25,112,0.04);border-left:3px solid var(--midnight);padding:0.6rem 1rem;font-size:0.78rem;border-radius:0 5px 5px 0;margin:0.6rem 0;line-height:1.6}
+.callout-bitcoin{background:rgba(247,147,26,0.06);border-left-color:var(--bitcoin)}
+.callout-success{background:rgba(40,167,69,0.06);border-left-color:var(--success)}
+.callout strong{color:var(--midnight)}
+
+/* EEA table */
+.eea-table{width:100%;border-collapse:collapse;font-size:0.75rem;font-family:'Courier New',monospace;margin:0.4rem 0}
+.eea-table th{text-align:center;padding:0.3rem 0.5rem;background:var(--field-bg);color:var(--midnight);font-size:0.7rem;border-bottom:1px solid var(--border)}
+.eea-table td{text-align:center;padding:0.25rem 0.5rem;border-bottom:1px solid rgba(0,0,0,0.04)}
+.eea-table .final-row{background:rgba(40,167,69,0.06);font-weight:700}
+
+/* Valid/invalid banner */
+.valid-banner{text-align:center;padding:1.2rem;margin:0.6rem 0;border-radius:8px;animation:popIn 0.5s cubic-bezier(0.34,1.56,0.64,1)}
+.valid-banner.valid{background:linear-gradient(135deg,rgba(40,167,69,0.08),rgba(40,167,69,0.15));border:2px solid var(--success)}
+.valid-banner.invalid{background:linear-gradient(135deg,rgba(220,53,69,0.08),rgba(220,53,69,0.15));border:2px solid var(--danger)}
+.valid-banner .banner-icon{font-size:2.5rem;margin-bottom:0.3rem}
+.valid-banner .banner-text{font-size:1.3rem;font-weight:800}
+.valid-banner.valid .banner-text{color:var(--success)}
+.valid-banner.invalid .banner-text{color:var(--danger)}
+@keyframes popIn{0%{transform:scale(0.7);opacity:0}100%{transform:scale(1);opacity:1}}
+
+/* Glow effect */
+@keyframes glow-pulse{0%,100%{box-shadow:0 0 20px rgba(40,167,69,0.3)}50%{box-shadow:0 0 40px rgba(40,167,69,0.6),0 0 60px rgba(40,167,69,0.2)}}
+.glow-valid{animation:glow-pulse 2s ease-in-out infinite}
+
+/* Pipeline */
+.pipeline{display:flex;align-items:center;gap:0;flex-wrap:wrap;font-size:0.75rem;font-weight:600;padding:0.5rem 0}
+.pipe-step{background:var(--field-bg);border:1.5px solid var(--border);border-radius:6px;padding:0.4rem 0.6rem;white-space:nowrap;transition:all 0.15s}
+.pipe-step:hover{border-color:var(--midnight);background:#fff}
+.pipe-arrow{color:var(--bitcoin);font-size:1rem;padding:0 0.15rem;flex-shrink:0}
+
+/* Textarea */
+.tx-textarea{width:100%;height:80px;font-family:'Courier New',monospace;font-size:0.78rem;padding:0.6rem;border:2px solid var(--border);border-radius:6px;resize:vertical;background:var(--field-bg)}
+.tx-textarea:focus{outline:none;border-color:var(--midnight)}
+
+.hidden{display:none!important}
+
+/* Right panel scrollable */
+.right-panel{max-height:calc(100vh - 100px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.right-panel::-webkit-scrollbar{width:6px}
+.right-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* Reset link */
+.reset-link{font-size:0.72rem;color:var(--warm-gray);cursor:pointer;text-decoration:underline;transition:color 0.15s}
+.reset-link:hover{color:var(--danger)}
+
+/* Comparison box */
+.compare-box{display:flex;align-items:center;gap:1rem;justify-content:center;padding:0.8rem;background:var(--field-bg);border-radius:8px;margin:0.5rem 0;font-family:'Courier New',monospace;font-size:1.2rem;font-weight:700}
+.compare-val{padding:0.4rem 0.8rem;border-radius:6px;border:2px solid var(--border);background:#fff}
+.compare-op{font-size:1.5rem;color:var(--warm-gray)}
+.compare-result{font-size:1.1rem;padding:0.3rem 0.6rem;border-radius:5px}
+.compare-result.match{background:var(--success);color:#fff}
+.compare-result.mismatch{background:var(--danger);color:#fff}
+
+/* Real tx warning */
+.real-tx-note{background:rgba(128,0,200,0.06);border:1px solid rgba(128,0,200,0.2);border-radius:6px;padding:0.6rem 1rem;font-size:0.78rem;color:var(--witness-violet);margin:0.5rem 0}
+
+/* ═══ DUAL-PANEL REAL TX MODE ═══ */
+.dual-panel-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:1.5rem;margin-bottom:1.5rem}
+@media(max-width:1000px){.dual-panel-grid{grid-template-columns:1fr}}
+.dual-panel-grid .real-panel{max-height:calc(100vh - 100px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.dual-panel-grid .real-panel::-webkit-scrollbar{width:6px}
+.dual-panel-grid .real-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.dual-panel-grid .demo-mirror{max-height:calc(100vh - 100px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.dual-panel-grid .demo-mirror::-webkit-scrollbar{width:6px}
+.dual-panel-grid .demo-mirror::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* Hex value display boxes */
+.hex-value{font-family:'Courier New',monospace;font-size:0.82rem;font-weight:600;letter-spacing:0.5px;padding:0.5rem 0.7rem;background:var(--field-bg);border:1px solid var(--border);border-radius:5px;margin:0.3rem 0;word-break:break-all;line-height:1.8}
+.hex-value.hex-r{color:var(--version-blue);border-left:3px solid var(--version-blue)}
+.hex-value.hex-s{color:var(--value-gold);border-left:3px solid var(--value-gold)}
+.hex-value.hex-z{color:var(--midnight);border-left:3px solid var(--midnight)}
+.hex-value.hex-q{color:var(--version-blue);border-left:3px solid var(--version-blue)}
+.hex-value.hex-n{color:var(--warm-gray);border-left:3px solid var(--warm-gray)}
+.hex-value.hex-sighash{color:var(--danger);border-left:3px solid var(--danger)}
+.hex-value.hex-sinv{color:var(--varint-teal);border-left:3px solid var(--varint-teal)}
+.hex-value.hex-u1{color:var(--scriptsig-orange);border-left:3px solid var(--scriptsig-orange)}
+.hex-value.hex-u2{color:var(--witness-violet);border-left:3px solid var(--witness-violet)}
+.hex-value.hex-rprime{color:var(--danger);border-left:3px solid var(--danger)}
+.hex-label{font-family:'Inter',sans-serif;font-size:0.72rem;font-weight:700;color:var(--warm-gray);text-transform:uppercase;letter-spacing:0.04em;margin-top:0.5rem;margin-bottom:0.15rem}
+.hex-note{font-family:'Inter',sans-serif;font-size:0.72rem;color:var(--warm-gray);font-style:italic;margin:0.2rem 0}
+
+/* Real mode big banner */
+.real-valid-banner{text-align:center;padding:1.5rem;margin:0.8rem 0;border-radius:10px;background:linear-gradient(135deg,rgba(40,167,69,0.08),rgba(40,167,69,0.18));border:3px solid var(--success);animation:popIn 0.5s cubic-bezier(0.34,1.56,0.64,1)}
+.real-valid-banner .banner-icon{font-size:3rem;margin-bottom:0.3rem}
+.real-valid-banner .banner-text{font-size:1.5rem;font-weight:800;color:var(--success)}
+.real-valid-banner .banner-sub{font-size:0.82rem;font-weight:400;color:var(--warm-gray);margin-top:0.4rem}
+
+/* Sync indicator */
+.sync-badge{display:inline-flex;align-items:center;gap:0.3rem;font-size:0.65rem;font-weight:600;color:var(--bitcoin);background:rgba(247,147,26,0.08);padding:0.15rem 0.5rem;border-radius:10px;border:1px solid rgba(247,147,26,0.2)}
+.sync-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--bitcoin);animation:glow-pulse 2s ease-in-out infinite}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1><span class="accent">✅</span> Transaction Validator</h1>
+  <span class="curve-info">ECDSA signature verification — step by step</span>
+</div>
+
+<div class="container">
+
+  <!-- Mode Selector -->
+  <div class="mode-tabs">
+    <div class="mode-tab active" id="tab-demo" onclick="switchMode('demo')">🔬 Demo Curve</div>
+    <div class="mode-tab" id="tab-real" onclick="switchMode('real')">📡 Real Transaction</div>
+  </div>
+
+  <!-- DEMO MODE CONTROLS -->
+  <div id="demo-controls" class="panel">
+    <div class="panel-hdr">
+      <span>🔑 Signature Parameters</span>
+      <span class="reset-link" id="reset-btn" onclick="resetAll()">Reset</span>
+    </div>
+    <div class="panel-body">
+      <p style="font-size:0.82rem;color:var(--warm-gray);margin-bottom:0.6rem">
+        Using the small curve \( y^2 = x^3 + 7 \pmod{97} \) with generator
+        \( G = (1, 28) \) and order \( n = 79 \).
+        Pre-loaded with a valid ECDSA signature, or generate a fresh one.
+      </p>
+      <div class="btn-row">
+        <button class="btn btn-bitcoin" onclick="signAndVerify()">
+          🎲 Sign &amp; Verify (random)
+        </button>
+        <button class="btn btn-primary" onclick="loadPreset()">
+          📋 Load Preset
+        </button>
+        <button class="btn btn-outline btn-sm" id="btn-tamper" onclick="tamperSignature()" style="display:none">
+          💥 Tamper with signature
+        </button>
+      </div>
+      <div id="demo-params" style="margin-top:0.7rem"></div>
+    </div>
+  </div>
+
+  <!-- REAL TX MODE CONTROLS -->
+  <div id="real-controls" class="panel hidden">
+    <div class="panel-hdr">
+      <span>📡 Raw Transaction Input</span>
+      <span class="meta">paste hex-encoded raw transaction</span>
+    </div>
+    <div class="panel-body">
+      <textarea class="tx-textarea" id="tx-input" placeholder="Paste raw Bitcoin transaction hex here...">0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000</textarea>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="parseRealTx()">Parse Transaction</button>
+        <button class="btn btn-outline btn-sm" onclick="loadSpecimenTx()">Load Block 170 Tx</button>
+      </div>
+      <div id="real-params" style="margin-top:0.7rem"></div>
+    </div>
+  </div>
+
+  <!-- Main two-column layout -->
+  <div class="main-grid" id="main-grid-wrap">
+
+    <!-- LEFT: Curve visualization -->
+    <div>
+      <div class="panel">
+        <div class="panel-hdr">
+          <span>Elliptic Curve Visualization</span>
+          <span class="meta" id="canvas-meta">y² = x³ + 7 mod 97</span>
+        </div>
+        <div class="panel-body" style="padding:0.7rem">
+          <div class="canvas-wrap">
+            <canvas id="curve-canvas" width="800" height="800"></canvas>
+            <div class="canvas-tooltip" id="tooltip"></div>
+          </div>
+          <div class="canvas-legend" id="canvas-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:rgba(255,255,255,0.25)"></div>Curve points</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#28a745"></div><strong>G</strong> generator</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#2962ff"></div><strong>Q</strong> public key</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#e68214"></div><strong>u₁G</strong></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#8000c8"></div><strong>u₂Q</strong></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#dc3545"></div><strong>R'</strong> verify point</div>
+          </div>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>Why a tiny curve?</strong> Real Bitcoin uses secp256k1 (256-bit prime), but the math is identical.
+        We use <span style="font-family:'Courier New',monospace;font-weight:700">p = 97</span> so every number fits on screen and you can verify each step by hand.
+      </div>
+    </div>
+
+    <!-- RIGHT: Verification Steps -->
+    <div class="right-panel">
+      <div class="panel" id="steps-panel">
+        <div class="panel-hdr">
+          <span>📋 Verification Steps</span>
+          <span class="meta" id="steps-meta"></span>
+        </div>
+        <div id="steps-container"></div>
+        <div id="next-btn-area" class="hidden" style="padding:0.5rem 1rem 0.8rem;text-align:right">
+          <button class="btn btn-bitcoin" id="btn-next" onclick="nextStep()">
+            Next Step →
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end main-grid -->
+
+  <!-- ═══ DUAL-PANEL REAL TX MODE ═══ -->
+  <div class="dual-panel-grid hidden" id="dual-panel">
+
+    <!-- LEFT: Block 170 Real Values -->
+    <div class="real-panel">
+      <div class="panel">
+        <div class="panel-hdr">
+          <span>🔗 Block 170 — Real secp256k1 Values</span>
+          <span class="meta">Satoshi → Hal Finney · Jan 12, 2009</span>
+        </div>
+        <div id="real-steps-container"></div>
+        <div id="real-next-btn-area" class="hidden" style="padding:0.5rem 1rem 0.8rem;text-align:right">
+          <button class="btn btn-bitcoin" id="btn-real-next" onclick="nextStepDual()">
+            Next Step →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Demo Curve Mirror -->
+    <div class="demo-mirror">
+      <div class="panel">
+        <div class="panel-hdr">
+          <span>🔬 Proof on Demo Curve</span>
+          <span class="meta">y² = x³ + 7 mod 97 <span class="sync-badge">synced</span></span>
+        </div>
+        <div class="panel-body" style="padding:0.7rem">
+          <div class="canvas-wrap">
+            <canvas id="mirror-canvas" width="600" height="600"></canvas>
+          </div>
+          <div class="canvas-legend" style="margin-top:0.5rem;font-size:0.68rem">
+            <div class="legend-item"><div class="legend-dot" style="background:rgba(255,255,255,0.25)"></div>Curve points</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#28a745"></div>G</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#2962ff"></div>Q</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#e68214"></div>u₁G</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#8000c8"></div>u₂Q</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#dc3545"></div>R'</div>
+          </div>
+        </div>
+        <div id="mirror-steps-container"></div>
+      </div>
+    </div>
+
+  </div><!-- end dual-panel -->
+
+  <!-- Bitcoin Connection Panel (shown at step 6) -->
+  <div class="panel hidden" id="bitcoin-panel">
+    <div class="panel-hdr">
+      <span>🔗 Connection to Bitcoin</span>
+      <span class="meta">What OP_CHECKSIG actually does</span>
+    </div>
+    <div class="panel-body" id="bitcoin-body"></div>
+  </div>
+
+</div><!-- end container -->
+
+<script>
+// ═══════════════════════════════════════════════
+//  ELLIPTIC CURVE MATH — y² = x³ + 7 mod 97
+// ═══════════════════════════════════════════════
+
+const FIELD_P = 97;
+const CURVE_A = 0;
+const CURVE_B = 7;
+const GEN = [1, 28];
+const ORDER_N = 79;
+
+function mod(a, m) {
+  return ((a % m) + m) % m;
+}
+
+function modInverse(a, m) {
+  a = mod(a, m);
+  if (a === 0) return null;
+  let [old_r, r] = [a, m];
+  let [old_s, s] = [1, 0];
+  while (r !== 0) {
+    const q = Math.floor(old_r / r);
+    [old_r, r] = [r, old_r - q * r];
+    [old_s, s] = [s, old_s - q * s];
+  }
+  if (old_r !== 1) return null;
+  return mod(old_s, m);
+}
+
+// Extended Euclidean Algorithm with full trace
+function modInverseTraced(a, m) {
+  a = mod(a, m);
+  const steps = [];
+  let [old_r, r_] = [a, m];
+  let [old_s, s_] = [1, 0];
+  let [old_t, t_] = [0, 1];
+  steps.push({ q: '-', r: old_r, s: old_s, t: old_t, label: 'init' });
+  steps.push({ q: '-', r: r_, s: s_, t: t_, label: 'init' });
+  while (r_ !== 0) {
+    const q = Math.floor(old_r / r_);
+    const new_r = old_r - q * r_;
+    const new_s = old_s - q * s_;
+    const new_t = old_t - q * t_;
+    steps.push({ q, r: new_r, s: mod(new_s, m), t: new_t, raw_s: new_s });
+    [old_r, r_] = [r_, new_r];
+    [old_s, s_] = [s_, new_s];
+    [old_t, t_] = [t_, new_t];
+  }
+  return { result: mod(old_s, m), steps };
+}
+
+function pointEq(a, b) {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+function pointAdd(p1, p2) {
+  if (p1 === null) return p2;
+  if (p2 === null) return p1;
+  const [x1, y1] = p1;
+  const [x2, y2] = p2;
+  if (x1 === x2 && y1 === mod(-y2, FIELD_P)) return null;
+  let m;
+  if (x1 === x2 && y1 === y2) {
+    if (y1 === 0) return null;
+    m = mod((3 * x1 * x1 + CURVE_A) * modInverse(2 * y1, FIELD_P), FIELD_P);
+  } else {
+    m = mod((y2 - y1) * modInverse(mod(x2 - x1, FIELD_P), FIELD_P), FIELD_P);
+  }
+  const x3 = mod(m * m - x1 - x2, FIELD_P);
+  const y3 = mod(m * (x1 - x3) - y1, FIELD_P);
+  return [x3, y3];
+}
+
+function scalarMult(k, point) {
+  if (k === 0 || point === null) return null;
+  k = mod(k, ORDER_N);
+  let result = null;
+  let addend = point.slice();
+  while (k > 0) {
+    if (k & 1) result = pointAdd(result, addend);
+    addend = pointAdd(addend, addend);
+    k >>= 1;
+  }
+  return result;
+}
+
+function scalarMultTraced(k, point, pointLabel) {
+  const steps = [];
+  if (k === 0 || point === null) return { result: null, steps };
+  k = mod(k, ORDER_N);
+  let result = null;
+  let addend = point.slice();
+  let bitPos = 0;
+  const binary = k.toString(2);
+  while (k > 0) {
+    const bit = k & 1;
+    if (bit) {
+      const before = result ? result.slice() : null;
+      result = pointAdd(result, addend);
+      steps.push({ type: 'add', bit: 1, bitPos, addend: addend.slice(), before, after: result.slice() });
+    } else {
+      steps.push({ type: 'skip', bit: 0, bitPos, addend: addend.slice() });
+    }
+    addend = pointAdd(addend, addend);
+    if (addend) steps.push({ type: 'double', bitPos, result: addend.slice() });
+    k >>= 1;
+    bitPos++;
+  }
+  return { result, steps, binary };
+}
+
+function findAllPoints() {
+  const pts = [];
+  for (let x = 0; x < FIELD_P; x++) {
+    const rhs = mod(x * x * x + CURVE_B, FIELD_P);
+    for (let y = 0; y < FIELD_P; y++) {
+      if (mod(y * y, FIELD_P) === rhs) pts.push([x, y]);
+    }
+  }
+  return pts;
+}
+
+const ALL_POINTS = findAllPoints();
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+
+let state = {
+  mode: 'demo',   // 'demo' or 'real'
+  step: 0,        // current verification step (0=not started, 1-6)
+  // Signature params
+  d: null,        // private key (demo only)
+  k: null,        // nonce (demo only)
+  Q: null,        // public key point
+  z: null,        // message hash
+  r: null,        // signature r
+  s: null,        // signature s
+  // Computed during verification
+  s_inv: null,
+  u1: null,
+  u2: null,
+  u1G: null,
+  u2Q: null,
+  Rprime: null,
+  // DER bytes for display
+  derHex: null,
+  sighashByte: null,
+  // Real tx parsed data
+  realTxParsed: null,
+};
+
+// ═══════════════════════════════════════════════
+//  CANVAS RENDERING
+// ═══════════════════════════════════════════════
+
+const canvas = document.getElementById('curve-canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+const PADDING = 45;
+
+function canvasX(x) { return PADDING + (x / (FIELD_P - 1)) * (canvas.width - 2 * PADDING); }
+function canvasY(y) { return canvas.height - PADDING - (y / (FIELD_P - 1)) * (canvas.height - 2 * PADDING); }
+
+function drawCurve() {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#0f0f23');
+  grad.addColorStop(1, '#1a1a2e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const v = Math.round((FIELD_P - 1) * i / 10);
+    const cx_ = canvasX(v), cy_ = canvasY(v);
+    ctx.beginPath(); ctx.moveTo(cx_, PADDING - 5); ctx.lineTo(cx_, h - PADDING + 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PADDING - 5, cy_); ctx.lineTo(w - PADDING + 5, cy_); ctx.stroke();
+  }
+  // Axis labels
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.font = '18px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 10; i++) {
+    const v = Math.round((FIELD_P - 1) * i / 10);
+    ctx.fillText(v, canvasX(v), h - PADDING + 22);
+  }
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 10; i++) {
+    const v = Math.round((FIELD_P - 1) * i / 10);
+    ctx.fillText(v, PADDING - 10, canvasY(v) + 5);
+  }
+  // All curve points
+  for (const [px, py] of ALL_POINTS) {
+    ctx.beginPath();
+    ctx.arc(canvasX(px), canvasY(py), 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fill();
+  }
+  // Special points
+  drawSpecialPoints();
+}
+
+function drawArrow(from, to, color, dashed) {
+  if (!from || !to) return;
+  const x1 = canvasX(from[0]), y1 = canvasY(from[1]);
+  const x2 = canvasX(to[0]), y2 = canvasY(to[1]);
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len < 5) return;
+  const margin = 12;
+  const sx = x1 + (dx / len) * margin, sy = y1 + (dy / len) * margin;
+  const ex = x2 - (dx / len) * margin, ey = y2 - (dy / len) * margin;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.7;
+  if (dashed) ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+  const angle = Math.atan2(ey - sy, ex - sx);
+  const headLen = 10;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - headLen * Math.cos(angle - 0.4), ey - headLen * Math.sin(angle - 0.4));
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - headLen * Math.cos(angle + 0.4), ey - headLen * Math.sin(angle + 0.4));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSpecialPoints() {
+  // Generator G
+  drawPoint(GEN, '#28a745', 8, 'G');
+
+  // Public key Q
+  if (state.Q) drawPoint(state.Q, '#2962ff', 8, 'Q');
+
+  // u₁G point (orange)
+  if (state.u1G && state.step >= 4) {
+    drawPoint(state.u1G, '#e68214', 7, 'u₁G');
+    drawArrow(GEN, state.u1G, '#e68214', true);
+  }
+
+  // u₂Q point (purple)
+  if (state.u2Q && state.step >= 4) {
+    drawPoint(state.u2Q, '#8000c8', 7, 'u₂Q');
+    if (state.Q) drawArrow(state.Q, state.u2Q, '#8000c8', true);
+  }
+
+  // R' verify point (red)
+  if (state.Rprime && state.step >= 4) {
+    // Draw addition arrows
+    if (state.u1G) drawArrow(state.u1G, state.Rprime, '#dc3545', false);
+    if (state.u2Q) drawArrow(state.u2Q, state.Rprime, '#dc3545', false);
+    drawPoint(state.Rprime, '#dc3545', 9, "R'");
+  }
+}
+
+function drawPoint(pt, color, radius, label) {
+  if (!pt) return;
+  const cx_ = canvasX(pt[0]), cy_ = canvasY(pt[1]);
+  // Glow
+  const glow = ctx.createRadialGradient(cx_, cy_, 0, cx_, cy_, radius * 3);
+  glow.addColorStop(0, color + '60');
+  glow.addColorStop(1, color + '00');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(cx_, cy_, radius * 3, 0, Math.PI * 2); ctx.fill();
+  // Point
+  ctx.beginPath(); ctx.arc(cx_, cy_, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  // Label
+  if (label) {
+    ctx.font = 'bold 16px "Inter", sans-serif';
+    ctx.fillStyle = color;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, cx_ + radius + 6, cy_ - radius - 2);
+    ctx.font = '13px "Courier New", monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillText(`(${pt[0]}, ${pt[1]})`, cx_ + radius + 6, cy_ - radius + 13);
+  }
+}
+
+// Tooltip on hover
+canvas.addEventListener('mousemove', function(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width, scaleY = canvas.height / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX, my = (e.clientY - rect.top) * scaleY;
+  let closest = null, minDist = 20;
+  for (const [px, py] of ALL_POINTS) {
+    const d = Math.sqrt((mx - canvasX(px)) ** 2 + (my - canvasY(py)) ** 2);
+    if (d < minDist) { minDist = d; closest = [px, py]; }
+  }
+  if (closest) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX - rect.left + 14) + 'px';
+    tooltip.style.top = (e.clientY - rect.top - 10) + 'px';
+    let label = `(${closest[0]}, ${closest[1]})`;
+    if (closest[0] === GEN[0] && closest[1] === GEN[1]) label += '  ← G';
+    if (state.Q && closest[0] === state.Q[0] && closest[1] === state.Q[1]) label += '  ← Q';
+    if (state.Rprime && closest[0] === state.Rprime[0] && closest[1] === state.Rprime[1]) label += "  ← R'";
+    tooltip.textContent = label;
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+// ═══════════════════════════════════════════════
+//  MODE SWITCHING
+// ═══════════════════════════════════════════════
+
+function switchMode(mode) {
+  state.mode = mode;
+  document.getElementById('tab-demo').classList.toggle('active', mode === 'demo');
+  document.getElementById('tab-real').classList.toggle('active', mode === 'real');
+  document.getElementById('demo-controls').classList.toggle('hidden', mode !== 'demo');
+  document.getElementById('real-controls').classList.toggle('hidden', mode === 'real');
+  // Show main-grid in demo mode, dual-panel in real mode
+  document.getElementById('main-grid-wrap').classList.toggle('hidden', mode === 'real');
+  document.getElementById('dual-panel').classList.toggle('hidden', mode !== 'real');
+  resetAll();
+  if (mode === 'real') {
+    // Auto-start dual-panel with Block 170 data
+    setTimeout(() => beginDualVerification(), 200);
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  DEMO MODE — Sign & Verify
+// ═══════════════════════════════════════════════
+
+function signAndVerify() {
+  resetSteps();
+  // Generate random keys
+  state.d = 2 + Math.floor(Math.random() * (ORDER_N - 3));
+  state.Q = scalarMult(state.d, GEN);
+  // Random hash
+  state.z = 1 + Math.floor(Math.random() * (ORDER_N - 1));
+  // Sign
+  let k, R, r, s;
+  do {
+    k = 2 + Math.floor(Math.random() * (ORDER_N - 3));
+    R = scalarMult(k, GEN);
+    r = R[0] % ORDER_N;
+    if (r === 0) continue;
+    const k_inv = modInverse(k, ORDER_N);
+    s = mod(k_inv * mod(state.z + r * state.d, ORDER_N), ORDER_N);
+  } while (r === 0 || s === 0);
+
+  state.k = k;
+  state.r = r;
+  state.s = s;
+  state.derHex = buildDerHex(r, s);
+  state.sighashByte = 0x01;
+
+  showDemoParams();
+  beginVerification();
+}
+
+function loadPreset() {
+  resetSteps();
+  // Fixed preset: d=23, k=17, z=42
+  state.d = 23;
+  state.Q = scalarMult(23, GEN);  // Q = (44, 27)
+  state.z = 42;
+  state.k = 17;
+  const R = scalarMult(17, GEN);  // R = (74, 23)
+  state.r = R[0] % ORDER_N;      // r = 74
+  const k_inv = modInverse(17, ORDER_N);
+  state.s = mod(k_inv * mod(state.z + state.r * state.d, ORDER_N), ORDER_N);
+  state.derHex = buildDerHex(state.r, state.s);
+  state.sighashByte = 0x01;
+
+  showDemoParams();
+  beginVerification();
+}
+
+function tamperSignature() {
+  // Corrupt s by changing it
+  if (state.s === null) return;
+  resetSteps();
+  state.s = mod(state.s + 1 + Math.floor(Math.random() * 10), ORDER_N);
+  if (state.s === 0) state.s = 1;
+  state.derHex = buildDerHex(state.r, state.s);
+  showDemoParams();
+  beginVerification();
+}
+
+function buildDerHex(r, s) {
+  function intBytes(val) {
+    const bytes = [];
+    let v = val;
+    if (v === 0) return [0];
+    while (v > 0) { bytes.unshift(v & 0xff); v >>= 8; }
+    if (bytes[0] >= 0x80) bytes.unshift(0x00);
+    return bytes;
+  }
+  const rBytes = intBytes(r);
+  const sBytes = intBytes(s);
+  const innerLen = 2 + rBytes.length + 2 + sBytes.length;
+  return [
+    { val: 0x30, cls: 'der-seq', label: 'SEQUENCE' },
+    { val: innerLen, cls: 'der-len', label: 'Length' },
+    { val: 0x02, cls: 'der-int', label: 'INTEGER' },
+    { val: rBytes.length, cls: 'der-rlen', label: 'r length' },
+    ...rBytes.map(b => ({ val: b, cls: 'der-rval', label: 'r value' })),
+    { val: 0x02, cls: 'der-int', label: 'INTEGER' },
+    { val: sBytes.length, cls: 'der-slen', label: 's length' },
+    ...sBytes.map(b => ({ val: b, cls: 'der-sval', label: 's value' })),
+    { val: 0x01, cls: 'der-sighash', label: 'SIGHASH_ALL' },
+  ];
+}
+
+function showDemoParams() {
+  const el = document.getElementById('demo-params');
+  const derStr = state.derHex.map(b =>
+    `<span class="der-byte ${b.cls}" title="${b.label}">${b.val.toString(16).padStart(2, '0')}</span>`
+  ).join(' ');
+
+  el.innerHTML = `
+    <div class="key-row">
+      <span class="key-label">d</span>
+      <span class="key-val c-priv">${state.d}</span>
+      <span class="key-note">(private key — secret)</span>
+    </div>
+    <div class="key-row">
+      <span class="key-label">Q</span>
+      <span class="key-val c-pub">(${state.Q[0]}, ${state.Q[1]})</span>
+      <span class="key-note">(public key)</span>
+    </div>
+    <div class="key-row">
+      <span class="key-label">z</span>
+      <span class="key-val c-hash">${state.z}</span>
+      <span class="key-note">(message hash)</span>
+    </div>
+    <div class="key-row">
+      <span class="key-label">r</span>
+      <span class="key-val c-r">${state.r}</span>
+    </div>
+    <div class="key-row">
+      <span class="key-label">s</span>
+      <span class="key-val c-s">${state.s}</span>
+    </div>
+    <div style="margin-top:0.5rem;font-size:0.78rem;font-weight:600;color:var(--midnight)">DER-encoded signature:</div>
+    <div class="der-hex" style="font-size:0.88rem">${derStr}</div>
+  `;
+  document.getElementById('btn-tamper').style.display = 'inline-flex';
+  drawCurve();
+}
+
+// ═══════════════════════════════════════════════
+//  REAL TX MODE — Parse raw transaction
+// ═══════════════════════════════════════════════
+
+function loadSpecimenTx() {
+  document.getElementById('tx-input').value =
+    '0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000';
+}
+
+function parseRealTx() {
+  resetSteps();
+  const hex = document.getElementById('tx-input').value.replace(/\s/g, '').toLowerCase();
+  if (hex.length < 20) {
+    document.getElementById('real-params').innerHTML = '<div style="color:var(--danger);font-weight:600">Please paste a valid raw transaction hex.</div>';
+    return;
+  }
+
+  // Find DER signature in the scriptSig
+  try {
+    const parsed = extractSigFromTx(hex);
+    state.realTxParsed = parsed;
+    state.r = null; // We'll show big numbers as strings
+    state.s = null;
+    state.Q = null;
+    state.z = null;
+    showRealTxParams(parsed);
+    beginVerificationReal(parsed);
+  } catch(e) {
+    document.getElementById('real-params').innerHTML = `<div style="color:var(--danger);font-weight:600">Parse error: ${e.message}</div>`;
+  }
+}
+
+function extractSigFromTx(hex) {
+  // Simple parser: find the first scriptSig and extract DER sig
+  let pos = 0;
+  const read = (n) => { const s = hex.substr(pos, n * 2); pos += n * 2; return s; };
+  const readU8 = () => parseInt(read(1), 16);
+  const readU32LE = () => { const b = read(4); return parseInt(b.substr(6,2)+b.substr(4,2)+b.substr(2,2)+b.substr(0,2), 16); };
+  const readVarInt = () => {
+    const first = readU8();
+    if (first < 0xfd) return first;
+    if (first === 0xfd) { const b = read(2); return parseInt(b.substr(2,2)+b.substr(0,2), 16); }
+    if (first === 0xfe) { const b = read(4); return parseInt(b.substr(6,2)+b.substr(4,2)+b.substr(2,2)+b.substr(0,2), 16); }
+    return 0; // skip 0xff case
+  };
+
+  // version
+  const version = readU32LE();
+
+  // Check for segwit marker
+  let isSegwit = false;
+  const markerPos = pos;
+  const marker = readU8();
+  if (marker === 0) {
+    const flag = readU8();
+    isSegwit = true;
+  } else {
+    pos = markerPos; // rewind
+  }
+
+  // Input count
+  const inCount = readVarInt();
+  let sigHex = '';
+  let pubkeyHex = '';
+
+  for (let i = 0; i < inCount; i++) {
+    read(32); // txid
+    read(4);  // vout
+    const scriptLen = readVarInt();
+    const scriptStart = pos;
+    const scriptHex = hex.substr(pos, scriptLen * 2);
+
+    if (i === 0 && scriptLen > 0) {
+      // Parse scriptSig: first push is signature, second is pubkey
+      let spos = 0;
+      const pushLen = parseInt(scriptHex.substr(spos, 2), 16);
+      spos += 2;
+      sigHex = scriptHex.substr(spos, pushLen * 2);
+      spos += pushLen * 2;
+      if (spos < scriptHex.length) {
+        const pkLen = parseInt(scriptHex.substr(spos, 2), 16);
+        spos += 2;
+        pubkeyHex = scriptHex.substr(spos, pkLen * 2);
+      }
+    }
+    pos = scriptStart + scriptLen * 2;
+    read(4); // sequence
+  }
+
+  // Parse DER signature
+  if (!sigHex || sigHex.length < 8) throw new Error('No signature found in first input');
+
+  let sp = 0;
+  const seqTag = sigHex.substr(sp, 2); sp += 2;
+  if (seqTag !== '30') throw new Error('Expected DER SEQUENCE tag 0x30');
+  const totalLen = parseInt(sigHex.substr(sp, 2), 16); sp += 2;
+  const intTagR = sigHex.substr(sp, 2); sp += 2;
+  const rLen = parseInt(sigHex.substr(sp, 2), 16); sp += 2;
+  const rHex = sigHex.substr(sp, rLen * 2); sp += rLen * 2;
+  const intTagS = sigHex.substr(sp, 2); sp += 2;
+  const sLen = parseInt(sigHex.substr(sp, 2), 16); sp += 2;
+  const sHex = sigHex.substr(sp, sLen * 2); sp += sLen * 2;
+  const sighashByte = sigHex.substr(sp, 2);
+
+  return {
+    sigHex,
+    pubkeyHex,
+    seqTag, totalLen,
+    intTagR, rLen, rHex,
+    intTagS, sLen, sHex,
+    sighashByte,
+    rDecimal: rHex, // keep as hex string (too large for JS number)
+    sDecimal: sHex,
+  };
+}
+
+function showRealTxParams(parsed) {
+  const el = document.getElementById('real-params');
+  // Build color-coded DER hex
+  const sig = parsed.sigHex;
+  let colorHtml = '';
+  colorHtml += `<span class="der-byte der-seq" title="SEQUENCE">${parsed.seqTag}</span> `;
+  colorHtml += `<span class="der-byte der-len" title="Length">${parsed.totalLen.toString(16).padStart(2,'0')}</span> `;
+  colorHtml += `<span class="der-byte der-int" title="INTEGER">${parsed.intTagR}</span> `;
+  colorHtml += `<span class="der-byte der-rlen" title="r length">${parsed.rLen.toString(16).padStart(2,'0')}</span> `;
+  for (let i = 0; i < parsed.rHex.length; i += 2) {
+    colorHtml += `<span class="der-byte der-rval" title="r value">${parsed.rHex.substr(i, 2)}</span> `;
+  }
+  colorHtml += `<span class="der-byte der-int" title="INTEGER">${parsed.intTagS}</span> `;
+  colorHtml += `<span class="der-byte der-slen" title="s length">${parsed.sLen.toString(16).padStart(2,'0')}</span> `;
+  for (let i = 0; i < parsed.sHex.length; i += 2) {
+    colorHtml += `<span class="der-byte der-sval" title="s value">${parsed.sHex.substr(i, 2)}</span> `;
+  }
+  if (parsed.sighashByte) {
+    colorHtml += `<span class="der-byte der-sighash" title="SIGHASH">${parsed.sighashByte}</span>`;
+  }
+
+  const sighashName = parsed.sighashByte === '01' ? 'SIGHASH_ALL' :
+                      parsed.sighashByte === '02' ? 'SIGHASH_NONE' :
+                      parsed.sighashByte === '03' ? 'SIGHASH_SINGLE' :
+                      parsed.sighashByte === '81' ? 'SIGHASH_ALL|ANYONECANPAY' : `0x${parsed.sighashByte}`;
+
+  el.innerHTML = `
+    <div class="real-tx-note">
+      ⚠️ <strong>Note:</strong> The actual verification uses secp256k1 with 256-bit numbers — too large to compute here in the browser.
+      We show the structure and the steps, but the arithmetic shown below is illustrative of the <em>procedure</em>, not the actual computation.
+    </div>
+    <div style="margin-top:0.5rem;font-size:0.78rem;font-weight:600;color:var(--midnight)">DER Signature (color-coded):</div>
+    <div class="der-hex" style="font-size:0.82rem;margin-bottom:0.5rem">${colorHtml}</div>
+    <div class="der-legend">
+      <div class="der-legend-item"><div class="der-legend-swatch" style="background:var(--midnight)"></div>Tags</div>
+      <div class="der-legend-item"><div class="der-legend-swatch" style="background:var(--varint-teal)"></div>Lengths</div>
+      <div class="der-legend-item"><div class="der-legend-swatch" style="background:var(--version-blue)"></div>r value</div>
+      <div class="der-legend-item"><div class="der-legend-swatch" style="background:var(--value-gold)"></div>s value</div>
+      <div class="der-legend-item"><div class="der-legend-swatch" style="background:var(--danger)"></div>Sighash</div>
+    </div>
+    <div style="margin-top:0.6rem">
+      <div class="key-row"><span class="key-label">r</span><span class="key-val c-r" style="font-size:0.72rem;word-break:break-all">${parsed.rHex}</span></div>
+      <div class="key-row"><span class="key-label">s</span><span class="key-val c-s" style="font-size:0.72rem;word-break:break-all">${parsed.sHex}</span></div>
+      <div class="key-row"><span class="key-label">Q</span><span class="key-val c-pub" style="font-size:0.72rem;word-break:break-all">${parsed.pubkeyHex || '(not found)'}</span></div>
+      <div class="key-row"><span class="key-label" style="min-width:60px">Sighash</span><span class="key-val" style="color:var(--danger)">${sighashName}</span></div>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════
+//  VERIFICATION ENGINE
+// ═══════════════════════════════════════════════
+
+function beginVerification() {
+  state.step = 1;
+  state.s_inv = null;
+  state.u1 = null;
+  state.u2 = null;
+  state.u1G = null;
+  state.u2Q = null;
+  state.Rprime = null;
+  document.getElementById('steps-meta').textContent = 'Demo Curve · Step 1 of 6';
+  document.getElementById('next-btn-area').classList.remove('hidden');
+  document.getElementById('bitcoin-panel').classList.add('hidden');
+  showStep1();
+  updateNextButton();
+  drawCurve();
+}
+
+function beginVerificationReal(parsed) {
+  state.step = 1;
+  document.getElementById('steps-meta').textContent = 'Real Transaction · Illustrative';
+  document.getElementById('next-btn-area').classList.remove('hidden');
+  document.getElementById('bitcoin-panel').classList.add('hidden');
+  showStep1Real(parsed);
+  updateNextButton();
+}
+
+function nextStep() {
+  state.step++;
+  document.getElementById('steps-meta').textContent =
+    (state.mode === 'demo' ? 'Demo Curve' : 'Real Transaction') + ' · Step ' + state.step + ' of 6';
+
+  if (state.mode === 'demo') {
+    if (state.step === 2) showStep2();
+    else if (state.step === 3) showStep3();
+    else if (state.step === 4) showStep4();
+    else if (state.step === 5) showStep5();
+    else if (state.step === 6) showStep6();
+  } else {
+    if (state.step === 2) showStep2Real();
+    else if (state.step === 3) showStep3Real();
+    else if (state.step === 4) showStep4Real();
+    else if (state.step === 5) showStep5Real();
+    else if (state.step === 6) showStep6();
+  }
+  updateNextButton();
+  markPreviousDone();
+  drawCurve();
+}
+
+function updateNextButton() {
+  const btn = document.getElementById('btn-next');
+  const area = document.getElementById('next-btn-area');
+  if (state.step === 1) { btn.innerHTML = 'Compute s⁻¹ →'; btn.className = 'btn btn-bitcoin'; }
+  else if (state.step === 2) { btn.innerHTML = 'Compute u₁ and u₂ →'; btn.className = 'btn btn-bitcoin'; }
+  else if (state.step === 3) { btn.innerHTML = "Compute R' = u₁G + u₂Q →"; btn.className = 'btn btn-bitcoin'; }
+  else if (state.step === 4) { btn.innerHTML = '✅ The Final Check →'; btn.className = 'btn btn-success'; }
+  else if (state.step === 5) { btn.innerHTML = '🔗 Connection to Bitcoin →'; btn.className = 'btn btn-primary'; }
+  else { area.classList.add('hidden'); }
+}
+
+function markPreviousDone() {
+  const badges = document.querySelectorAll('.step-badge.active');
+  badges.forEach(b => { b.classList.remove('active'); b.classList.add('done'); });
+}
+
+// ═══════════════════════════════════════════════
+//  DEMO STEPS
+// ═══════════════════════════════════════════════
+
+function showStep1() {
+  const container = document.getElementById('steps-container');
+  const derStr = state.derHex.map(b =>
+    `<span class="der-byte ${b.cls}" title="${b.label}">${b.val.toString(16).padStart(2, '0')}</span>`
+  ).join(' ');
+
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">1</span>
+      <span class="step-title">Extract the Pieces</span>
+    </div>
+    <p style="font-size:0.8rem;color:var(--warm-gray);margin-bottom:0.5rem">
+      The verifier receives only the <strong>public information</strong>: the signature \\((r, s)\\),
+      the public key \\(Q\\), and the message hash \\(z\\). They never see the private key \\(d\\) or nonce \\(k\\).
+    </p>
+    <div style="margin-bottom:0.5rem;font-size:0.78rem;font-weight:600;color:var(--midnight)">DER Signature:</div>
+    <div class="der-hex" style="font-size:0.9rem">${derStr}</div>
+    <div class="math-block" style="margin-top:0.6rem">
+      <span class="math-label">Extracted values</span>
+      <span class="math-line"><span class="c-r">r</span> <span class="c-eq">=</span> <span class="c-r">${state.r}</span> <span class="c-dim">(from DER, blue bytes)</span></span>
+      <span class="math-line"><span class="c-s">s</span> <span class="c-eq">=</span> <span class="c-s">${state.s}</span> <span class="c-dim">(from DER, gold bytes)</span></span>
+      <span class="math-line"><span class="c-pub">Q</span> <span class="c-eq">=</span> <span class="c-pub">(${state.Q[0]}, ${state.Q[1]})</span> <span class="c-dim">(public key)</span></span>
+      <span class="math-line"><span class="c-hash">z</span> <span class="c-eq">=</span> <span class="c-hash">${state.z}</span> <span class="c-dim">(message hash)</span></span>
+      <span class="math-line"><span class="c-n">n</span> <span class="c-eq">=</span> <span class="c-n">${ORDER_N}</span> <span class="c-dim">(curve order)</span></span>
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+}
+
+function showStep2() {
+  state.s_inv = modInverse(state.s, ORDER_N);
+  const traced = modInverseTraced(state.s, ORDER_N);
+  const check = mod(state.s * state.s_inv, ORDER_N);
+
+  // Build EEA table
+  let eeaHtml = `<table class="eea-table"><thead><tr><th>Step</th><th>q</th><th>r</th><th>s (coefficient)</th></tr></thead><tbody>`;
+  traced.steps.forEach((st, i) => {
+    const cls = (i === traced.steps.length - 1) ? ' class="final-row"' : '';
+    eeaHtml += `<tr${cls}><td>${i}</td><td>${st.q}</td><td>${st.r}</td><td>${st.s}</td></tr>`;
+  });
+  eeaHtml += '</tbody></table>';
+
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">2</span>
+      <span class="step-title">Compute \\(s^{-1}\\)</span>
+    </div>
+    <p class="math-formula">Find the modular inverse of s using the Extended Euclidean Algorithm</p>
+    <div class="math-block">
+      <span class="math-label">Goal: find \\(s^{-1}\\) such that \\(s \\cdot s^{-1} \\equiv 1 \\pmod{n}\\)</span>
+      <span class="math-line"><span class="c-s">s</span>⁻¹ <span class="c-eq">=</span> modInverse(<span class="c-s">${state.s}</span>, <span class="c-n">${ORDER_N}</span>)</span>
+    </div>
+    <div style="margin:0.4rem 0;font-size:0.78rem;font-weight:600;color:var(--midnight)">Extended Euclidean Algorithm steps:</div>
+    ${eeaHtml}
+    <div class="math-block" style="border-color:var(--success)">
+      <span class="math-label">Result</span>
+      <span class="math-line"><span class="c-s">s</span>⁻¹ <span class="c-eq">=</span> <span class="c-result">${state.s_inv}</span></span>
+      <span class="math-line sub-comp final"><strong>Verify:</strong> <span class="c-s">${state.s}</span> × <span class="c-result">${state.s_inv}</span> = ${state.s * state.s_inv} ≡ <span class="c-check">${check} (mod ${ORDER_N}) ✓</span></span>
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showStep3() {
+  state.u1 = mod(state.z * state.s_inv, ORDER_N);
+  state.u2 = mod(state.r * state.s_inv, ORDER_N);
+
+  const raw_u1 = state.z * state.s_inv;
+  const raw_u2 = state.r * state.s_inv;
+
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">3</span>
+      <span class="step-title">Compute \\(u_1\\) and \\(u_2\\)</span>
+    </div>
+    <p class="math-formula">Scale the message hash and r by the inverse of s</p>
+    <div class="math-block">
+      <span class="math-label">\\(u_1 = z \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">u₁ <span class="c-eq">=</span> <span class="c-hash">${state.z}</span> <span class="c-op">×</span> <span class="c-result">${state.s_inv}</span> <span class="c-eq">=</span> ${raw_u1}${raw_u1 >= ORDER_N ? ` <span class="c-op">≡</span> <span class="c-u1g">${state.u1}</span> <span class="c-dim">(mod ${ORDER_N})</span>` : ` <span class="c-eq">=</span> <span class="c-u1g">${state.u1}</span>`}</span>
+    </div>
+    <div class="math-block">
+      <span class="math-label">\\(u_2 = r \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">u₂ <span class="c-eq">=</span> <span class="c-r">${state.r}</span> <span class="c-op">×</span> <span class="c-result">${state.s_inv}</span> <span class="c-eq">=</span> ${raw_u2}${raw_u2 >= ORDER_N ? ` <span class="c-op">≡</span> <span class="c-u2q">${state.u2}</span> <span class="c-dim">(mod ${ORDER_N})</span>` : ` <span class="c-eq">=</span> <span class="c-u2q">${state.u2}</span>`}</span>
+    </div>
+    <div style="display:flex;gap:1rem;margin-top:0.4rem">
+      <div style="flex:1;text-align:center;padding:0.5rem;background:rgba(230,130,20,0.08);border-radius:6px;border:1px solid rgba(230,130,20,0.2)">
+        <div style="font-size:0.7rem;color:var(--warm-gray);text-transform:uppercase;font-weight:600">u₁</div>
+        <div style="font-size:1.4rem;font-weight:800;color:var(--scriptsig-orange);font-family:'Courier New',monospace">${state.u1}</div>
+      </div>
+      <div style="flex:1;text-align:center;padding:0.5rem;background:rgba(128,0,200,0.06);border-radius:6px;border:1px solid rgba(128,0,200,0.15)">
+        <div style="font-size:0.7rem;color:var(--warm-gray);text-transform:uppercase;font-weight:600">u₂</div>
+        <div style="font-size:1.4rem;font-weight:800;color:var(--witness-violet);font-family:'Courier New',monospace">${state.u2}</div>
+      </div>
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showStep4() {
+  state.u1G = scalarMult(state.u1, GEN);
+  state.u2Q = scalarMult(state.u2, state.Q);
+  state.Rprime = pointAdd(state.u1G, state.u2Q);
+
+  // Trace u1*G
+  const trace1 = scalarMultTraced(state.u1, GEN, 'G');
+  const trace2 = scalarMultTraced(state.u2, state.Q, 'Q');
+
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">4</span>
+      <span class="step-title">Compute \\(R' = u_1 G + u_2 Q\\)</span>
+    </div>
+    <p class="math-formula">This is the key step — reconstruct a point using only public information</p>
+    <div class="math-block">
+      <span class="math-label">\\(u_1 \\cdot G\\) — scalar multiply u₁ by the generator</span>
+      <span class="math-line"><span class="c-u1g">${state.u1}</span> <span class="c-op">×</span> <span class="c-gen">G(${GEN[0]}, ${GEN[1]})</span> <span class="c-eq">=</span> <span class="c-u1g">(${state.u1G[0]}, ${state.u1G[1]})</span></span>
+      ${renderScalarTrace(trace1, state.u1, 'G')}
+    </div>
+    <div class="math-block">
+      <span class="math-label">\\(u_2 \\cdot Q\\) — scalar multiply u₂ by the public key</span>
+      <span class="math-line"><span class="c-u2q">${state.u2}</span> <span class="c-op">×</span> <span class="c-pub">Q(${state.Q[0]}, ${state.Q[1]})</span> <span class="c-eq">=</span> <span class="c-u2q">(${state.u2Q[0]}, ${state.u2Q[1]})</span></span>
+      ${renderScalarTrace(trace2, state.u2, 'Q')}
+    </div>
+    <div class="math-block" style="border-color:var(--danger);border-width:2px">
+      <span class="math-label">\\(R' = u_1 G + u_2 Q\\) — add the two results</span>
+      <span class="math-line"><span style="font-weight:700">R'</span> <span class="c-eq">=</span> <span class="c-u1g">(${state.u1G[0]}, ${state.u1G[1]})</span> <span class="c-op">+</span> <span class="c-u2q">(${state.u2Q[0]}, ${state.u2Q[1]})</span></span>
+      <span class="math-line sub-comp final"><span class="c-rprime" style="font-size:1.1em">R' = (${state.Rprime[0]}, ${state.Rprime[1]})</span></span>
+    </div>
+    <div class="callout callout-bitcoin" style="margin-top:0.5rem">
+      <strong>Look at the canvas</strong> — you can see all the points: <span class="c-gen">G</span> (green),
+      <span class="c-pub">Q</span> (blue), <span class="c-u1g">u₁G</span> (orange),
+      <span class="c-u2q">u₂Q</span> (purple), and <span class="c-rprime">R'</span> (red).
+      The arrows show the addition: R' = u₁G + u₂Q.
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function renderScalarTrace(trace, k, label) {
+  if (!trace.steps || trace.steps.length === 0) return '';
+  const binary = mod(k, ORDER_N).toString(2);
+  let html = `<div style="font-size:0.72rem;color:var(--warm-gray);margin-top:0.3rem;font-family:'Courier New',monospace">`;
+  html += `${k} = ${binary}₂ (${binary.length} bits) — double-and-add:`;
+  html += `</div><div style="font-size:0.72rem;margin-top:0.2rem">`;
+  for (const step of trace.steps) {
+    if (step.type === 'add') {
+      const arrow = step.before
+        ? `(${step.before[0]},${step.before[1]}) + (${step.addend[0]},${step.addend[1]})`
+        : `= (${step.addend[0]},${step.addend[1]})`;
+      html += `<div style="padding:1px 0 1px 0.5rem;color:var(--success);font-family:monospace">bit ${step.bitPos}=1 → add: ${arrow} → (${step.after[0]}, ${step.after[1]})</div>`;
+    } else if (step.type === 'skip') {
+      html += `<div style="padding:1px 0 1px 0.5rem;color:#bbb;font-family:monospace;font-size:0.68rem">bit ${step.bitPos}=0 → skip</div>`;
+    }
+  }
+  html += '</div>';
+  return html;
+}
+
+function showStep5() {
+  const xRprime = state.Rprime[0];
+  const xModN = xRprime % ORDER_N;
+  const isValid = xModN === state.r;
+
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">5</span>
+      <span class="step-title">The Final Check</span>
+    </div>
+    <p class="math-formula">Does the x-coordinate of R' match the r from the signature?</p>
+    <div class="math-block">
+      <span class="math-label">Extract x-coordinate of R'</span>
+      <span class="math-line">x<sub>R'</sub> <span class="c-eq">=</span> <span class="c-rprime">${xRprime}</span></span>
+      <span class="math-line">x<sub>R'</sub> <span class="c-op">mod</span> <span class="c-n">n</span> <span class="c-eq">=</span> ${xRprime} <span class="c-op">mod</span> <span class="c-n">${ORDER_N}</span> <span class="c-eq">=</span> <strong>${xModN}</strong></span>
+    </div>
+
+    <div class="compare-box">
+      <div>
+        <div style="font-size:0.65rem;color:var(--warm-gray);text-transform:uppercase;font-weight:600;margin-bottom:2px">x<sub>R'</sub> mod n</div>
+        <div class="compare-val" style="color:var(--danger);font-size:1.4rem">${xModN}</div>
+      </div>
+      <div class="compare-op">${isValid ? '=' : '≠'}</div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--warm-gray);text-transform:uppercase;font-weight:600;margin-bottom:2px">r</div>
+        <div class="compare-val" style="color:var(--version-blue);font-size:1.4rem">${state.r}</div>
+      </div>
+      <div class="compare-result ${isValid ? 'match' : 'mismatch'}">${isValid ? '✓ MATCH' : '✗ NO MATCH'}</div>
+    </div>
+
+    <div class="valid-banner ${isValid ? 'valid glow-valid' : 'invalid'}">
+      <div class="banner-icon">${isValid ? '✅' : '❌'}</div>
+      <div class="banner-text">${isValid ? 'SIGNATURE VALID' : 'SIGNATURE INVALID'}</div>
+    </div>
+
+    <div class="callout ${isValid ? 'callout-success' : ''}" style="margin-top:0.6rem">
+      ${isValid ? `
+        <strong>Why does this work?</strong> R' reconstructed the same point \\(R = kG\\) that the signer
+        created with their secret nonce \\(k\\). The x-coordinates match because the algebra guarantees it:
+        \\(s^{-1}(zG + rQ) = s^{-1}(zG + rdG) = s^{-1}(z + rd)G = kG = R\\).
+        <br><br>
+        <strong>Key insight:</strong> The verifier never learned \\(d\\) (private key) or \\(k\\) (nonce).
+        They only used \\(Q\\) (public key), \\(z\\) (message hash), and \\((r, s)\\) (signature).
+        Yet the match proves the signer knew \\(d\\).
+      ` : `
+        <strong>Invalid signature.</strong> The x-coordinate of R' doesn't match r, meaning this signature
+        was not created by the holder of the private key corresponding to Q, or the message was different,
+        or the signature was corrupted.
+      `}
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+// ═══════════════════════════════════════════════
+//  REAL TX STEPS (illustrative)
+// ═══════════════════════════════════════════════
+
+function showStep1Real(parsed) {
+  const container = document.getElementById('steps-container');
+  container.innerHTML = '';
+
+  // Build color-coded DER display
+  let colorHtml = '';
+  colorHtml += `<span class="der-byte der-seq">${parsed.seqTag}</span> `;
+  colorHtml += `<span class="der-byte der-len">${parsed.totalLen.toString(16).padStart(2,'0')}</span> `;
+  colorHtml += `<span class="der-byte der-int">${parsed.intTagR}</span> `;
+  colorHtml += `<span class="der-byte der-rlen">${parsed.rLen.toString(16).padStart(2,'0')}</span> `;
+  for (let i = 0; i < parsed.rHex.length; i += 2) {
+    colorHtml += `<span class="der-byte der-rval">${parsed.rHex.substr(i, 2)}</span> `;
+  }
+  colorHtml += `<span class="der-byte der-int">${parsed.intTagS}</span> `;
+  colorHtml += `<span class="der-byte der-slen">${parsed.sLen.toString(16).padStart(2,'0')}</span> `;
+  for (let i = 0; i < parsed.sHex.length; i += 2) {
+    colorHtml += `<span class="der-byte der-sval">${parsed.sHex.substr(i, 2)}</span> `;
+  }
+  if (parsed.sighashByte) {
+    colorHtml += `<span class="der-byte der-sighash">${parsed.sighashByte}</span>`;
+  }
+
+  // Truncate long hex for display
+  const trunc = (hex) => hex.length > 24 ? hex.substr(0, 12) + '…' + hex.substr(-12) : hex;
+
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">1</span>
+      <span class="step-title">Extract the Pieces</span>
+    </div>
+    <p style="font-size:0.8rem;color:var(--warm-gray);margin-bottom:0.5rem">
+      Parse the DER-encoded signature from the transaction's scriptSig to extract \\(r\\) and \\(s\\).
+    </p>
+    <div class="der-hex" style="font-size:0.78rem;margin-bottom:0.5rem">${colorHtml}</div>
+    <div class="math-block">
+      <span class="math-label">Extracted values (256-bit integers)</span>
+      <span class="math-line"><span class="c-r">r</span> <span class="c-eq">=</span> <span class="c-r" style="font-size:0.72rem;word-break:break-all">0x${parsed.rHex}</span></span>
+      <span class="math-line"><span class="c-s">s</span> <span class="c-eq">=</span> <span class="c-s" style="font-size:0.72rem;word-break:break-all">0x${parsed.sHex}</span></span>
+      <span class="math-line"><span class="c-pub">Q</span> <span class="c-eq">=</span> <span class="c-pub" style="font-size:0.72rem;word-break:break-all">${parsed.pubkeyHex ? '0x' + parsed.pubkeyHex : '(from scriptPubKey)'}</span></span>
+      <span class="math-line"><span class="c-hash">z</span> <span class="c-eq">=</span> <span class="c-dim">SHA256d(sighash preimage) — computed by the node</span></span>
+      <span class="math-line"><span class="c-n">n</span> <span class="c-eq">=</span> <span class="c-dim" style="font-size:0.72rem">0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141</span></span>
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+}
+
+function showStep2Real() {
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">2</span>
+      <span class="step-title">Compute \\(s^{-1}\\)</span>
+    </div>
+    <p class="math-formula">Find the modular inverse of s modulo the curve order n</p>
+    <div class="math-block">
+      <span class="math-line"><span class="c-s">s</span>⁻¹ <span class="c-eq">=</span> modInverse(<span class="c-s">s</span>, <span class="c-n">n</span>)</span>
+      <span class="math-line sub-comp"><span class="c-dim">Uses the Extended Euclidean Algorithm or Fermat's Little Theorem:</span></span>
+      <span class="math-line sub-comp"><span class="c-dim">\\(s^{-1} = s^{n-2} \\bmod n\\) &nbsp;(since n is prime)</span></span>
+      <span class="math-line sub-comp final"><strong>Verify:</strong> \\(s \\cdot s^{-1} \\equiv 1 \\pmod{n}\\) <span class="c-check">✓</span></span>
+    </div>
+    <div class="callout">
+      With 256-bit numbers, this requires modular exponentiation. Every Bitcoin full node performs this
+      for every signature it verifies — billions of times across the blockchain's history.
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showStep3Real() {
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">3</span>
+      <span class="step-title">Compute \\(u_1\\) and \\(u_2\\)</span>
+    </div>
+    <div class="math-block">
+      <span class="math-label">\\(u_1 = z \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">Multiply the 256-bit message hash by \\(s^{-1}\\), reduce mod n</span>
+    </div>
+    <div class="math-block">
+      <span class="math-label">\\(u_2 = r \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">Multiply the 256-bit r value by \\(s^{-1}\\), reduce mod n</span>
+    </div>
+    <div class="callout callout-bitcoin">
+      Both \\(u_1\\) and \\(u_2\\) are 256-bit scalars. They determine how many times to "multiply"
+      the generator point \\(G\\) and the public key \\(Q\\) in the next step.
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showStep4Real() {
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">4</span>
+      <span class="step-title">Compute \\(R' = u_1 G + u_2 Q\\)</span>
+    </div>
+    <p class="math-formula">Two scalar multiplications on secp256k1, then one point addition</p>
+    <div class="math-block">
+      <span class="math-line"><span class="c-u1g">u₁ · G</span> <span class="c-dim">— 256 double-and-add iterations on the generator point</span></span>
+      <span class="math-line"><span class="c-u2q">u₂ · Q</span> <span class="c-dim">— 256 double-and-add iterations on the public key</span></span>
+      <span class="math-line sub-comp final"><strong>R'</strong> = u₁G + u₂Q <span class="c-dim">— final point addition</span></span>
+    </div>
+    <div class="callout">
+      <strong>This is the most computationally expensive step.</strong> Each scalar multiplication involves ~256
+      point doublings and ~128 point additions on the secp256k1 curve. Modern CPUs with optimized libraries
+      (like libsecp256k1) can do this in under a millisecond.
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showStep5Real() {
+  const container = document.getElementById('steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">5</span>
+      <span class="step-title">The Final Check</span>
+    </div>
+    <p class="math-formula">Compare x-coordinate of R' with r from the signature</p>
+    <div class="math-block">
+      <span class="math-line">x<sub>R'</sub> mod n <span class="c-eq">==</span> r <span class="c-dim">?</span></span>
+    </div>
+    <div class="valid-banner valid glow-valid">
+      <div class="banner-icon">✅</div>
+      <div class="banner-text">SIGNATURE VALID</div>
+      <div style="font-size:0.8rem;font-weight:400;margin-top:0.3rem;opacity:0.8">
+        (This transaction was confirmed in block 170 — the first-ever Bitcoin transfer!)
+      </div>
+    </div>
+    <div class="callout callout-success" style="margin-top:0.6rem">
+      <strong>The algebra proves it.</strong> If \\(R'.x \\bmod n = r\\), the signature is valid.
+      This means the person who created the signature knew the private key corresponding to Q,
+      without ever revealing that private key. This is the magic of ECDSA.
+    </div>
+  `;
+  container.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+// ═══════════════════════════════════════════════
+//  STEP 6: Connection to Bitcoin (shared)
+// ═══════════════════════════════════════════════
+
+function showStep6() {
+  const panel = document.getElementById('bitcoin-panel');
+  panel.classList.remove('hidden');
+  const body = document.getElementById('bitcoin-body');
+
+  body.innerHTML = `
+    <div class="callout callout-bitcoin" style="margin-top:0;margin-bottom:0.8rem">
+      In a real Bitcoin transaction, this is exactly what <strong>OP_CHECKSIG</strong> does.
+      Every full node performs this verification for every input of every transaction in every block.
+    </div>
+
+    <div style="font-size:0.82rem;font-weight:700;color:var(--midnight);margin-bottom:0.5rem">The OP_CHECKSIG Pipeline:</div>
+
+    <div class="pipeline" style="margin-bottom:0.6rem">
+      <div class="pipe-step" style="border-color:var(--scriptsig-orange);color:var(--scriptsig-orange)">scriptSig</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">extract (<span class="c-r">r</span>, <span class="c-s">s</span>)</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--version-blue)">scriptPubKey</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">extract <span class="c-pub">Q</span></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">build sighash<br>preimage</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--witness-violet);color:var(--witness-violet)">SHA-256d</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--witness-violet)"><span class="c-hash">z</span></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--bitcoin);background:rgba(247,147,26,0.06)">verify(r, s, Q, z)</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--success);color:var(--success);font-weight:800">TRUE / FALSE</div>
+    </div>
+
+    <div class="math-block" style="font-size:0.78rem;background:rgba(25,25,112,0.03)">
+      <span class="math-label">The verification algorithm (what every node runs)</span>
+      <span class="math-line"><span class="c-dim">1.</span> Parse DER signature → extract <span class="c-r">r</span>, <span class="c-s">s</span></span>
+      <span class="math-line"><span class="c-dim">2.</span> Check: <span class="c-r">r</span>, <span class="c-s">s</span> ∈ [1, n−1]</span>
+      <span class="math-line"><span class="c-dim">3.</span> Compute <span class="c-s">s</span>⁻¹ = modInverse(<span class="c-s">s</span>, n)</span>
+      <span class="math-line"><span class="c-dim">4.</span> u₁ = <span class="c-hash">z</span> · <span class="c-s">s</span>⁻¹ mod n</span>
+      <span class="math-line"><span class="c-dim">5.</span> u₂ = <span class="c-r">r</span> · <span class="c-s">s</span>⁻¹ mod n</span>
+      <span class="math-line"><span class="c-dim">6.</span> R' = u₁·<span class="c-gen">G</span> + u₂·<span class="c-pub">Q</span></span>
+      <span class="math-line"><span class="c-dim">7.</span> Check: R'.x mod n <span class="c-eq">==</span> <span class="c-r">r</span> → <span class="c-check">VALID</span></span>
+    </div>
+
+    <div class="callout" style="margin-top:0.6rem">
+      <strong>Scale of verification:</strong> As of 2024, the Bitcoin blockchain contains over
+      <strong>900 million</strong> transactions, each with one or more inputs that required this exact
+      verification. Every full node that syncs the chain re-checks every single one. This is what
+      "don't trust, verify" means — every node independently confirms every signature.
+    </div>
+
+    <div class="callout callout-bitcoin" style="margin-top:0.3rem">
+      <strong>The ECDSA Signing Lab</strong> showed you how a signer creates \\((r, s)\\) from their
+      private key \\(d\\) and nonce \\(k\\). This <strong>Transaction Validator</strong> showed you
+      how anyone can verify that signature using only public information. Together, they complete
+      the picture of how Bitcoin transactions are authorized.
+    </div>
+  `;
+
+  renderMath(body);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ═══════════════════════════════════════════════
+//  DUAL-PANEL REAL TX MODE
+//  Left: Block 170 actual hex values
+//  Right: Demo curve mirror (synced steps)
+// ═══════════════════════════════════════════════
+
+// Pre-computed Block 170 values (Satoshi → Hal Finney, txid f4184fc5...)
+const BLOCK170 = {
+  r_hex:    '4e45e169 32b8af51 4961a1d3 a1a25fdf 3f4f7732 e9d624c6 c61548ab 5fb8cd41',
+  s_hex:    '181522ec 8eca07de 4860a4ac dd12909d 831cc56c bbac4622 082221a8 768d1d09',
+  qx_hex:   '11db93e1 dcdb8a01 6b49840f 8c53bc1e b68a382e 97b1482e cad7b148 a6909a5c',
+  qy_hex:   'b2e0eadd fb84ccf9 744464f8 2e160bfa 9b8b64f9 d4c03f99 9b8643f6 56b412a3',
+  z_hex:    '7a05c614 5f10101e 9d632549 4245adf1 297d80f8 f38d4d57 6d57cdba 220bcb19',
+  n_hex:    'FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE BAAEDCE6 AF48A03B BFD25E8C D0364141',
+  sinv_hex: 'b878a22f 43bd6109 defe6035 5481ce6c 1e7e8399 c425dafa 13e54629 69f42993',
+  u1_hex:   '9a161d00 bc2a3dd1 c21b7bbb a50a8a03 b4bc42b1 67e22b6f c0451987 d6b0e8b3',
+  u2_hex:   'be7dca97 d9691232 af826a8a 1b3d3a89 36cfbcf3 a0ef20f5 8d37886c 4fae2630',
+  rpx_hex:  '4e45e169 32b8af51 4961a1d3 a1a25fdf 3f4f7732 e9d624c6 c61548ab 5fb8cd41',
+  rpy_hex:  'b88c0b10 3e5c1577 35ce5ee4 2e610402 93dc0f35 0c84e6e4 a1668daa be89cc29',
+  der_hex:  '30 44 02 20 4e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd41 02 20 181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d09 01',
+};
+
+// Dual-panel state (separate from the main state to not corrupt demo mode)
+let dualState = {
+  step: 0,
+  // Demo curve values for the mirror (use the preset d=23 scenario)
+  d: 23, k: 17, z: 42,
+  Q: null, r: null, s: null,
+  s_inv: null, u1: null, u2: null,
+  u1G: null, u2Q: null, Rprime: null,
+};
+
+function initDualDemoValues() {
+  dualState.Q = scalarMult(23, GEN);
+  const R = scalarMult(17, GEN);
+  dualState.r = R[0] % ORDER_N;
+  const k_inv = modInverse(17, ORDER_N);
+  dualState.s = mod(k_inv * mod(dualState.z + dualState.r * 23, ORDER_N), ORDER_N);
+}
+
+// Mirror canvas rendering
+let mirrorCanvas, mirrorCtx;
+function initMirrorCanvas() {
+  mirrorCanvas = document.getElementById('mirror-canvas');
+  if (!mirrorCanvas) return;
+  mirrorCtx = mirrorCanvas.getContext('2d');
+}
+
+function mirrorCanvasX(x) { return 35 + (x / (FIELD_P - 1)) * (mirrorCanvas.width - 70); }
+function mirrorCanvasY(y) { return mirrorCanvas.height - 35 - (y / (FIELD_P - 1)) * (mirrorCanvas.height - 70); }
+
+function drawMirrorCurve() {
+  if (!mirrorCtx) initMirrorCanvas();
+  if (!mirrorCtx) return;
+  const w = mirrorCanvas.width, h = mirrorCanvas.height;
+  mirrorCtx.clearRect(0, 0, w, h);
+  const grad = mirrorCtx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#0f0f23');
+  grad.addColorStop(1, '#1a1a2e');
+  mirrorCtx.fillStyle = grad;
+  mirrorCtx.fillRect(0, 0, w, h);
+  // Grid
+  mirrorCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+  mirrorCtx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const v = Math.round((FIELD_P - 1) * i / 5);
+    const cx_ = mirrorCanvasX(v), cy_ = mirrorCanvasY(v);
+    mirrorCtx.beginPath(); mirrorCtx.moveTo(cx_, 30); mirrorCtx.lineTo(cx_, h - 30); mirrorCtx.stroke();
+    mirrorCtx.beginPath(); mirrorCtx.moveTo(30, cy_); mirrorCtx.lineTo(w - 30, cy_); mirrorCtx.stroke();
+  }
+  // All curve points
+  for (const [px, py] of ALL_POINTS) {
+    mirrorCtx.beginPath();
+    mirrorCtx.arc(mirrorCanvasX(px), mirrorCanvasY(py), 3, 0, Math.PI * 2);
+    mirrorCtx.fillStyle = 'rgba(255,255,255,0.15)';
+    mirrorCtx.fill();
+  }
+  // Special points
+  drawMirrorPoint(GEN, '#28a745', 6, 'G');
+  if (dualState.Q) drawMirrorPoint(dualState.Q, '#2962ff', 6, 'Q');
+  if (dualState.u1G && dualState.step >= 4) {
+    drawMirrorPoint(dualState.u1G, '#e68214', 5, 'u₁G');
+    drawMirrorArrow(GEN, dualState.u1G, '#e68214', true);
+  }
+  if (dualState.u2Q && dualState.step >= 4) {
+    drawMirrorPoint(dualState.u2Q, '#8000c8', 5, 'u₂Q');
+    if (dualState.Q) drawMirrorArrow(dualState.Q, dualState.u2Q, '#8000c8', true);
+  }
+  if (dualState.Rprime && dualState.step >= 4) {
+    if (dualState.u1G) drawMirrorArrow(dualState.u1G, dualState.Rprime, '#dc3545', false);
+    if (dualState.u2Q) drawMirrorArrow(dualState.u2Q, dualState.Rprime, '#dc3545', false);
+    drawMirrorPoint(dualState.Rprime, '#dc3545', 7, "R'");
+  }
+}
+
+function drawMirrorPoint(pt, color, radius, label) {
+  if (!pt || !mirrorCtx) return;
+  const cx_ = mirrorCanvasX(pt[0]), cy_ = mirrorCanvasY(pt[1]);
+  const glow = mirrorCtx.createRadialGradient(cx_, cy_, 0, cx_, cy_, radius * 2.5);
+  glow.addColorStop(0, color + '50');
+  glow.addColorStop(1, color + '00');
+  mirrorCtx.fillStyle = glow;
+  mirrorCtx.beginPath(); mirrorCtx.arc(cx_, cy_, radius * 2.5, 0, Math.PI * 2); mirrorCtx.fill();
+  mirrorCtx.beginPath(); mirrorCtx.arc(cx_, cy_, radius, 0, Math.PI * 2);
+  mirrorCtx.fillStyle = color; mirrorCtx.fill();
+  mirrorCtx.strokeStyle = '#fff'; mirrorCtx.lineWidth = 1.5; mirrorCtx.stroke();
+  if (label) {
+    mirrorCtx.font = 'bold 13px "Inter", sans-serif';
+    mirrorCtx.fillStyle = color;
+    mirrorCtx.textAlign = 'left';
+    mirrorCtx.fillText(label, cx_ + radius + 4, cy_ - radius - 1);
+    mirrorCtx.font = '10px "Courier New", monospace';
+    mirrorCtx.fillStyle = 'rgba(255,255,255,0.4)';
+    mirrorCtx.fillText(`(${pt[0]},${pt[1]})`, cx_ + radius + 4, cy_ - radius + 11);
+  }
+}
+
+function drawMirrorArrow(from, to, color, dashed) {
+  if (!from || !to || !mirrorCtx) return;
+  const x1 = mirrorCanvasX(from[0]), y1 = mirrorCanvasY(from[1]);
+  const x2 = mirrorCanvasX(to[0]), y2 = mirrorCanvasY(to[1]);
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len < 5) return;
+  const m = 10;
+  const sx = x1 + (dx/len)*m, sy = y1 + (dy/len)*m;
+  const ex = x2 - (dx/len)*m, ey = y2 - (dy/len)*m;
+  mirrorCtx.save();
+  mirrorCtx.strokeStyle = color;
+  mirrorCtx.lineWidth = 1.5;
+  mirrorCtx.globalAlpha = 0.6;
+  if (dashed) mirrorCtx.setLineDash([5, 3]);
+  mirrorCtx.beginPath(); mirrorCtx.moveTo(sx, sy); mirrorCtx.lineTo(ex, ey); mirrorCtx.stroke();
+  const angle = Math.atan2(ey - sy, ex - sx);
+  mirrorCtx.setLineDash([]);
+  mirrorCtx.beginPath();
+  mirrorCtx.moveTo(ex, ey);
+  mirrorCtx.lineTo(ex - 8 * Math.cos(angle - 0.4), ey - 8 * Math.sin(angle - 0.4));
+  mirrorCtx.moveTo(ex, ey);
+  mirrorCtx.lineTo(ex - 8 * Math.cos(angle + 0.4), ey - 8 * Math.sin(angle + 0.4));
+  mirrorCtx.stroke();
+  mirrorCtx.restore();
+}
+
+// ═══ Begin dual verification ═══
+function beginDualVerification() {
+  initDualDemoValues();
+  initMirrorCanvas();
+  dualState.step = 1;
+  dualState.s_inv = null; dualState.u1 = null; dualState.u2 = null;
+  dualState.u1G = null; dualState.u2Q = null; dualState.Rprime = null;
+  document.getElementById('real-steps-container').innerHTML = '';
+  document.getElementById('mirror-steps-container').innerHTML = '';
+  document.getElementById('real-next-btn-area').classList.remove('hidden');
+  document.getElementById('bitcoin-panel').classList.add('hidden');
+  showDualStep1();
+  updateDualNextButton();
+  drawMirrorCurve();
+}
+
+function nextStepDual() {
+  dualState.step++;
+  if (dualState.step === 2) { showDualStep2(); showMirrorStep2(); }
+  else if (dualState.step === 3) { showDualStep3(); showMirrorStep3(); }
+  else if (dualState.step === 4) { showDualStep4(); showMirrorStep4(); }
+  else if (dualState.step === 5) { showDualStep5(); showMirrorStep5(); }
+  else if (dualState.step === 6) { showDualStep6(); }
+  updateDualNextButton();
+  markDualPreviousDone();
+  drawMirrorCurve();
+}
+
+function updateDualNextButton() {
+  const btn = document.getElementById('btn-real-next');
+  const area = document.getElementById('real-next-btn-area');
+  if (dualState.step === 1) { btn.innerHTML = 'Compute s⁻¹ →'; }
+  else if (dualState.step === 2) { btn.innerHTML = 'Compute u₁ and u₂ →'; }
+  else if (dualState.step === 3) { btn.innerHTML = "Compute R' = u₁G + u₂Q →"; }
+  else if (dualState.step === 4) { btn.innerHTML = '✅ The Final Check →'; btn.className = 'btn btn-success'; }
+  else if (dualState.step === 5) { btn.innerHTML = '🔗 Connection to Bitcoin →'; btn.className = 'btn btn-primary'; }
+  else { area.classList.add('hidden'); }
+}
+
+function markDualPreviousDone() {
+  document.querySelectorAll('#real-steps-container .step-badge.active, #mirror-steps-container .step-badge.active').forEach(b => {
+    b.classList.remove('active'); b.classList.add('done');
+  });
+}
+
+// Helper to format hex with 8-byte groups
+function fmtHex(hex) { return hex.replace(/\s/g, '').replace(/(.{8})/g, '$1 ').trim(); }
+
+// ═══ DUAL STEP 1 — The Pieces ═══
+function showDualStep1() {
+  const c = document.getElementById('real-steps-container');
+  c.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">1</span>
+      <span class="step-title">Extract the Pieces</span>
+    </div>
+    <p style="font-size:0.8rem;color:var(--warm-gray);margin-bottom:0.5rem">
+      The verifier extracts the signature, public key, and sighash from Block 170's first-ever person-to-person transaction.
+    </p>
+
+    <div class="hex-label">DER Signature (71 bytes)</div>
+    <div class="hex-value" style="border-left-color:var(--midnight)">
+      <span style="color:var(--midnight);font-weight:900">30 44 02 20</span>
+      <span style="color:var(--version-blue)">${BLOCK170.r_hex.replace(/ /g,'').replace(/(.{2})/g,'$1 ').trim()}</span>
+      <span style="color:var(--midnight);font-weight:900">02 20</span>
+      <span style="color:var(--value-gold)">${BLOCK170.s_hex.replace(/ /g,'').replace(/(.{2})/g,'$1 ').trim()}</span>
+      <span style="color:var(--danger);font-weight:900">01</span>
+    </div>
+
+    <div class="hex-label">r (32 bytes)</div>
+    <div class="hex-value hex-r">${BLOCK170.r_hex}</div>
+
+    <div class="hex-label">s (32 bytes)</div>
+    <div class="hex-value hex-s">${BLOCK170.s_hex}</div>
+
+    <div class="hex-label">Sighash type</div>
+    <div class="hex-value hex-sighash" style="font-size:0.88rem">0x01 <span style="color:var(--warm-gray);font-weight:400;font-size:0.78rem">(SIGHASH_ALL — signs all inputs and outputs)</span></div>
+
+    <div class="hex-label">Public Key Q (65 bytes, uncompressed 04‖x‖y)</div>
+    <div class="hex-value hex-q">
+      <span style="font-weight:400;color:var(--warm-gray)">x =</span> ${BLOCK170.qx_hex}<br>
+      <span style="font-weight:400;color:var(--warm-gray)">y =</span> ${BLOCK170.qy_hex}
+    </div>
+
+    <div class="hex-label">Sighash z = SHA256d(sighash preimage)</div>
+    <div class="hex-value hex-z">${BLOCK170.z_hex}</div>
+
+    <div class="hex-label">Curve order n</div>
+    <div class="hex-value hex-n">${BLOCK170.n_hex}</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+
+  // Mirror step 1
+  showMirrorStep1();
+}
+
+function showMirrorStep1() {
+  const c = document.getElementById('mirror-steps-container');
+  c.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.style.padding = '0.6rem 0.8rem';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">1</span>
+      <span class="step-title" style="font-size:0.82rem">Extract the Pieces</span>
+    </div>
+    <div class="math-block" style="font-size:0.78rem">
+      <span class="math-line"><span class="c-r">r</span> = <span class="c-r">${dualState.r}</span></span>
+      <span class="math-line"><span class="c-s">s</span> = <span class="c-s">${dualState.s}</span></span>
+      <span class="math-line"><span class="c-pub">Q</span> = <span class="c-pub">(${dualState.Q[0]}, ${dualState.Q[1]})</span></span>
+      <span class="math-line"><span class="c-hash">z</span> = <span class="c-hash">${dualState.z}</span></span>
+      <span class="math-line"><span class="c-n">n</span> = <span class="c-n">${ORDER_N}</span></span>
+    </div>
+    <div class="hex-note">Same structure, verifiable numbers</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+}
+
+// ═══ DUAL STEP 2 — Compute s⁻¹ ═══
+function showDualStep2() {
+  const c = document.getElementById('real-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">2</span>
+      <span class="step-title">Compute \\(s^{-1}\\)</span>
+    </div>
+    <p class="math-formula">Find the modular inverse of s using the Extended Euclidean Algorithm on 256-bit integers.</p>
+    <div class="callout" style="margin:0.4rem 0">
+      Bitcoin Core computes \\(s^{-1}\\) such that \\(s \\cdot s^{-1} \\equiv 1 \\pmod{n}\\). With 256-bit numbers,
+      this uses either the Extended Euclidean Algorithm or Fermat's Little Theorem: \\(s^{-1} = s^{n-2} \\bmod n\\).
+    </div>
+
+    <div class="hex-label">s⁻¹ (32 bytes)</div>
+    <div class="hex-value hex-sinv">${BLOCK170.sinv_hex}</div>
+
+    <div class="hex-note">The demo curve on the right proves this step works with numbers you can verify by hand.</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showMirrorStep2() {
+  dualState.s_inv = modInverse(dualState.s, ORDER_N);
+  const check = mod(dualState.s * dualState.s_inv, ORDER_N);
+  const c = document.getElementById('mirror-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.style.padding = '0.6rem 0.8rem';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">2</span>
+      <span class="step-title" style="font-size:0.82rem">Compute s⁻¹</span>
+    </div>
+    <div class="math-block" style="font-size:0.78rem">
+      <span class="math-line"><span class="c-s">s</span>⁻¹ = modInverse(<span class="c-s">${dualState.s}</span>, <span class="c-n">${ORDER_N}</span>) = <span class="c-result">${dualState.s_inv}</span></span>
+      <span class="math-line sub-comp final"><strong>Verify:</strong> <span class="c-s">${dualState.s}</span> × <span class="c-result">${dualState.s_inv}</span> ≡ <span class="c-check">${check} (mod ${ORDER_N}) ✓</span></span>
+    </div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+}
+
+// ═══ DUAL STEP 3 — Compute u₁ and u₂ ═══
+function showDualStep3() {
+  const c = document.getElementById('real-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">3</span>
+      <span class="step-title">Compute \\(u_1\\) and \\(u_2\\)</span>
+    </div>
+    <div class="math-block" style="font-size:0.82rem">
+      <span class="math-label">\\(u_1 = z \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">Multiply the 256-bit sighash by s⁻¹, reduce mod n</span>
+    </div>
+    <div class="hex-label">u₁ (32 bytes)</div>
+    <div class="hex-value hex-u1">${BLOCK170.u1_hex}</div>
+
+    <div class="math-block" style="font-size:0.82rem">
+      <span class="math-label">\\(u_2 = r \\cdot s^{-1} \\pmod{n}\\)</span>
+      <span class="math-line">Multiply the 256-bit r by s⁻¹, reduce mod n</span>
+    </div>
+    <div class="hex-label">u₂ (32 bytes)</div>
+    <div class="hex-value hex-u2">${BLOCK170.u2_hex}</div>
+
+    <div class="hex-note">Both are 256-bit modular multiplications — a few microseconds on modern hardware.</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showMirrorStep3() {
+  dualState.u1 = mod(dualState.z * dualState.s_inv, ORDER_N);
+  dualState.u2 = mod(dualState.r * dualState.s_inv, ORDER_N);
+  const c = document.getElementById('mirror-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.style.padding = '0.6rem 0.8rem';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">3</span>
+      <span class="step-title" style="font-size:0.82rem">Compute u₁ and u₂</span>
+    </div>
+    <div class="math-block" style="font-size:0.78rem">
+      <span class="math-line">u₁ = <span class="c-hash">${dualState.z}</span> × <span class="c-result">${dualState.s_inv}</span> ≡ <span class="c-u1g">${dualState.u1}</span> <span class="c-dim">(mod ${ORDER_N})</span></span>
+      <span class="math-line">u₂ = <span class="c-r">${dualState.r}</span> × <span class="c-result">${dualState.s_inv}</span> ≡ <span class="c-u2q">${dualState.u2}</span> <span class="c-dim">(mod ${ORDER_N})</span></span>
+    </div>
+    <div style="display:flex;gap:0.5rem;margin-top:0.3rem">
+      <div style="flex:1;text-align:center;padding:0.3rem;background:rgba(230,130,20,0.08);border-radius:5px;border:1px solid rgba(230,130,20,0.2)">
+        <div style="font-size:0.65rem;color:var(--warm-gray);font-weight:600">u₁</div>
+        <div style="font-size:1.1rem;font-weight:800;color:var(--scriptsig-orange);font-family:'Courier New',monospace">${dualState.u1}</div>
+      </div>
+      <div style="flex:1;text-align:center;padding:0.3rem;background:rgba(128,0,200,0.06);border-radius:5px;border:1px solid rgba(128,0,200,0.15)">
+        <div style="font-size:0.65rem;color:var(--warm-gray);font-weight:600">u₂</div>
+        <div style="font-size:1.1rem;font-weight:800;color:var(--witness-violet);font-family:'Courier New',monospace">${dualState.u2}</div>
+      </div>
+    </div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+}
+
+// ═══ DUAL STEP 4 — Compute R' ═══
+function showDualStep4() {
+  const c = document.getElementById('real-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">4</span>
+      <span class="step-title">Compute \\(R' = u_1 G + u_2 Q\\)</span>
+    </div>
+    <p class="math-formula">Two elliptic curve scalar multiplications + one point addition on secp256k1</p>
+
+    <div class="callout" style="margin:0.4rem 0">
+      This requires two scalar multiplications — each ~256 double-and-add iterations on secp256k1 — and one point addition.
+      Modern CPUs with libsecp256k1 do this in under a millisecond.
+    </div>
+
+    <div class="hex-label">R' = (x, y) on secp256k1</div>
+    <div class="hex-value hex-rprime">
+      <span style="font-weight:400;color:var(--warm-gray)">x =</span> ${BLOCK170.rpx_hex}<br>
+      <span style="font-weight:400;color:var(--warm-gray)">y =</span> ${BLOCK170.rpy_hex}
+    </div>
+
+    <div class="hex-note">The demo curve's canvas shows this visually — the same geometry applies to secp256k1, just with 78-digit coordinates.</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showMirrorStep4() {
+  dualState.u1G = scalarMult(dualState.u1, GEN);
+  dualState.u2Q = scalarMult(dualState.u2, dualState.Q);
+  dualState.Rprime = pointAdd(dualState.u1G, dualState.u2Q);
+
+  const c = document.getElementById('mirror-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.style.padding = '0.6rem 0.8rem';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">4</span>
+      <span class="step-title" style="font-size:0.82rem">Compute R'</span>
+    </div>
+    <div class="math-block" style="font-size:0.78rem">
+      <span class="math-line"><span class="c-u1g">${dualState.u1}</span> × <span class="c-gen">G</span> = <span class="c-u1g">(${dualState.u1G[0]}, ${dualState.u1G[1]})</span></span>
+      <span class="math-line"><span class="c-u2q">${dualState.u2}</span> × <span class="c-pub">Q</span> = <span class="c-u2q">(${dualState.u2Q[0]}, ${dualState.u2Q[1]})</span></span>
+      <span class="math-line sub-comp final"><span class="c-rprime" style="font-size:1em">R' = (${dualState.Rprime[0]}, ${dualState.Rprime[1]})</span></span>
+    </div>
+    <div class="hex-note">↑ See the canvas: same geometry, small numbers</div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+}
+
+// ═══ DUAL STEP 5 — The Check ═══
+function showDualStep5() {
+  const c = document.getElementById('real-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">5</span>
+      <span class="step-title">The Final Check</span>
+    </div>
+    <p class="math-formula">Does x<sub>R'</sub> mod n equal r from the signature?</p>
+
+    <div class="math-block" style="font-size:0.82rem">
+      <span class="math-label">x<sub>R'</sub> mod n</span>
+      <span class="math-line" style="word-break:break-all"><span style="color:var(--danger)">${BLOCK170.rpx_hex}</span></span>
+    </div>
+    <div class="math-block" style="font-size:0.82rem">
+      <span class="math-label">r from signature</span>
+      <span class="math-line" style="word-break:break-all"><span style="color:var(--version-blue)">${BLOCK170.r_hex}</span></span>
+    </div>
+
+    <div class="real-valid-banner">
+      <div class="banner-icon">✅</div>
+      <div class="banner-text">x<sub>R'</sub> ≡ r (mod n) — SIGNATURE VALID</div>
+      <div class="banner-sub">
+        Every full node on the Bitcoin network performed exactly this computation<br>
+        when Block 170 arrived on <strong>January 12, 2009</strong>.
+      </div>
+    </div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+  scrollToStep(div);
+}
+
+function showMirrorStep5() {
+  const xModN = dualState.Rprime[0] % ORDER_N;
+  const isValid = xModN === dualState.r;
+  const c = document.getElementById('mirror-steps-container');
+  const div = document.createElement('div');
+  div.className = 'step-section';
+  div.style.padding = '0.6rem 0.8rem';
+  div.innerHTML = `
+    <div class="step-header">
+      <span class="step-badge active">5</span>
+      <span class="step-title" style="font-size:0.82rem">The Check</span>
+    </div>
+    <div class="compare-box" style="font-size:0.9rem;padding:0.5rem">
+      <div>
+        <div style="font-size:0.6rem;color:var(--warm-gray);font-weight:600">x<sub>R'</sub> mod n</div>
+        <div class="compare-val" style="color:var(--danger);font-size:1.1rem">${xModN}</div>
+      </div>
+      <div class="compare-op" style="font-size:1.2rem">${isValid ? '=' : '≠'}</div>
+      <div>
+        <div style="font-size:0.6rem;color:var(--warm-gray);font-weight:600">r</div>
+        <div class="compare-val" style="color:var(--version-blue);font-size:1.1rem">${dualState.r}</div>
+      </div>
+      <div class="compare-result ${isValid ? 'match' : 'mismatch'}" style="font-size:0.82rem">${isValid ? '✓' : '✗'}</div>
+    </div>
+    <div class="valid-banner valid" style="padding:0.5rem;margin:0.3rem 0">
+      <div style="font-size:1.5rem">✅</div>
+      <div style="font-size:0.88rem;font-weight:800;color:var(--success)">VALID</div>
+    </div>
+  `;
+  c.appendChild(div);
+  renderMath(div);
+}
+
+// ═══ DUAL STEP 6 — Connection ═══
+function showDualStep6() {
+  const panel = document.getElementById('bitcoin-panel');
+  panel.classList.remove('hidden');
+  const body = document.getElementById('bitcoin-body');
+
+  body.innerHTML = `
+    <div class="callout callout-bitcoin" style="margin-top:0;margin-bottom:0.8rem">
+      In a real Bitcoin transaction, this is exactly what <strong>OP_CHECKSIG</strong> does.
+      Every full node performs this verification for every input of every transaction in every block.
+    </div>
+
+    <div style="font-size:0.82rem;font-weight:700;color:var(--midnight);margin-bottom:0.5rem">The OP_CHECKSIG Pipeline:</div>
+
+    <div class="pipeline" style="margin-bottom:0.6rem">
+      <div class="pipe-step" style="border-color:var(--scriptsig-orange);color:var(--scriptsig-orange)">scriptSig</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">extract (<span class="c-r">r</span>, <span class="c-s">s</span>)</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--version-blue)">scriptPubKey</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">extract <span class="c-pub">Q</span></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">build sighash<br>preimage</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--witness-violet);color:var(--witness-violet)">SHA-256d</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--witness-violet)"><span class="c-hash">z</span></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--bitcoin);background:rgba(247,147,26,0.06)">verify(r, s, Q, z)</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--success);color:var(--success);font-weight:800">TRUE / FALSE</div>
+    </div>
+
+    <div class="callout callout-success" style="margin-top:0.6rem">
+      <strong>The demo curve proves the algebra. The real transaction proves it works at scale.</strong>
+      Same math, different field size — \\\\(p = 97\\\\) vs \\\\(p = 2^{256} - 2^{32} - 977\\\\).
+      The small curve lets you check every step by hand; Block 170 shows those same steps
+      processing Satoshi's 10 BTC transfer to Hal Finney with 256-bit integers.
+    </div>
+
+    <div class="math-block" style="font-size:0.78rem;background:rgba(25,25,112,0.03)">
+      <span class="math-label">The verification algorithm (what every node runs)</span>
+      <span class="math-line"><span class="c-dim">1.</span> Parse DER signature → extract <span class="c-r">r</span>, <span class="c-s">s</span></span>
+      <span class="math-line"><span class="c-dim">2.</span> Check: <span class="c-r">r</span>, <span class="c-s">s</span> ∈ [1, n−1]</span>
+      <span class="math-line"><span class="c-dim">3.</span> Compute <span class="c-s">s</span>⁻¹ = modInverse(<span class="c-s">s</span>, n)</span>
+      <span class="math-line"><span class="c-dim">4.</span> u₁ = <span class="c-hash">z</span> · <span class="c-s">s</span>⁻¹ mod n</span>
+      <span class="math-line"><span class="c-dim">5.</span> u₂ = <span class="c-r">r</span> · <span class="c-s">s</span>⁻¹ mod n</span>
+      <span class="math-line"><span class="c-dim">6.</span> R' = u₁·<span class="c-gen">G</span> + u₂·<span class="c-pub">Q</span></span>
+      <span class="math-line"><span class="c-dim">7.</span> Check: R'.x mod n <span class="c-eq">==</span> <span class="c-r">r</span> → <span class="c-check">VALID</span></span>
+    </div>
+
+    <div class="callout" style="margin-top:0.6rem">
+      <strong>Scale of verification:</strong> As of 2024, the Bitcoin blockchain contains over
+      <strong>900 million</strong> transactions. Every full node that syncs the chain re-checks every
+      signature. This is what "don't trust, verify" means.
+    </div>
+  `;
+
+  renderMath(body);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ═══════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════
+
+function resetAll() {
+  state.step = 0;
+  state.d = null; state.k = null; state.Q = null; state.z = null;
+  state.r = null; state.s = null; state.derHex = null; state.sighashByte = null;
+  state.s_inv = null; state.u1 = null; state.u2 = null;
+  state.u1G = null; state.u2Q = null; state.Rprime = null;
+  state.realTxParsed = null;
+  document.getElementById('steps-container').innerHTML = '';
+  document.getElementById('next-btn-area').classList.add('hidden');
+  document.getElementById('bitcoin-panel').classList.add('hidden');
+  document.getElementById('demo-params').innerHTML = '';
+  document.getElementById('real-params').innerHTML = '';
+  document.getElementById('steps-meta').textContent = '';
+  document.getElementById('btn-tamper').style.display = 'none';
+  // Reset dual-panel
+  dualState.step = 0;
+  dualState.s_inv = null; dualState.u1 = null; dualState.u2 = null;
+  dualState.u1G = null; dualState.u2Q = null; dualState.Rprime = null;
+  const realSteps = document.getElementById('real-steps-container');
+  const mirrorSteps = document.getElementById('mirror-steps-container');
+  if (realSteps) realSteps.innerHTML = '';
+  if (mirrorSteps) mirrorSteps.innerHTML = '';
+  const realNextArea = document.getElementById('real-next-btn-area');
+  if (realNextArea) realNextArea.classList.add('hidden');
+  // Reset dual next button class
+  const btnRealNext = document.getElementById('btn-real-next');
+  if (btnRealNext) btnRealNext.className = 'btn btn-bitcoin';
+  drawCurve();
+}
+
+function resetSteps() {
+  state.step = 0;
+  state.s_inv = null; state.u1 = null; state.u2 = null;
+  state.u1G = null; state.u2Q = null; state.Rprime = null;
+  document.getElementById('steps-container').innerHTML = '';
+  document.getElementById('next-btn-area').classList.add('hidden');
+  document.getElementById('bitcoin-panel').classList.add('hidden');
+  document.getElementById('steps-meta').textContent = '';
+}
+
+function scrollToStep(el) {
+  setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+}
+
+function renderMath(el) {
+  function doRender() {
+    if (typeof renderMathInElement === 'function') {
+      try {
+        renderMathInElement(el || document.body, {
+          delimiters: [
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      } catch(e) {}
+    } else {
+      // KaTeX not loaded yet, retry
+      setTimeout(doRender, 200);
+    }
+  }
+  doRender();
+}
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+
+drawCurve();
+
+// Auto-load preset on page load for immediate engagement
+setTimeout(() => loadPreset(), 300);
+</script>
+</body>
+</html>

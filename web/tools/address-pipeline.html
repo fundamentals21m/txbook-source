@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Address Pipeline</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5; --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+.container{max-width:960px;margin:0 auto;padding:1.5rem}
+.input-area{margin-bottom:1.5rem}
+.input-area label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.input-area input[type="text"]{width:100%;font-family:'Courier New',monospace;font-size:0.82rem;padding:0.7rem 0.8rem;border:2px solid var(--border);border-radius:6px;background:var(--field-bg)}
+.input-area input:focus{outline:none;border-color:var(--midnight)}
+.input-row{display:flex;gap:0.8rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem}
+.input-row .field{flex:1;min-width:200px}
+.input-row .field-sm{flex:0 0 220px}
+select{font-family:'Inter',system-ui,sans-serif;font-size:0.82rem;padding:0.7rem 0.8rem;border:2px solid var(--border);border-radius:6px;background:var(--field-bg);cursor:pointer}
+select:focus{outline:none;border-color:var(--midnight)}
+.btn{padding:0.55rem 1.2rem;border:none;border-radius:4px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.15s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+
+/* Pipeline */
+.pipeline{margin-top:1.5rem}
+.pipeline-title{font-weight:700;font-size:0.9rem;color:var(--midnight);margin-bottom:1rem}
+.stages{display:flex;flex-direction:column;gap:0;align-items:stretch}
+.stage-row{display:flex;align-items:stretch;gap:0}
+.stage{background:#fff;border:2px solid var(--border);border-radius:8px;padding:0.7rem 1rem;flex:1;position:relative;transition:border-color 0.2s}
+.stage.active{border-color:var(--bitcoin);box-shadow:0 2px 8px rgba(247,147,26,0.15)}
+.stage-label{font-weight:700;font-size:0.75rem;color:var(--midnight);margin-bottom:0.25rem;display:flex;align-items:center;gap:0.4rem}
+.stage-label .num{background:var(--midnight);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:0.65rem;flex-shrink:0}
+.stage-hex{font-family:'Courier New',monospace;font-size:0.72rem;color:var(--warm-gray);word-break:break-all;line-height:1.6;max-height:3.2em;overflow:hidden}
+.stage-meta{font-size:0.7rem;color:var(--locktime-gray);margin-top:0.2rem}
+.arrow-row{display:flex;justify-content:center;padding:0.3rem 0}
+.arrow-row svg{width:24px;height:24px;fill:var(--bitcoin)}
+
+/* Color coding */
+.c-pubkey{border-left:4px solid var(--bitcoin)}
+.c-sha256{border-left:4px solid var(--version-blue)}
+.c-ripemd{border-left:4px solid var(--witness-violet)}
+.c-version{border-left:4px solid var(--output-green)}
+.c-checksum{border-left:4px solid var(--input-red)}
+.c-encode{border-left:4px solid var(--varint-teal)}
+.c-result{border-left:4px solid var(--success);background:rgba(40,167,69,0.04)}
+.c-tweak{border-left:4px solid var(--value-gold)}
+.c-script{border-left:4px solid var(--scriptsig-orange)}
+
+/* Final address */
+.final-address{margin-top:1.5rem;background:var(--midnight);color:#fff;padding:1rem 1.2rem;border-radius:8px;text-align:center}
+.final-address .lbl{font-size:0.75rem;opacity:0.7;margin-bottom:0.3rem}
+.final-address .addr{font-family:'Courier New',monospace;font-size:1rem;font-weight:700;color:var(--bitcoin);word-break:break-all;letter-spacing:0.02em}
+
+.note{margin-top:1rem;font-size:0.75rem;color:var(--warm-gray);padding:0.6rem 0.8rem;background:var(--field-bg);border-radius:6px;border:1px solid var(--border)}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>Address <span class="accent">Pipeline</span></h1>
+</div>
+
+<div class="container">
+  <div class="input-area">
+    <div class="input-row">
+      <div class="field">
+        <label>Public Key (hex)</label>
+        <input type="text" id="pubkey-input" value="0305584980367b321fad7f1c1f4d5d723d0ac80c1d80c8ba12343965b48364537a" spellcheck="false">
+      </div>
+      <div class="field-sm">
+        <label>Address Type</label>
+        <select id="addr-type" style="width:100%">
+          <option value="p2pkh">P2PKH (1-address)</option>
+          <option value="p2sh-p2wpkh">P2SH-P2WPKH (3-address)</option>
+          <option value="p2wpkh">P2WPKH (bc1q)</option>
+          <option value="p2tr">P2TR (bc1p)</option>
+        </select>
+      </div>
+      <div style="padding-bottom:2px">
+        <button class="btn btn-primary" onclick="runPipeline()">Build Address</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pipeline-output"></div>
+
+  <div class="note">
+    <strong>Note:</strong> This tool uses placeholder hash values to visualize the address derivation pipeline.
+    The intermediate hex values are illustrative — real computation requires SHA-256 and RIPEMD-160 hashing.
+    Hal Finney's compressed public key is pre-loaded as the default input.
+  </div>
+</div>
+
+<script>
+const ARROW_SVG = '<svg viewBox="0 0 24 24"><path d="M12 4v12m0 0l-4-4m4 4l4-4" stroke="#f7931a" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>';
+
+// Placeholder hashes keyed by pubkey prefix for consistency
+function fakeHash(input, algo, len) {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) h = ((h << 5) - h + input.charCodeAt(i)) | 0;
+  let hex = '';
+  for (let i = 0; i < len; i++) {
+    h = ((h * 1103515245 + 12345) & 0x7fffffff);
+    hex += ((h >> 16) & 0xff).toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+function truncHex(hex, maxLen) {
+  if (hex.length <= maxLen) return hex;
+  return hex.slice(0, maxLen - 6) + '…' + hex.slice(-4);
+}
+
+function makeStage(num, label, hex, meta, cssClass) {
+  return `<div class="stage ${cssClass} active">
+    <div class="stage-label"><span class="num">${num}</span>${label}</div>
+    <div class="stage-hex">${truncHex(hex, 80)}</div>
+    ${meta ? `<div class="stage-meta">${meta}</div>` : ''}
+  </div>`;
+}
+
+function makeArrow() {
+  return `<div class="arrow-row">${ARROW_SVG}</div>`;
+}
+
+function fakeBase58(prefix, hash20) {
+  // Generate a plausible base58 address
+  const chars = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let addr = prefix;
+  let h = 0;
+  for (let i = 0; i < hash20.length; i++) h = ((h << 3) - h + hash20.charCodeAt(i)) | 0;
+  const len = prefix === '1' ? 33 : 33;
+  for (let i = addr.length; i < len; i++) {
+    h = ((h * 1103515245 + 12345) & 0x7fffffff);
+    addr += chars[(h >> 16) % 58];
+  }
+  return addr;
+}
+
+function fakeBech32(hrp, version) {
+  const chars = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+  let addr = hrp + '1' + (version === 0 ? 'q' : 'p');
+  let h = 7;
+  for (let i = 0; i < 38; i++) {
+    h = ((h * 1103515245 + 12345) & 0x7fffffff);
+    addr += chars[(h >> 16) % 32];
+  }
+  return addr;
+}
+
+function runPipeline() {
+  const pubkey = document.getElementById('pubkey-input').value.replace(/\s/g, '').toLowerCase();
+  const addrType = document.getElementById('addr-type').value;
+  const container = document.getElementById('pipeline-output');
+
+  if (!/^[0-9a-f]{66}$/.test(pubkey) && !/^[0-9a-f]{130}$/.test(pubkey)) {
+    container.innerHTML = '<div style="color:var(--danger);padding:1rem;background:rgba(220,53,69,0.08);border-radius:6px;font-size:0.85rem">Invalid public key. Expected 33 bytes (compressed) or 65 bytes (uncompressed) hex.</div>';
+    return;
+  }
+
+  const sha256Hash = fakeHash(pubkey + 'sha256', 'sha256', 32);
+  const ripemd160Hash = fakeHash(sha256Hash + 'ripemd', 'ripemd160', 20);
+  const xOnlyPubkey = pubkey.slice(2, 66);
+
+  let stages = '';
+  let finalAddr = '';
+
+  if (addrType === 'p2pkh') {
+    const versionPayload = '00' + ripemd160Hash;
+    const checksum = fakeHash(versionPayload + 'dsha', 'dsha', 4);
+    finalAddr = fakeBase58('1', ripemd160Hash);
+
+    stages += makeStage(1, 'Public Key', pubkey, `${pubkey.length / 2} bytes — ${pubkey.length === 66 ? 'compressed' : 'uncompressed'}`, 'c-pubkey');
+    stages += makeArrow();
+    stages += makeStage(2, 'SHA-256', sha256Hash, '32 bytes', 'c-sha256');
+    stages += makeArrow();
+    stages += makeStage(3, 'RIPEMD-160 (Hash160)', ripemd160Hash, '20 bytes — this is the "pubkey hash"', 'c-ripemd');
+    stages += makeArrow();
+    stages += makeStage(4, 'Add Version Byte (0x00)', versionPayload, '21 bytes — 0x00 = mainnet P2PKH', 'c-version');
+    stages += makeArrow();
+    stages += makeStage(5, 'Double SHA-256 Checksum', checksum, '4 bytes — first 4 bytes of SHA-256(SHA-256(versioned payload))', 'c-checksum');
+    stages += makeArrow();
+    stages += makeStage(6, 'Base58Check Encode', `Base58(${truncHex(versionPayload, 20)} || ${checksum})`, 'Concatenate versioned payload + checksum, encode as Base58', 'c-encode');
+    stages += makeArrow();
+    stages += makeStage('✓', 'P2PKH Address', finalAddr, 'Starts with "1" — legacy address', 'c-result');
+
+  } else if (addrType === 'p2sh-p2wpkh') {
+    const redeemScript = '0014' + ripemd160Hash;
+    const scriptHash = fakeHash(redeemScript + 'sha256ripemd', 'sha256ripemd', 20);
+    const versionPayload = '05' + scriptHash;
+    const checksum = fakeHash(versionPayload + 'dsha', 'dsha', 4);
+    finalAddr = fakeBase58('3', scriptHash);
+
+    stages += makeStage(1, 'Public Key', pubkey, `${pubkey.length / 2} bytes`, 'c-pubkey');
+    stages += makeArrow();
+    stages += makeStage(2, 'SHA-256', sha256Hash, '32 bytes', 'c-sha256');
+    stages += makeArrow();
+    stages += makeStage(3, 'RIPEMD-160 (Hash160)', ripemd160Hash, '20 bytes — pubkey hash', 'c-ripemd');
+    stages += makeArrow();
+    stages += makeStage(4, 'Build Redeem Script', redeemScript, `OP_0 OP_PUSHBYTES_20 ${truncHex(ripemd160Hash, 24)} — this is the P2WPKH witness program`, 'c-script');
+    stages += makeArrow();
+    stages += makeStage(5, 'Hash160 of Redeem Script', scriptHash, '20 bytes — script hash', 'c-ripemd');
+    stages += makeArrow();
+    stages += makeStage(6, 'Add Version Byte (0x05)', versionPayload, '21 bytes — 0x05 = mainnet P2SH', 'c-version');
+    stages += makeArrow();
+    stages += makeStage(7, 'Double SHA-256 Checksum', checksum, '4 bytes', 'c-checksum');
+    stages += makeArrow();
+    stages += makeStage(8, 'Base58Check Encode', `Base58(${truncHex(versionPayload, 20)} || ${checksum})`, 'Wrapped SegWit address', 'c-encode');
+    stages += makeArrow();
+    stages += makeStage('✓', 'P2SH-P2WPKH Address', finalAddr, 'Starts with "3" — nested SegWit', 'c-result');
+
+  } else if (addrType === 'p2wpkh') {
+    finalAddr = 'bc1q' + fakeBech32('bc', 0).slice(4);
+
+    stages += makeStage(1, 'Public Key', pubkey, `${pubkey.length / 2} bytes`, 'c-pubkey');
+    stages += makeArrow();
+    stages += makeStage(2, 'SHA-256', sha256Hash, '32 bytes', 'c-sha256');
+    stages += makeArrow();
+    stages += makeStage(3, 'RIPEMD-160 (Hash160)', ripemd160Hash, '20 bytes — witness program (v0)', 'c-ripemd');
+    stages += makeArrow();
+    stages += makeStage(4, 'Bech32 Encode (witness v0)', `HRP="bc", witness_version=0, program=${truncHex(ripemd160Hash, 30)}`, 'Convert 8-bit → 5-bit groups, add checksum per BIP173', 'c-encode');
+    stages += makeArrow();
+    stages += makeStage('✓', 'P2WPKH Address', finalAddr, 'Starts with "bc1q" — native SegWit v0', 'c-result');
+
+  } else if (addrType === 'p2tr') {
+    const tweakedKey = fakeHash(xOnlyPubkey + 'taptweak', 'tweak', 32);
+    finalAddr = 'bc1p' + fakeBech32('bc', 1).slice(4);
+
+    stages += makeStage(1, 'Public Key', pubkey, `${pubkey.length / 2} bytes compressed`, 'c-pubkey');
+    stages += makeArrow();
+    stages += makeStage(2, 'Extract x-only Key (drop prefix)', xOnlyPubkey, '32 bytes — Schnorr x-only public key', 'c-sha256');
+    stages += makeArrow();
+    stages += makeStage(3, 'Compute Tweak', `tagged_hash("TapTweak", ${truncHex(xOnlyPubkey, 20)})`, 'BIP340 tagged hash with "TapTweak" tag (key-path only, no scripts)', 'c-tweak');
+    stages += makeArrow();
+    stages += makeStage(4, 'Tweaked Public Key', tweakedKey, '32 bytes — output key = P + t·G', 'c-ripemd');
+    stages += makeArrow();
+    stages += makeStage(5, 'Bech32m Encode (witness v1)', `HRP="bc", witness_version=1, program=${truncHex(tweakedKey, 30)}`, 'Bech32m encoding per BIP350 (note: "m" variant, not original Bech32)', 'c-encode');
+    stages += makeArrow();
+    stages += makeStage('✓', 'P2TR Address', finalAddr, 'Starts with "bc1p" — Taproot (SegWit v1)', 'c-result');
+  }
+
+  let html = `<div class="pipeline">
+    <div class="pipeline-title">${addrType.toUpperCase()} Address Derivation Pipeline</div>
+    <div class="stages">${stages}</div>
+  </div>
+  <div class="final-address">
+    <div class="lbl">Final Address</div>
+    <div class="addr">${finalAddr}</div>
+  </div>`;
+
+  container.innerHTML = html;
+}
+
+// Run on load
+runPipeline();
+document.getElementById('addr-type').addEventListener('change', runPipeline);
+</script>
+</body>
+</html>

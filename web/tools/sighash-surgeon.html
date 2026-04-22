@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sighash Surgeon</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5;
+  --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+
+.container{max-width:900px;margin:0 auto;padding:1.5rem}
+
+.control-row{display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap}
+.control-row label{font-weight:600;font-size:0.85rem;color:var(--midnight)}
+.control-row select{padding:0.45rem 0.8rem;border:2px solid var(--border);border-radius:6px;font-family:inherit;font-size:0.85rem;background:var(--field-bg);color:var(--text);cursor:pointer;min-width:260px}
+.control-row select:focus{outline:none;border-color:var(--midnight)}
+.sighash-badge{font-family:'Courier New',monospace;font-size:0.85rem;font-weight:700;background:var(--bitcoin);color:#fff;padding:0.3rem 0.7rem;border-radius:4px}
+
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1.5rem}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.75rem}
+.panel-body{padding:1.2rem}
+
+/* Transaction diagram */
+.tx-diagram{display:flex;flex-direction:column;gap:0.5rem;align-items:center}
+.tx-row{display:flex;gap:0.5rem;align-items:center;justify-content:center;flex-wrap:wrap}
+.tx-field{padding:0.6rem 1rem;border-radius:6px;font-weight:700;font-size:0.82rem;text-align:center;min-width:100px;transition:all 0.3s ease;border:2px solid transparent;position:relative}
+.tx-field.version{background:rgba(41,98,255,0.12);color:var(--version-blue);border-color:var(--version-blue)}
+.tx-field.input{background:rgba(220,50,50,0.10);color:var(--input-red);border-color:var(--input-red)}
+.tx-field.output{background:rgba(0,150,70,0.10);color:var(--output-green);border-color:var(--output-green)}
+.tx-field.locktime{background:rgba(120,120,120,0.10);color:var(--locktime-gray);border-color:var(--locktime-gray)}
+.tx-field.signing-input{outline:3px solid var(--bitcoin);outline-offset:2px}
+.tx-field.signing-input::after{content:'★ signing';position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:0.6rem;color:var(--bitcoin);white-space:nowrap;font-weight:700}
+
+.tx-field.dimmed{opacity:0.2;text-decoration:line-through}
+.tx-field.bright{opacity:1}
+
+.section-label{font-size:0.7rem;font-weight:700;color:var(--warm-gray);text-transform:uppercase;letter-spacing:0.05em;width:70px;text-align:right;flex-shrink:0}
+
+/* Preimage table */
+.preimage-table{width:100%;border-collapse:collapse;font-size:0.82rem}
+.preimage-table th{text-align:left;padding:0.4rem 0.6rem;background:var(--field-bg);color:var(--midnight);font-size:0.75rem;border-bottom:1px solid var(--border)}
+.preimage-table td{padding:0.4rem 0.6rem;border-bottom:1px solid rgba(0,0,0,0.05)}
+.preimage-table .component{font-family:'Courier New',monospace;font-weight:600}
+.tag-included{display:inline-block;font-size:0.7rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:3px;background:rgba(40,167,69,0.12);color:var(--success)}
+.tag-excluded{display:inline-block;font-size:0.7rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:3px;background:rgba(220,53,69,0.12);color:var(--danger)}
+
+/* Explanation */
+.explanation{font-size:0.85rem;line-height:1.7;color:var(--text)}
+.explanation strong{color:var(--midnight)}
+.explanation code{font-family:'Courier New',monospace;background:var(--field-bg);padding:0.1rem 0.3rem;border-radius:3px;font-size:0.8rem}
+
+@media(max-width:600px){
+  .control-row select{min-width:100%;} 
+  .tx-field{min-width:70px;padding:0.4rem 0.6rem;font-size:0.75rem}
+  .section-label{width:50px;font-size:0.6rem}
+}
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1><span class="accent">⚕</span> Sighash Surgeon</h1>
+</div>
+<div class="container">
+
+  <div class="control-row">
+    <label for="sighash-select">Sighash Type:</label>
+    <select id="sighash-select">
+      <option value="0x01">SIGHASH_ALL (0x01)</option>
+      <option value="0x02">SIGHASH_NONE (0x02)</option>
+      <option value="0x03">SIGHASH_SINGLE (0x03)</option>
+      <option value="0x81">SIGHASH_ALL|ANYONECANPAY (0x81)</option>
+      <option value="0x82">SIGHASH_NONE|ANYONECANPAY (0x82)</option>
+      <option value="0x83">SIGHASH_SINGLE|ANYONECANPAY (0x83)</option>
+    </select>
+    <span class="sighash-badge" id="sighash-hex">0x01</span>
+  </div>
+
+  <!-- Transaction Diagram -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Transaction Diagram</span>
+      <span class="meta">Input 1 is the signing input</span>
+    </div>
+    <div class="panel-body">
+      <div class="tx-diagram" id="tx-diagram">
+        <!-- Built by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Preimage Components -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Sighash Preimage Components</span>
+      <span class="meta" id="preimage-meta"></span>
+    </div>
+    <div class="panel-body">
+      <table class="preimage-table" id="preimage-table">
+        <thead><tr><th>Component</th><th>Status</th><th>Notes</th></tr></thead>
+        <tbody id="preimage-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Explanation -->
+  <div class="panel">
+    <div class="panel-hdr"><span>Explanation</span></div>
+    <div class="panel-body">
+      <div class="explanation" id="explanation"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SIGNING_INPUT = 1; // index of signing input
+
+const sighashData = {
+  '0x01': {
+    name: 'SIGHASH_ALL',
+    inputs: [true, true, true],
+    outputs: [true, true, true],
+    anyonecanpay: false,
+    explanation: `<strong>SIGHASH_ALL (0x01)</strong> is the most common sighash type, used in ~99% of transactions. It commits to <strong>all inputs</strong> and <strong>all outputs</strong>, meaning none of them can be modified after signing.<br><br>This provides maximum protection: nobody can add, remove, or change any input or output after this signature is created. The transaction is fully locked down.<br><br>Use case: Standard payments where you want to ensure the exact transaction you signed is what gets broadcast.`
+  },
+  '0x02': {
+    name: 'SIGHASH_NONE',
+    inputs: [true, true, true],
+    outputs: [false, false, false],
+    anyonecanpay: false,
+    explanation: `<strong>SIGHASH_NONE (0x02)</strong> commits to <strong>all inputs</strong> but <strong>no outputs</strong>. This means anyone can attach any outputs to the transaction after signing.<br><br>The signer is saying: "I authorize spending these coins, but I don't care where they go." This is rarely used because it's essentially a blank check &mdash; anyone who sees the signed transaction can redirect all the funds.<br><br>Use case: Rare. Could be used in a protocol where one party provides inputs and another decides the destination. The sequence numbers of other inputs are also zeroed.`
+  },
+  '0x03': {
+    name: 'SIGHASH_SINGLE',
+    inputs: [true, true, true],
+    outputs: [false, true, false],
+    anyonecanpay: false,
+    explanation: `<strong>SIGHASH_SINGLE (0x03)</strong> commits to <strong>all inputs</strong> but only the <strong>output at the same index</strong> as the signing input. Other outputs can be freely modified.<br><br>Since Input 1 is signing, only Output 1 is committed. Outputs 0 and 2 can be changed or removed by anyone. The sequence numbers of other inputs are also zeroed.<br><br>Use case: "I want my share to go to this address, but I don't care about the rest." Useful in collaborative transaction protocols like CoinJoin or atomic swaps.`
+  },
+  '0x81': {
+    name: 'SIGHASH_ALL|ANYONECANPAY',
+    inputs: [false, true, false],
+    outputs: [true, true, true],
+    anyonecanpay: true,
+    explanation: `<strong>SIGHASH_ALL|ANYONECANPAY (0x81)</strong> commits to only <strong>the signing input</strong> and <strong>all outputs</strong>. Other inputs can be freely added or removed.<br><br>The signer is saying: "I'm contributing this one input toward this exact set of outputs, but others can add their own inputs too." The total output amounts are locked, so additional inputs just mean more fees or additional funding.<br><br>Use case: <strong>Crowdfunding.</strong> A fundraiser creates a transaction with a target output. Contributors each sign with ALL|ANYONECANPAY to add their input, and the transaction is only valid when enough inputs cover the outputs.`
+  },
+  '0x82': {
+    name: 'SIGHASH_NONE|ANYONECANPAY',
+    inputs: [false, true, false],
+    outputs: [false, false, false],
+    anyonecanpay: false,
+    explanation: `<strong>SIGHASH_NONE|ANYONECANPAY (0x82)</strong> commits to only <strong>the signing input</strong> and <strong>no outputs</strong>. Everything else is open.<br><br>This is the most permissive sighash: "I'm donating this input. Anyone can combine it with other inputs and send the funds anywhere." Essentially a signed blank check for a single UTXO.<br><br>Use case: Very rare. Could theoretically be used for "burn" transactions or as a way to unconditionally donate a UTXO to whoever wants to claim it.`
+  },
+  '0x83': {
+    name: 'SIGHASH_SINGLE|ANYONECANPAY',
+    inputs: [false, true, false],
+    outputs: [false, true, false],
+    anyonecanpay: true,
+    explanation: `<strong>SIGHASH_SINGLE|ANYONECANPAY (0x83)</strong> commits to only <strong>the signing input</strong> and only the <strong>output at the same index</strong>. All other inputs and outputs are uncommitted.<br><br>The signer is saying: "I'm putting up this input and I want this specific output, but everything else in the transaction is negotiable."<br><br>Use case: <strong>Token trading / atomic swaps.</strong> "I'll trade my 0.5 BTC input for 10 tokens at this output address." A counterparty can attach their own inputs and outputs to complete the swap. This is the foundation of many on-chain exchange protocols.`
+  }
+};
+
+const preimageComponents = [
+  { name: 'nVersion', key: 'version', desc: 'Transaction version number (4 bytes)' },
+  { name: 'hashPrevouts', key: 'prevouts', desc: 'Hash of all input outpoints' },
+  { name: 'hashSequence', key: 'sequence_hash', desc: 'Hash of all input sequence numbers' },
+  { name: 'outpoint', key: 'outpoint', desc: 'Outpoint of the signing input (txid + vout)' },
+  { name: 'scriptCode', key: 'scriptcode', desc: 'Script code of the signing input' },
+  { name: 'value', key: 'value', desc: 'Value of the signing input (8 bytes)' },
+  { name: 'nSequence', key: 'nsequence', desc: 'Sequence of the signing input (4 bytes)' },
+  { name: 'hashOutputs', key: 'outputs_hash', desc: 'Hash of all / corresponding output(s)' },
+  { name: 'nLocktime', key: 'locktime', desc: 'Transaction locktime (4 bytes)' },
+  { name: 'sighash type', key: 'sighash_type', desc: 'The sighash flag itself (4 bytes)' }
+];
+
+function getPreimageRules(flag) {
+  const base = parseInt(flag, 16) & 0x1f;
+  const acp = (parseInt(flag, 16) & 0x80) !== 0;
+  const rules = {};
+  rules.version = true;
+  rules.prevouts = !acp;
+  rules.sequence_hash = !acp && base === 1;
+  rules.outpoint = true;
+  rules.scriptcode = true;
+  rules.value = true;
+  rules.nsequence = true;
+  if (base === 1) rules.outputs_hash = true;       // ALL
+  else if (base === 3) rules.outputs_hash = true;   // SINGLE (hash of corresponding output)
+  else rules.outputs_hash = false;                   // NONE
+  rules.locktime = true;
+  rules.sighash_type = true;
+  return rules;
+}
+
+function getOutputsNote(flag) {
+  const base = parseInt(flag, 16) & 0x1f;
+  if (base === 1) return 'Hash of ALL outputs';
+  if (base === 3) return 'Hash of output at signing index only';
+  return 'Empty (zeroed) — no outputs committed';
+}
+
+function render(flag) {
+  const data = sighashData[flag];
+  const diagram = document.getElementById('tx-diagram');
+  const signingIdx = SIGNING_INPUT;
+
+  // Build diagram
+  let html = '';
+  // Version row
+  html += `<div class="tx-row">
+    <span class="section-label">Version</span>
+    <div class="tx-field version bright">Version<br><small>4 bytes</small></div>
+  </div>`;
+
+  // Inputs row
+  html += `<div class="tx-row"><span class="section-label">Inputs</span>`;
+  for (let i = 0; i < 3; i++) {
+    const bright = data.inputs[i] ? 'bright' : 'dimmed';
+    const signing = (i === signingIdx) ? ' signing-input' : '';
+    html += `<div class="tx-field input ${bright}${signing}">Input ${i}<br><small>txid + vout + scriptSig + seq</small></div>`;
+  }
+  html += `</div>`;
+
+  // Outputs row
+  html += `<div class="tx-row"><span class="section-label">Outputs</span>`;
+  for (let i = 0; i < 3; i++) {
+    const bright = data.outputs[i] ? 'bright' : 'dimmed';
+    html += `<div class="tx-field output ${bright}">Output ${i}<br><small>value + scriptPubKey</small></div>`;
+  }
+  html += `</div>`;
+
+  // Locktime row
+  html += `<div class="tx-row">
+    <span class="section-label">Locktime</span>
+    <div class="tx-field locktime bright">Locktime<br><small>4 bytes</small></div>
+  </div>`;
+
+  diagram.innerHTML = html;
+
+  // Build preimage table
+  const rules = getPreimageRules(flag);
+  const tbody = document.getElementById('preimage-body');
+  let thtml = '';
+  preimageComponents.forEach(comp => {
+    const included = rules[comp.key];
+    const tag = included
+      ? '<span class="tag-included">INCLUDED</span>'
+      : '<span class="tag-excluded">EXCLUDED</span>';
+    let note = comp.desc;
+    if (comp.key === 'outputs_hash') note = getOutputsNote(flag);
+    if (comp.key === 'prevouts' && !included) note = 'Zeroed — ANYONECANPAY: only signing input committed';
+    if (comp.key === 'sequence_hash' && !included) {
+      const base = parseInt(flag, 16) & 0x1f;
+      if (base !== 1) note = 'Zeroed — not ALL: other input sequences not committed';
+      else note = 'Zeroed — ANYONECANPAY: only signing input sequence committed';
+    }
+    thtml += `<tr><td class="component">${comp.name}</td><td>${tag}</td><td>${note}</td></tr>`;
+  });
+  tbody.innerHTML = thtml;
+  document.getElementById('preimage-meta').textContent = `BIP 143 serialization for ${data.name}`;
+
+  // Explanation
+  document.getElementById('explanation').innerHTML = data.explanation;
+
+  // Sighash badge
+  document.getElementById('sighash-hex').textContent = flag;
+}
+
+document.getElementById('sighash-select').addEventListener('change', function() {
+  render(this.value);
+});
+
+// Initial render
+render('0x01');
+</script>
+</body>
+</html>

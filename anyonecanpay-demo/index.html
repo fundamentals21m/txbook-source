@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIGHASH_ALL|ANYONECANPAY — Interactive Demo</title>
+<style>
+  :root {
+    --midnight: #191970;
+    --midnight-light: rgba(25,25,112,0.08);
+    --bitcoin: #f7931a;
+    --bitcoin-light: rgba(247,147,26,0.10);
+    --version-blue: #2962ff;
+    --input-red: #dc3232;
+    --output-green: #009646;
+    --witness-violet: #8000c8;
+    --scriptsig-orange: #e68214;
+    --locktime-gray: #787878;
+    --varint-teal: #008064;
+    --value-gold: #c8a500;
+    --spk-lime: #50a000;
+    --field-bg: #fafaf5;
+    --warm-gray: #807669;
+    --bg: #fafaf8;
+    --text: #1a1a2e;
+    --border: #ddd;
+    --success: #28a745;
+    --danger: #dc3545;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 0;
+  }
+
+  header {
+    background: var(--midnight);
+    color: white;
+    padding: 1.5rem 2rem;
+    text-align: center;
+  }
+  header h1 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  header .subtitle {
+    font-size: 0.95rem;
+    opacity: 0.8;
+    margin-top: 0.3rem;
+    font-style: italic;
+  }
+  header .specimen-id {
+    font-family: 'Courier New', monospace;
+    font-size: 0.75rem;
+    opacity: 0.5;
+    margin-top: 0.5rem;
+    word-break: break-all;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1.5rem;
+  }
+
+  /* ── Timeline Stepper ─────────────────────────── */
+  .stepper {
+    display: flex;
+    justify-content: center;
+    gap: 0;
+    margin: 1.5rem 0;
+    position: relative;
+  }
+  .step-btn {
+    position: relative;
+    padding: 0.7rem 1.8rem;
+    border: 2px solid var(--border);
+    background: white;
+    color: var(--warm-gray);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    z-index: 1;
+  }
+  .step-btn:first-child { border-radius: 6px 0 0 6px; }
+  .step-btn:last-child { border-radius: 0 6px 6px 0; }
+  .step-btn:not(:first-child) { border-left: none; }
+  .step-btn.active {
+    background: var(--midnight);
+    color: white;
+    border-color: var(--midnight);
+  }
+  .step-btn.completed {
+    background: var(--midnight-light);
+    color: var(--midnight);
+    border-color: var(--midnight);
+  }
+  .step-btn .step-num {
+    display: inline-block;
+    width: 1.4rem;
+    height: 1.4rem;
+    line-height: 1.4rem;
+    border-radius: 50%;
+    background: var(--border);
+    color: white;
+    font-size: 0.7rem;
+    text-align: center;
+    margin-right: 0.5rem;
+    vertical-align: middle;
+  }
+  .step-btn.active .step-num,
+  .step-btn.completed .step-num {
+    background: var(--bitcoin);
+  }
+
+  /* ── Panels ───────────────────────────────────── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    margin-top: 1rem;
+  }
+  @media (max-width: 800px) {
+    .panels { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .panel-header {
+    background: var(--field-bg);
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--midnight);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .panel-header .badge {
+    font-size: 0.7rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .badge-valid {
+    background: rgba(40,167,69,0.12);
+    color: var(--success);
+  }
+  .badge-invalid {
+    background: rgba(220,53,69,0.12);
+    color: var(--danger);
+  }
+  .badge-pending {
+    background: rgba(247,147,26,0.12);
+    color: var(--bitcoin);
+  }
+  .panel-body {
+    padding: 1rem;
+  }
+
+  /* ── Hex Display ──────────────────────────────── */
+  .hex-display {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.78rem;
+    line-height: 1.8;
+    background: var(--field-bg);
+    padding: 1rem;
+    border-radius: 4px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .hex-display .b-version { color: var(--version-blue); font-weight: 700; }
+  .hex-display .b-varint { color: var(--varint-teal); font-weight: 700; }
+  .hex-display .b-txid { color: #0096b4; }
+  .hex-display .b-vout { color: #a06428; }
+  .hex-display .b-scriptsig { color: var(--scriptsig-orange); }
+  .hex-display .b-sighash { color: var(--danger); font-weight: 900; background: rgba(220,53,69,0.1); padding: 0 2px; border-radius: 2px; }
+  .hex-display .b-seq { color: #646482; }
+  .hex-display .b-value { color: var(--value-gold); }
+  .hex-display .b-spk { color: var(--spk-lime); }
+  .hex-display .b-locktime { color: var(--locktime-gray); }
+  .hex-display .b-label {
+    color: var(--warm-gray);
+    font-style: italic;
+    font-size: 0.72rem;
+    user-select: none;
+  }
+  .hex-display .b-new {
+    background: rgba(247,147,26,0.15);
+    border-radius: 2px;
+    padding: 0 1px;
+    transition: background 0.5s;
+  }
+  .hex-display .b-dim { opacity: 0.35; }
+
+  /* ── Narrative ────────────────────────────────── */
+  .narrative {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+    margin-top: 1.5rem;
+    border-left: 4px solid var(--bitcoin);
+  }
+  .narrative h3 {
+    color: var(--midnight);
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+  }
+  .narrative p {
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+  }
+  .narrative .key-point {
+    font-weight: 700;
+    color: var(--midnight);
+  }
+  .narrative code {
+    font-family: 'Courier New', monospace;
+    background: var(--field-bg);
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    font-size: 0.82rem;
+  }
+
+  /* ── Balance Bar ──────────────────────────────── */
+  .balance-bar {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.5rem;
+    margin-top: 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .balance-item {
+    text-align: center;
+  }
+  .balance-item .label {
+    font-size: 0.75rem;
+    color: var(--warm-gray);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .balance-item .value {
+    font-size: 1.3rem;
+    font-weight: 700;
+    font-family: 'Courier New', monospace;
+  }
+  .balance-item .value.inputs { color: var(--input-red); }
+  .balance-item .value.outputs { color: var(--output-green); }
+  .balance-item .value.fee { color: var(--warm-gray); }
+  .balance-arrow {
+    font-size: 1.5rem;
+    color: var(--border);
+  }
+  .balance-status {
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.3rem 0.8rem;
+    border-radius: 4px;
+  }
+  .balance-status.underfunded {
+    background: rgba(220,53,69,0.1);
+    color: var(--danger);
+  }
+  .balance-status.funded {
+    background: rgba(40,167,69,0.1);
+    color: var(--success);
+  }
+
+  /* ── Sighash Preimage ─────────────────────────── */
+  .preimage-panel {
+    grid-column: 1 / -1;
+  }
+  .preimage-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  @media (max-width: 800px) {
+    .preimage-compare { grid-template-columns: 1fr; }
+  }
+  .preimage-box {
+    background: var(--field-bg);
+    border-radius: 4px;
+    padding: 0.8rem;
+    font-family: 'Courier New', monospace;
+    font-size: 0.75rem;
+    line-height: 1.7;
+  }
+  .preimage-box .title {
+    font-family: inherit;
+    font-weight: 700;
+    color: var(--midnight);
+    font-size: 0.8rem;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+  .preimage-box .covered { color: var(--midnight); font-weight: 600; }
+  .preimage-box .excluded { color: var(--danger); text-decoration: line-through; opacity: 0.5; }
+  .preimage-box .sighash-byte { color: var(--danger); font-weight: 900; }
+
+  /* ── Legend ────────────────────────────────────── */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 1.5rem;
+    padding: 0.8rem 1rem;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.75rem;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+
+  /* ── Footer ───────────────────────────────────── */
+  footer {
+    text-align: center;
+    padding: 2rem;
+    color: var(--warm-gray);
+    font-size: 0.8rem;
+  }
+  footer a { color: var(--midnight); }
+
+  .full-width { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SIGHASH_ALL|ANYONECANPAY (0x81)</h1>
+  <div class="subtitle">How Bitcoin's built-in crowdfunding mechanism works — byte by byte</div>
+  <div class="specimen-id">Specimen: 51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e — Block 207,733 (Nov 13, 2012)</div>
+</header>
+
+<div class="container">
+
+  <!-- Stepper -->
+  <div class="stepper">
+    <button class="step-btn active" onclick="goToStep(0)">
+      <span class="step-num">1</span>Template
+    </button>
+    <button class="step-btn" onclick="goToStep(1)">
+      <span class="step-num">2</span>Pledger A Signs
+    </button>
+    <button class="step-btn" onclick="goToStep(2)">
+      <span class="step-num">3</span>Pledger B Appends
+    </button>
+    <button class="step-btn" onclick="goToStep(3)">
+      <span class="step-num">4</span>Broadcast
+    </button>
+  </div>
+
+  <!-- Balance Bar -->
+  <div class="balance-bar" id="balance-bar">
+    <div class="balance-item">
+      <div class="label">Total Inputs</div>
+      <div class="value inputs" id="bal-inputs">0 sats</div>
+    </div>
+    <div class="balance-arrow">→</div>
+    <div class="balance-item">
+      <div class="label">Total Output</div>
+      <div class="value outputs">300,000 sats</div>
+    </div>
+    <div class="balance-arrow">→</div>
+    <div class="balance-item">
+      <div class="label">Fee</div>
+      <div class="value fee" id="bal-fee">—</div>
+    </div>
+    <div id="bal-status" class="balance-status underfunded">UNDERFUNDED</div>
+  </div>
+
+  <!-- Main Panels -->
+  <div class="panels" id="panels">
+    <!-- Populated by JS -->
+  </div>
+
+  <!-- Narrative -->
+  <div class="narrative" id="narrative">
+    <!-- Populated by JS -->
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--version-blue)"></div> Version</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--varint-teal)"></div> VarInt</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#0096b4"></div> Prev TxID</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#a06428"></div> Prev Vout</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--scriptsig-orange)"></div> ScriptSig</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--danger)"></div> Sighash 0x81</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#646482"></div> Sequence</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--value-gold)"></div> Value</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--spk-lime)"></div> ScriptPubKey</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--locktime-gray)"></div> Locktime</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:rgba(247,147,26,0.25)"></div> Newly added</div>
+  </div>
+
+</div>
+
+<footer>
+  Magic Internet Math Academy — <em>Every Byte Tells a Story</em><br>
+  <a href="https://mempool.space/tx/51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e" target="_blank">View on mempool.space ↗</a>
+</footer>
+
+<script>
+// ── Real specimen data ─────────────────────────────────────
+const SPECIMEN = {
+  txid: '51bf528ecf3c161e7c021224197dbe84f9a8564212f6207baa014c01a1668e1e',
+  block: 207733,
+  date: 'November 13, 2012',
+
+  version: '01000000',
+
+  inputA: {
+    label: 'Pledger A',
+    address: '1D9vyXBt34tbmyDkdkoonMh65jQaijuW87',
+    value: 200000,
+    prevTxid: 'f6044c0ad485f633b41f97d0d793eb2837ae40f738ff6d5f50fdfd10528c1d76',
+    prevVout: '01000000',
+    scriptSigLen: '6b',
+    sigPush: '48',
+    sigDER: '304502205853c7f1395785bfabb03c57e962eb076ff24d8e4e573b04db13b45ed3ed6ee20221009dc82ae43be9d4b1fe2847754e1d36dad48ba801817d485dc529afc516c2ddb4',
+    sighash: '81',
+    pubkeyPush: '21',
+    pubkey: '0305584980367b321fad7f1c1f4d5d723d0ac80c1d80c8ba12343965b48364537a',
+    sequence: 'ffffffff',
+  },
+
+  inputB: {
+    label: 'Pledger B',
+    address: '137Co4PhcbsiEvybQuNGF2KYd1ZHKtNwys',
+    value: 200000,
+    prevTxid: '9c6af0df6669bcded19e317e25bebc8c78e48df8ae1fe02a7f030818e71ecd40',
+    prevVout: '01000000',
+    scriptSigLen: '6c',
+    sigPush: '49',
+    sigDER: '30460221008269c9d7ba0a7e730dd16f4082d29e3684fb7463ba064fd093afc170ad6e0388022100bc6d76373916a3ff6ee41b2c752001fda3c9e048bcff0d81d05b39ff0f4217b2',
+    sighash: '81',
+    pubkeyPush: '21',
+    pubkey: '03aae303d825421545c5bc7ccd5ac87dd5add3bcc3a432ba7aa2f2661699f9f659',
+    sequence: 'ffffffff',
+  },
+
+  output: {
+    address: '19PphSFfxzmsSZ3JiRacQArEgN1b67ar83',
+    value: 300000,
+    valueHex: 'e093040000000000',
+    spkLen: '19',
+    spk: '76a9145c11f917883b927eef77dc57707aeb853f6d389488ac',
+  },
+
+  locktime: '00000000',
+};
+
+// ── Step definitions ───────────────────────────────────────
+let currentStep = 0;
+
+const STEPS = [
+  {
+    title: 'Step 1: The Coordinator Creates a Template',
+    narrative: `<p>The coordinator defines the <span class="key-point">output</span>: 300,000 sats to address <code>19PphS...r83</code>. This is the funding goal — fixed and immutable.</p>
+    <p>The template has <span class="key-point">no inputs yet</span>. It's a shell — a transaction that says <em>"someone needs to put 300,000+ sats on the table."</em> The coordinator publishes this template and waits for pledgers.</p>
+    <p>At this point the transaction is not just invalid — it's <em>empty</em>. No signatures, no UTXOs, no value flowing in.</p>`,
+  },
+  {
+    title: 'Step 2: Pledger A Signs with 0x81',
+    narrative: `<p>Pledger A has a UTXO worth <span class="key-point">200,000 sats</span> at address <code>1D9vyX...W87</code>. They construct a partial transaction: their input + the coordinator's output.</p>
+    <p>They sign with <code>SIGHASH_ALL|ANYONECANPAY</code> (<code>0x81</code>). This means:</p>
+    <p>• <span class="key-point">ALL</span> — the signature locks down <em>every output</em>. Nobody can change the destination.</p>
+    <p>• <span class="key-point">ANYONECANPAY</span> — the signature covers <em>only this input</em>. Other inputs can be added freely.</p>
+    <p>The transaction is now 192 bytes — structurally valid but <span style="color:var(--danger);font-weight:700">economically unbalanced</span>. 200,000 in &lt; 300,000 out. No miner will touch it.</p>`,
+  },
+  {
+    title: 'Step 3: Pledger B Appends Their Signed Input',
+    narrative: `<p>Pledger B has their own UTXO: <span class="key-point">200,000 sats</span> at address <code>137Co4...wys</code>. They sign it with <code>0x81</code> against the same output.</p>
+    <p>The coordinator <em>inserts</em> Pledger B's input into the transaction. The input count changes from <code>01</code> → <code>02</code>.</p>
+    <p><span class="key-point">Pledger A's signature does not break.</span> Why? Because their sighash preimage never mentioned Pledger B's input. The <code>ANYONECANPAY</code> flag stripped all other inputs from the data that was signed.</p>
+    <p>Now: 200,000 + 200,000 = 400,000 sats in. 300,000 out. 100,000 fee. The math works.</p>`,
+  },
+  {
+    title: 'Step 4: Broadcast — Block 207,733',
+    narrative: `<p>The coordinator broadcasts. Both signatures verify. Both inputs are spent atomically. Block 207,733 confirms it on <span class="key-point">November 13, 2012</span> — five months after Gregory Maxwell proposed the mechanism on BitcoinTalk.</p>
+    <p>This is the <span class="key-point">earliest confirmed SIGHASH_ALL|ANYONECANPAY transaction</span> on Bitcoin mainnet. Two parties, two UTXOs, one destination — a real assurance contract on the blockchain.</p>
+    <p>Had the coordinator tried to <em>change</em> the output — redirect the sats, alter the amount — <span style="color:var(--danger);font-weight:700">both signatures would have broken</span>. The <code>ALL</code> half of <code>0x81</code> ensures every pledger trusts the destination. The <code>ANYONECANPAY</code> half ensures they don't need to trust each other.</p>`,
+  },
+];
+
+// ── Rendering ──────────────────────────────────────────────
+function sp(hex, cls, label) {
+  // Wrap hex bytes in a colored span, with optional label annotation
+  const formatted = hex.replace(/(.{8})/g, '$1 ').trim();
+  let html = `<span class="${cls}">${formatted}</span>`;
+  if (label) html += ` <span class="b-label">← ${label}</span>`;
+  return html;
+}
+
+function renderInput(inp, isNew) {
+  const newCls = isNew ? ' b-new' : '';
+  let lines = [];
+  lines.push(`<span class="${newCls}">  ${sp(inp.prevTxid, 'b-txid', `Prev txid (${inp.label}'s UTXO)`)}</span>`);
+  lines.push(`<span class="${newCls}">  ${sp(inp.prevVout, 'b-vout', 'Prev vout: 1')}</span>`);
+  lines.push(`<span class="${newCls}">  ${sp(inp.scriptSigLen, 'b-varint', `ScriptSig: ${parseInt(inp.scriptSigLen,16)} bytes`)}</span>`);
+  lines.push(`<span class="${newCls}">    ${sp(inp.sigPush, 'b-scriptsig', '')}${sp(inp.sigDER, 'b-scriptsig', '')}</span>`);
+  lines.push(`<span class="${newCls}">    ${sp(inp.sighash, 'b-sighash', 'SIGHASH 0x81 ← ALL|ANYONECANPAY')}</span>`);
+  lines.push(`<span class="${newCls}">    ${sp(inp.pubkeyPush, 'b-scriptsig', '')}${sp(inp.pubkey, 'b-scriptsig', `${inp.label}'s pubkey (33 bytes)`)}</span>`);
+  lines.push(`<span class="${newCls}">  ${sp(inp.sequence, 'b-seq', 'Sequence')}</span>`);
+  return lines.join('\n');
+}
+
+function renderOutput() {
+  let lines = [];
+  lines.push(`  ${sp(SPECIMEN.output.valueHex, 'b-value', '300,000 sats (0.003 BTC)')}`);
+  lines.push(`  ${sp(SPECIMEN.output.spkLen, 'b-varint', 'ScriptPubKey: 25 bytes')}`);
+  lines.push(`  ${sp(SPECIMEN.output.spk, 'b-spk', 'P2PKH → 19PphS...r83')}`);
+  return lines.join('\n');
+}
+
+function buildHexPanel(step) {
+  let lines = [];
+
+  // Version
+  lines.push(sp(SPECIMEN.version, 'b-version', 'Version 1'));
+  lines.push('');
+
+  if (step === 0) {
+    // Template: no inputs
+    lines.push(sp('00', 'b-varint', '0 inputs (template — waiting for pledgers)'));
+    lines.push('');
+  } else if (step === 1) {
+    // Pledger A only
+    lines.push(sp('01', 'b-varint b-new', '1 input'));
+    lines.push('');
+    lines.push(renderInput(SPECIMEN.inputA, true));
+    lines.push('');
+  } else {
+    // Both pledgers
+    const varintCls = step === 2 ? 'b-varint b-new' : 'b-varint';
+    lines.push(sp('02', varintCls, `2 inputs${step === 2 ? ' ← changed from 01!' : ''}`));
+    lines.push('');
+    lines.push(renderInput(SPECIMEN.inputA, false));
+    lines.push('');
+    lines.push(renderInput(SPECIMEN.inputB, step === 2));
+    lines.push('');
+  }
+
+  // Output
+  lines.push(sp('01', 'b-varint', '1 output'));
+  lines.push(renderOutput());
+  lines.push('');
+
+  // Locktime
+  lines.push(sp(SPECIMEN.locktime, 'b-locktime', 'Locktime: 0'));
+
+  return lines.join('\n');
+}
+
+function buildSigPanel(step) {
+  if (step === 0) return null; // no signatures yet
+
+  let html = '<div class="preimage-compare">';
+
+  // Pledger A's preimage
+  if (step >= 1) {
+    const valid = true; // Always valid — ANYONECANPAY means adding B doesn't break A
+    html += `<div class="preimage-box">
+      <span class="title">Pledger A's Sighash Preimage</span>
+<span class="covered">[version]        01000000</span>
+<span class="covered">[input_count]    01</span> ← always 1 (ANYONECANPAY)
+<span class="covered">[my_input]       f6044c0a...  (Pledger A's UTXO only)</span>
+${step >= 2 ? '<span class="excluded">[other_inputs]   STRIPPED — invisible to this sig</span>\n' : ''}
+<span class="covered">[output_count]   01</span>
+<span class="covered">[output_0]       300,000 sats → 19PphS...r83</span>
+<span class="covered">[locktime]       00000000</span>
+<span class="sighash-byte">[sighash_type]   81000000</span>  ← ALL | ANYONECANPAY
+
+→ Double SHA-256 → <strong>${valid ? '✓ VALID' : '✗ INVALID'}</strong>
+    </div>`;
+  }
+
+  // Pledger B's preimage
+  if (step >= 2) {
+    html += `<div class="preimage-box">
+      <span class="title">Pledger B's Sighash Preimage</span>
+<span class="covered">[version]        01000000</span>
+<span class="covered">[input_count]    01</span> ← always 1 (ANYONECANPAY)
+<span class="excluded">[other_inputs]   STRIPPED — Pledger A invisible</span>
+<span class="covered">[my_input]       9c6af0df...  (Pledger B's UTXO only)</span>
+
+<span class="covered">[output_count]   01</span>
+<span class="covered">[output_0]       300,000 sats → 19PphS...r83</span>  ← same output!
+<span class="covered">[locktime]       00000000</span>
+<span class="sighash-byte">[sighash_type]   81000000</span>  ← ALL | ANYONECANPAY
+
+→ Double SHA-256 → <strong>✓ VALID</strong>
+    </div>`;
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function computeSize(step) {
+  // Approximate sizes
+  if (step === 0) return 36; // version + varint(0) + output + locktime
+  if (step === 1) return 192;
+  return 341;
+}
+
+function goToStep(step) {
+  currentStep = step;
+
+  // Update stepper buttons
+  document.querySelectorAll('.step-btn').forEach((btn, i) => {
+    btn.classList.remove('active', 'completed');
+    if (i === step) btn.classList.add('active');
+    else if (i < step) btn.classList.add('completed');
+  });
+
+  // Update balance bar
+  const inputSats = step === 0 ? 0 : step === 1 ? 200000 : 400000;
+  const fee = inputSats - 300000;
+  document.getElementById('bal-inputs').textContent = inputSats.toLocaleString() + ' sats';
+  document.getElementById('bal-fee').textContent = fee > 0 ? fee.toLocaleString() + ' sats' : '—';
+  const statusEl = document.getElementById('bal-status');
+  if (inputSats >= 300000) {
+    statusEl.textContent = step === 3 ? 'CONFIRMED ✓' : 'FUNDED ✓';
+    statusEl.className = 'balance-status funded';
+  } else {
+    statusEl.textContent = 'UNDERFUNDED';
+    statusEl.className = 'balance-status underfunded';
+  }
+
+  // Build panels
+  let panelsHtml = '';
+
+  // Hex panel
+  const size = computeSize(step);
+  const sigAStatus = step >= 1 ? '<span class="badge badge-valid">Sig A: ✓ Valid</span>' : '';
+  const sigBStatus = step >= 2 ? '<span class="badge badge-valid">Sig B: ✓ Valid</span>' : '';
+  const sizeLabel = step === 3 ? '341 bytes — confirmed in Block 207,733' : `${size} bytes`;
+
+  panelsHtml += `<div class="panel full-width">
+    <div class="panel-header">
+      Raw Transaction Hex (${sizeLabel})
+      <div>${sigAStatus} ${sigBStatus}</div>
+    </div>
+    <div class="panel-body">
+      <div class="hex-display">${buildHexPanel(step)}</div>
+    </div>
+  </div>`;
+
+  // Sighash preimage panel (steps 1+)
+  const sigHtml = buildSigPanel(step);
+  if (sigHtml) {
+    panelsHtml += `<div class="panel full-width">
+      <div class="panel-header">
+        Sighash Preimages — What Each Signer Actually Signed
+        <span class="badge badge-pending">ANYONECANPAY strips other inputs</span>
+      </div>
+      <div class="panel-body">${sigHtml}</div>
+    </div>`;
+  }
+
+  document.getElementById('panels').innerHTML = panelsHtml;
+
+  // Narrative
+  const s = STEPS[step];
+  document.getElementById('narrative').innerHTML = `<h3>${s.title}</h3>${s.narrative}`;
+}
+
+// Initialize
+goToStep(0);
+</script>
+
+</body>
+</html>

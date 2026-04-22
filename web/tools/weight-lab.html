@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weight Lab</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5;
+  --danger: #dc3545; --success: #28a745;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+
+.container{max-width:960px;margin:0 auto;padding:1.5rem}
+
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem}
+@media(max-width:600px){.controls{grid-template-columns:1fr}}
+.control-group{background:#fff;border:1px solid var(--border);border-radius:8px;padding:1rem}
+.control-group h3{font-size:0.8rem;color:var(--midnight);margin-bottom:0.6rem;text-transform:uppercase;letter-spacing:0.03em}
+.control-group label{display:block;font-weight:600;font-size:0.82rem;color:var(--text);margin-bottom:0.25rem;margin-top:0.6rem}
+.control-group label:first-of-type{margin-top:0}
+.control-group select{width:100%;padding:0.4rem 0.6rem;border:2px solid var(--border);border-radius:5px;font-family:inherit;font-size:0.82rem;background:var(--field-bg);color:var(--text)}
+.control-group select:focus{outline:none;border-color:var(--midnight)}
+.slider-row{display:flex;align-items:center;gap:0.8rem}
+.slider-row input[type=range]{flex:1;accent-color:var(--midnight)}
+.slider-val{font-family:'Courier New',monospace;font-weight:700;font-size:0.9rem;color:var(--midnight);min-width:24px;text-align:center}
+
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1.5rem}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.75rem}
+.panel-body{padding:1.2rem}
+
+/* Results grid */
+.results-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem}
+@media(max-width:600px){.results-grid{grid-template-columns:1fr}}
+.result-card{background:#fff;border:1px solid var(--border);border-radius:8px;padding:1rem;text-align:center}
+.result-card .label{font-size:0.72rem;font-weight:600;color:var(--warm-gray);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:0.3rem}
+.result-card .value{font-family:'Courier New',monospace;font-size:1.6rem;font-weight:700;color:var(--midnight)}
+.result-card .unit{font-size:0.75rem;color:var(--warm-gray);font-weight:400}
+.result-card.highlight{border-color:var(--bitcoin);background:rgba(247,147,26,0.04)}
+.result-card.highlight .value{color:var(--bitcoin)}
+
+/* Fee table */
+.fee-table{width:100%;border-collapse:collapse;font-size:0.82rem}
+.fee-table th{text-align:center;padding:0.4rem 0.6rem;background:var(--field-bg);color:var(--midnight);font-size:0.72rem;border-bottom:1px solid var(--border);text-transform:uppercase}
+.fee-table td{text-align:center;padding:0.5rem 0.6rem;border-bottom:1px solid rgba(0,0,0,0.05);font-family:'Courier New',monospace;font-weight:600}
+.fee-table .rate{color:var(--warm-gray);font-weight:400}
+
+/* Weight bar chart */
+.bar-chart{margin-top:0.5rem}
+.bar-row{display:flex;align-items:center;gap:0.8rem;margin-bottom:0.8rem}
+.bar-label{width:80px;font-size:0.78rem;font-weight:600;color:var(--midnight);text-align:right;flex-shrink:0}
+.bar-track{flex:1;height:32px;background:var(--field-bg);border-radius:6px;overflow:hidden;display:flex;position:relative;border:1px solid var(--border)}
+.bar-segment{height:100%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;color:#fff;transition:width 0.4s ease;min-width:0;overflow:hidden;white-space:nowrap}
+.bar-base{background:var(--midnight)}
+.bar-witness{background:var(--witness-violet)}
+.bar-value{font-size:0.78rem;font-family:'Courier New',monospace;font-weight:600;min-width:60px;color:var(--text);flex-shrink:0}
+
+/* Formula reference */
+.formula-ref{font-size:0.78rem;color:var(--warm-gray);line-height:1.8}
+.formula-ref code{font-family:'Courier New',monospace;background:var(--field-bg);padding:0.1rem 0.3rem;border-radius:3px;font-size:0.75rem;color:var(--midnight)}
+.formula-ref strong{color:var(--midnight)}
+
+/* Segwit indicator */
+.segwit-badge{display:inline-block;font-size:0.7rem;font-weight:700;padding:0.15rem 0.5rem;border-radius:3px;margin-left:0.5rem}
+.segwit-badge.yes{background:rgba(128,0,200,0.1);color:var(--witness-violet)}
+.segwit-badge.no{background:rgba(120,120,120,0.1);color:var(--locktime-gray)}
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1><span class="accent">⚖</span> Weight Lab</h1>
+</div>
+<div class="container">
+
+  <div class="controls">
+    <div class="control-group">
+      <h3>Inputs</h3>
+      <label for="input-type">Input Type</label>
+      <select id="input-type">
+        <option value="p2pkh">P2PKH (legacy)</option>
+        <option value="p2sh-multisig">P2SH-Multisig (2-of-3)</option>
+        <option value="p2wpkh" selected>P2WPKH (native segwit)</option>
+        <option value="p2wsh-multisig">P2WSH-Multisig (2-of-3)</option>
+        <option value="p2tr">P2TR (taproot key-path)</option>
+      </select>
+      <label for="input-count">Number of Inputs</label>
+      <div class="slider-row">
+        <input type="range" id="input-count" min="1" max="10" value="1">
+        <span class="slider-val" id="input-count-val">1</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <h3>Outputs</h3>
+      <label for="output-type">Output Type</label>
+      <select id="output-type">
+        <option value="p2pkh">P2PKH (34 bytes)</option>
+        <option value="p2sh">P2SH (32 bytes)</option>
+        <option value="p2wpkh" selected>P2WPKH (31 bytes)</option>
+        <option value="p2wsh">P2WSH (43 bytes)</option>
+        <option value="p2tr">P2TR (43 bytes)</option>
+      </select>
+      <label for="output-count">Number of Outputs</label>
+      <div class="slider-row">
+        <input type="range" id="output-count" min="1" max="5" value="2">
+        <span class="slider-val" id="output-count-val">2</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Size results -->
+  <div class="results-grid" id="results-grid">
+    <div class="result-card">
+      <div class="label">Size</div>
+      <div class="value" id="res-size">--</div>
+      <div class="unit">bytes</div>
+    </div>
+    <div class="result-card">
+      <div class="label">Weight</div>
+      <div class="value" id="res-weight">--</div>
+      <div class="unit">WU</div>
+    </div>
+    <div class="result-card highlight">
+      <div class="label">Virtual Size</div>
+      <div class="value" id="res-vsize">--</div>
+      <div class="unit">vB</div>
+    </div>
+  </div>
+
+  <!-- Weight bar chart -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Weight Breakdown <span class="segwit-badge" id="segwit-badge">SegWit</span></span>
+      <span class="meta" id="weight-meta"></span>
+    </div>
+    <div class="panel-body">
+      <div class="bar-chart" id="bar-chart">
+        <div class="bar-row">
+          <div class="bar-label">Base</div>
+          <div class="bar-track">
+            <div class="bar-segment bar-base" id="bar-base" style="width:70%"></div>
+          </div>
+          <div class="bar-value" id="bar-base-val">--</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Witness</div>
+          <div class="bar-track">
+            <div class="bar-segment bar-witness" id="bar-witness" style="width:30%"></div>
+          </div>
+          <div class="bar-value" id="bar-witness-val">--</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Total</div>
+          <div class="bar-track">
+            <div class="bar-segment bar-base" id="bar-total-base" style="width:70%"></div>
+            <div class="bar-segment bar-witness" id="bar-total-witness" style="width:30%"></div>
+          </div>
+          <div class="bar-value" id="bar-total-val">--</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fee table -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Fee Estimates</span>
+      <span class="meta">fee = vSize × rate</span>
+    </div>
+    <div class="panel-body">
+      <table class="fee-table">
+        <thead><tr>
+          <th>Rate</th><th>1 sat/vB</th><th>5 sat/vB</th><th>10 sat/vB</th><th>20 sat/vB</th><th>50 sat/vB</th>
+        </tr></thead>
+        <tbody><tr>
+          <td class="rate">Fee (sats)</td>
+          <td id="fee-1">--</td>
+          <td id="fee-5">--</td>
+          <td id="fee-10">--</td>
+          <td id="fee-20">--</td>
+          <td id="fee-50">--</td>
+        </tr>
+        <tr>
+          <td class="rate">Fee (BTC)</td>
+          <td id="feebtc-1">--</td>
+          <td id="feebtc-5">--</td>
+          <td id="feebtc-10">--</td>
+          <td id="feebtc-20">--</td>
+          <td id="feebtc-50">--</td>
+        </tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Formula reference -->
+  <div class="panel">
+    <div class="panel-hdr"><span>Size Reference</span></div>
+    <div class="panel-body">
+      <div class="formula-ref">
+        <strong>Overhead:</strong> <code>10 bytes</code> (legacy) or <code>10.5 vB</code> (segwit: +2 witness bytes for marker/flag at ¼ weight)<br>
+        <strong>Inputs:</strong>
+        P2PKH <code>148 B</code> · 
+        P2SH-2of3 <code>297 B</code> · 
+        P2WPKH <code>41 base + 107 wit = 68 vB</code> · 
+        P2WSH-2of3 <code>43 base + 252 wit = 106 vB</code> · 
+        P2TR <code>41 base + 66 wit = 57.5 vB</code><br>
+        <strong>Outputs:</strong>
+        P2PKH <code>34 B</code> · 
+        P2SH <code>32 B</code> · 
+        P2WPKH <code>31 B</code> · 
+        P2WSH <code>43 B</code> · 
+        P2TR <code>43 B</code><br>
+        <strong>Formulas:</strong> <code>weight = base×4 + witness</code> · <code>vSize = ⌈weight / 4⌉</code> · <code>size = base + witness</code>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// Input specs: { base: non-witness bytes, witness: witness bytes }
+// For legacy inputs, everything is "base" (no witness)
+const INPUT_SPECS = {
+  'p2pkh':         { base: 148, witness: 0 },
+  'p2sh-multisig': { base: 297, witness: 0 },
+  'p2wpkh':        { base: 41,  witness: 107 },
+  'p2wsh-multisig':{ base: 43,  witness: 252 },
+  'p2tr':          { base: 41,  witness: 66 }
+};
+
+const OUTPUT_SPECS = {
+  'p2pkh': 34,
+  'p2sh':  32,
+  'p2wpkh': 31,
+  'p2wsh': 43,
+  'p2tr':  43
+};
+
+const inputType = document.getElementById('input-type');
+const inputCount = document.getElementById('input-count');
+const inputCountVal = document.getElementById('input-count-val');
+const outputType = document.getElementById('output-type');
+const outputCount = document.getElementById('output-count');
+const outputCountVal = document.getElementById('output-count-val');
+
+function calculate() {
+  const iType = inputType.value;
+  const iCount = parseInt(inputCount.value);
+  const oType = outputType.value;
+  const oCount = parseInt(outputCount.value);
+
+  inputCountVal.textContent = iCount;
+  outputCountVal.textContent = oCount;
+
+  const iSpec = INPUT_SPECS[iType];
+  const oSize = OUTPUT_SPECS[oType];
+
+  const hasWitness = iSpec.witness > 0;
+
+  // Overhead: version(4) + locktime(4) + input_count_varint(1) + output_count_varint(1) = 10 base bytes
+  // For segwit: +2 witness bytes (marker + flag)
+  const overheadBase = 10; // version(4) + input varint(1) + output varint(1) + locktime(4)
+  const overheadWitness = hasWitness ? 2 : 0; // marker + flag
+
+  // Total base bytes and witness bytes
+  const totalInputBase = iSpec.base * iCount;
+  const totalInputWitness = iSpec.witness * iCount;
+  const totalOutputBytes = oSize * oCount; // outputs are always non-witness
+
+  const baseBytes = overheadBase + totalInputBase + totalOutputBytes;
+  const witnessBytes = overheadWitness + totalInputWitness;
+
+  // Total serialized size
+  const totalSize = baseBytes + witnessBytes;
+
+  // Weight: base * 4 + witness * 1
+  const weight = baseBytes * 4 + witnessBytes;
+
+  // vSize: ceil(weight / 4)
+  const vsize = Math.ceil(weight / 4);
+
+  // Update display
+  document.getElementById('res-size').textContent = totalSize;
+  document.getElementById('res-weight').textContent = weight;
+  document.getElementById('res-vsize').textContent = vsize;
+
+  // Segwit badge
+  const badge = document.getElementById('segwit-badge');
+  if (hasWitness) {
+    badge.textContent = 'SegWit';
+    badge.className = 'segwit-badge yes';
+  } else {
+    badge.textContent = 'Legacy';
+    badge.className = 'segwit-badge no';
+  }
+
+  // Weight meta
+  document.getElementById('weight-meta').textContent = 
+    `Base: ${baseBytes}B × 4 = ${baseBytes*4} WU · Witness: ${witnessBytes}B × 1 = ${witnessBytes} WU`;
+
+  // Bar chart
+  const maxWU = weight; // total weight for percentage
+  const basePct = maxWU > 0 ? (baseBytes * 4 / maxWU * 100) : 0;
+  const witPct = maxWU > 0 ? (witnessBytes / maxWU * 100) : 0;
+
+  const barBase = document.getElementById('bar-base');
+  const barWitness = document.getElementById('bar-witness');
+  const barTotalBase = document.getElementById('bar-total-base');
+  const barTotalWitness = document.getElementById('bar-total-witness');
+
+  barBase.style.width = basePct + '%';
+  barBase.textContent = basePct > 8 ? (baseBytes * 4) + ' WU' : '';
+  document.getElementById('bar-base-val').textContent = (baseBytes * 4) + ' WU';
+
+  barWitness.style.width = witPct + '%';
+  barWitness.textContent = witPct > 8 ? witnessBytes + ' WU' : '';
+  document.getElementById('bar-witness-val').textContent = witnessBytes + ' WU';
+
+  barTotalBase.style.width = basePct + '%';
+  barTotalBase.textContent = basePct > 15 ? 'Base' : '';
+  barTotalWitness.style.width = witPct + '%';
+  barTotalWitness.textContent = witPct > 15 ? 'Witness' : '';
+  document.getElementById('bar-total-val').textContent = weight + ' WU';
+
+  // Fee table
+  const rates = [1, 5, 10, 20, 50];
+  rates.forEach(r => {
+    const feeSats = vsize * r;
+    document.getElementById('fee-' + r).textContent = feeSats.toLocaleString();
+    document.getElementById('feebtc-' + r).textContent = (feeSats / 1e8).toFixed(8);
+  });
+}
+
+// Event listeners
+[inputType, inputCount, outputType, outputCount].forEach(el => {
+  el.addEventListener('input', calculate);
+  el.addEventListener('change', calculate);
+});
+
+// Initial calculation
+calculate();
+</script>
+</body>
+</html>

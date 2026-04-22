@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 21: Transaction Size Calculator — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Appendices</span>
+  <h1>Transaction Size Calculator</h1>
+<div class="epigraph">A transaction's weight is base_size <span class="math" title="×">×</span> 3 + total_size.<span class="source">—BIP 141</span></div>
+<p class="lettrine">Fee estimation requires knowing a transaction's virtual size (<em>vsize</em>) before broadcasting.  This appendix provides closed-form formulas for every transaction type covered in this book.  All formulas assume compressed public keys (33 bytes) and standard DER-encoded ECDSA signatures (72 bytes average, 73 bytes worst case) or 64-byte Schnorr signatures where applicable.</p>
+<h2 id="core-formulas"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.1</span>Core Formulas</h2>
+<div class="box insight">
+<div class="box-title">Weight and Virtual Size</div>
+<p>For any transaction with <strong>stripped size</strong> <span class="math" title="S">S</span> (serialization without witness data) and <strong>total size</strong> <span class="math" title="T">T</span> (full serialization including witness):</p>
+<p>Weight = S × 3 + T eq:weight-app<br></p>
+<p>vsize =  Weight  4  eq:vsize-app</p>
+<p>For legacy transactions (no witness), <span class="math" title="S = T">S = T</span> and <span class="math" title="Weight = 4T">Weight = 4T</span>, so <span class="math" title="vsize = T">vsize = T</span>.</p>
+</div>
+<h2 id="legacy-transactions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.2</span>Legacy Transactions</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.2.1</span>P2PKH (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Overhead | <span class="math" title="10">10</span> bytes | 10</p>
+<p>Per input | <span class="math" title="148">148</span> bytes | 148</p>
+<p>Per output | <span class="math" title="34">34</span> bytes | 68</p>
+<p><strong>Total</strong> | <span class="math" title="10 + 148n + 34m">10 + 148n + 34m</span> | <strong>226 bytes = 226 vB</strong></p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.2.2</span>P2SH 2-of-3 Multisig (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Overhead | <span class="math" title="10">10</span> bytes | 10</p>
+<p>Per input | <span class="math" title="297">297</span> bytes | 297</p>
+<p>Per output | <span class="math" title="34">34</span> bytes | 68</p>
+<p><strong>Total</strong> | <span class="math" title="10 + 297n + 34m">10 + 297n + 34m</span> | <strong>375 bytes = 375 vB</strong></p>
+<h2 id="segwit-transactions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.3</span>SegWit Transactions</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.3.1</span>P2WPKH (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Overhead (non-witness) | <span class="math" title="10">10</span> bytes | 10</p>
+<p>Marker + flag | <span class="math" title="2">2</span> bytes | 2</p>
+<p>Per input (non-witness) | <span class="math" title="41">41</span> bytes | 41</p>
+<p>Per output | <span class="math" title="31">31</span> bytes | 62</p>
+<p>Per input (witness) | <span class="math" title="108">108</span> bytes | 108</p>
+<p>Stripped size <span class="math" title="S">S</span> | <span class="math" title="10 + 41n + 31m">10 + 41n + 31m</span> | 113</p>
+<p>Total size <span class="math" title="T">T</span> | <span class="math" title="S + 2 + 108n">S + 2 + 108n</span> | 223</p>
+<p>Weight | <span class="math" title="S × 3 + T">S × 3 + T</span> | <span class="math" title="339 + 223 = 562">339 + 223 = 562</span></p>
+<p><strong>vsize</strong> | <span class="math" title=" W/4 "> W/4 </span> | <span class="math" title=" 562/4  = <strong>141 vB</strong>"> 562/4  = <strong>141 vB</strong></span></p>
+<div class="box insight">
+<div class="box-title">Witness Size Range</div>
+<p>The witness for a P2WPKH input ranges from 107 to 109 bytes depending on whether the DER-encoded <span class="math" title="r">r</span> and <span class="math" title="s">s</span> values require high-bit padding.  The 72-byte average signature gives 108 bytes.  The Chapter 9 specimen (block 600,000) has a 71-byte signature (no padding on either <span class="math" title="r">r</span> or <span class="math" title="s">s</span>), yielding a 107-byte witness—but the 1-in-2-out vsize rounds to 141 vB in both cases.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.3.2</span>P2WSH 2-of-3 Multisig (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Stripped size <span class="math" title="S">S</span> | <span class="math" title="10 + 41n + 43m">10 + 41n + 43m</span> | 137</p>
+<p>Total size <span class="math" title="T">T</span> | <span class="math" title="S + 2 + 254n">S + 2 + 254n</span> | 393</p>
+<p>Weight | <span class="math" title="S × 3 + T">S × 3 + T</span> | <span class="math" title="411 + 393 = 804">411 + 393 = 804</span></p>
+<p><strong>vsize</strong> | <span class="math" title=" W/4 "> W/4 </span> | <span class="math" title=" 804/4  = <strong>201 vB</strong>"> 804/4  = <strong>201 vB</strong></span></p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.3.3</span>P2TR Key Path (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Stripped size <span class="math" title="S">S</span> | <span class="math" title="10 + 41n + 43m">10 + 41n + 43m</span> | 137</p>
+<p>Total size <span class="math" title="T">T</span> | <span class="math" title="S + 2 + 66n">S + 2 + 66n</span> | 205</p>
+<p>Weight | <span class="math" title="S × 3 + T">S × 3 + T</span> | <span class="math" title="411 + 205 = 616">411 + 205 = 616</span></p>
+<p><strong>vsize</strong> | <span class="math" title=" W/4 "> W/4 </span> | <span class="math" title=" 616/4  = <strong>154 vB</strong>"> 616/4  = <strong>154 vB</strong></span></p>
+<h2 id="wrapped-segwit"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.4</span>Wrapped SegWit</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.4.1</span>P2SH-P2WPKH (<span class="math" title="n">n</span> Inputs, <span class="math" title="m">m</span> Outputs)</h3>
+<p><strong>Component</strong> | <strong>Formula</strong> | <strong>Typical (1-in, 2-out)</strong></p>
+<p>Stripped size <span class="math" title="S">S</span> | <span class="math" title="10 + 64n + 34m">10 + 64n + 34m</span> | 142</p>
+<p>Total size <span class="math" title="T">T</span> | <span class="math" title="S + 2 + 108n">S + 2 + 108n</span> | 252</p>
+<p>Weight | <span class="math" title="S × 3 + T">S × 3 + T</span> | <span class="math" title="426 + 252 = 678">426 + 252 = 678</span></p>
+<p><strong>vsize</strong> | <span class="math" title=" W/4 "> W/4 </span> | <span class="math" title=" 678/4  = <strong>170 vB</strong>"> 678/4  = <strong>170 vB</strong></span></p>
+<h2 id="comparative-summary"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">21.5</span>Comparative Summary</h2>
+<p>The following table compares the standard 1-input, 2-output transaction across all types:</p>
+<p><strong>Type</strong> | <strong>Stripped</strong> | <strong>Total</strong> | <strong>Weight</strong> | <strong>vsize</strong> | <strong>Savings vs.\ P2PKH</strong></p>
+<p>P2PKH (legacy) | 226 | 226 | 904 | 226 | —</p>
+<p>P2SH 2-of-3 | 375 | 375 | 1500 | 375 | —</p>
+<p>P2SH-P2WPKH (wrapped) | 142 | 252 | 678 | 170 | 24.8%</p>
+<p>P2WPKH (native SegWit) | 113 | 223 | 562 | 141 | 37.6%</p>
+<p>P2WSH 2-of-3 | 137 | 393 | 804 | 201 | (vs.\ P2SH: 46.4%)</p>
+<p>P2TR (key path) | 137 | 205 | 616 | 154 | 31.9%</p>
+<div class="box insight">
+<div class="box-title">Fee Estimation Quick Rule</div>
+<p>For a transaction with <span class="math" title="n">n</span> inputs and <span class="math" title="m">m</span> outputs at feerate <span class="math" title="r">r</span> sat/vB: \[ Fee = r × vsize(n, m)  sats \] At 10 sat/vB, a P2WPKH 1-in-2-out transaction costs <span class="math" title="10 × 141 = 1,410">10 × 141 = 1,410</span> sats (<span class="math" title="≈">≈</span>\<span class="math" title="1.41 at \">1.41 at \</span>100k/BTC).  A P2TR key-path spend costs <span class="math" title="10 × 154 = 1,540">10 × 154 = 1,540</span> sats—about 9% more, the price of Taproot's larger 43-byte outputs (vs.\ 31 bytes for P2WPKH).</p>
+</div>
+  <div class="chapter-nav">
+    <a href="appB.html">← Previous</a>
+    <a href="appC.html">Next →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+</body>
+</html>

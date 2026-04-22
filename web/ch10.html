@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 10: P2WSH: SegWit Script Hash — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH" class="active">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part III · The SegWit Revolution</span>
+  <h1>P2WSH: SegWit Script Hash</h1>
+<div class="epigraph">"The witnessScript is popped off the initial witness stack.  SHA256 of the witnessScript must match the 32-byte witness program."<span class="source">—BIP 141, Segregated Witness</span></div>
+<p class="lettrine">Chapter 9 showed how P2WPKH moves a single signature and public key into the witness.  But Bitcoin's power lies in <em>scripts</em>—arbitrary spending conditions beyond a single key.  Multisig, timelocks, hash-locks, and complex smart contracts all require more than one public key and more than one opcode.</p>
+<p><strong>Pay to Witness Script Hash</strong> (P2WSH) is SegWit's answer to P2SH.  It commits to an arbitrary script—the <strong>witnessScript</strong>—via a 32-byte SHA-256 hash embedded in the scriptPubKey.  When the output is spent, the entire witnessScript is revealed in the witness along with the data needed to satisfy it.  Like P2WPKH, the scriptSig is empty, the witness data is discounted at 1 WU per byte, and the txid is immune to third-party malleability.</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.1</span>The Specimen</h2>
+<p>Our specimen comes from block 700,000—mined on September 11, 2021.  It is a 2-of-3 multisig P2WSH transaction: one input spending from a P2WSH output, two outputs (one P2SH, one P2WSH change).  At 380 bytes and 758 WU, it performs the <em>same</em> 2-of-3 multisig operation as our P2SH specimen from Chapter 6 (370 bytes, 1,480 WU)—but at half the fee.</p>
+<div class="specimen-hex" data-specimen="p2wsh_multisig"></div>
+<p>Txid:</p>
+<p><code>ed25927576988e38e4cc8e4b19d1272c480f113fb605271b190df05aa983714e</code><sup class="footnote-ref"><a href="https://mempool.space/tx/ed25927576988e38e4cc8e4b19d1272c480f113fb605271b190df05aa983714e" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/ed25927576988e38e4cc8e4b19d1272c480f113fb605271b190df05aa983714e.">†</a></sup></p>
+<p>The most striking feature: the scriptSig is empty (<code>0x00</code>), just like P2WPKH.  All the spending data—the dummy byte, two signatures, and the entire 105-byte witnessScript—lives in the witness.</p>
+<h2 id="p2wsh-vs-p2sh-key-differences"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.2</span>P2WSH vs P2SH: Key Differences</h2>
+<p>P2WSH is the SegWit replacement for P2SH (Chapter 6), but with several important improvements:</p>
+<p><strong>Property</strong> | <strong>P2SH (Ch.\ 6)</strong> | <strong>P2WSH</strong></p>
+<p>Script hash | HASH160 (20 bytes) | <strong>SHA-256</strong> (32 bytes)</p>
+<p>Hash in scriptPubKey | Yes (23 bytes) | Yes (34 bytes)</p>
+<p>ScriptSig | Sigs + redeem script | <strong>Empty</strong> (0 bytes)</p>
+<p>Script location | scriptSig | <strong>Witness</strong></p>
+<p>Weight per script byte | 4 WU | <strong>1 WU</strong></p>
+<p>Script size limit | 520 bytes | <strong>10,000 bytes</strong></p>
+<p>Signature digest | Legacy | <strong>BIP 143</strong></p>
+<p>Address format | <code>3…</code> (Base58Check) | <code>bc1q…</code> (bech32)</p>
+<h2 id="the-scriptpubkey-sha-256-not-hash160"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.3</span>The ScriptPubKey: SHA-256 Not HASH160</h2>
+<p>A P2WSH scriptPubKey is 34 bytes:</p>
+<div class="box parsebox">
+<div class="box-title">P2WSH ScriptPubKey (34 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>00</code></td><td><code>OP_0</code></td><td>Witness version 0</td></tr>
+<tr><td><code>20</code></td><td><code>OP_PUSHBYTES_32</code></td><td>Push next 32 bytes</td></tr>
+<tr><td><code>701a… c58d</code></td><td>(data)</td><td>SHA-256 of the witnessScript</td></tr>
+</table>
+</div>
+<p>The critical difference from P2SH: the hash is <strong>SHA-256</strong> (32 bytes), not HASH160 (20 bytes).  BIP 141 uses the witness program length to distinguish the two version-0 types: 20 bytes means P2WPKH, 32 bytes means P2WSH.</p>
+<div class="box insight">
+<div class="box-title">Why SHA-256 Instead of HASH160?</div>
+<p>P2SH uses HASH160 (RIPEMD-160 of SHA-256), which provides only 80 bits of collision resistance.  For a single public key (P2WPKH), collision resistance matters less—the attacker would need to find a <em>different</em> public key with the same hash, which requires a preimage attack (<span class="math" title="2^160">2^160</span> work).  But for scripts with multiple spending paths, an attacker who controls one path could craft a collision: a different script with the same hash that redirects funds.  SHA-256's 128 bits of collision resistance makes this computationally infeasible.</p>
+</div>
+<h2 id="the-witness-script-in-the-discount-zone"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.4</span>The Witness: Script in the Discount Zone</h2>
+<p>Our specimen's witness contains four items:</p>
+<div class="box parsebox">
+<div class="box-title">Witness Data — Input 0 (252 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Element</strong></th><th><strong>Details</strong></th></tr>
+<tr><td><code>04</code></td><td>Item count</td><td>4 items</td></tr>
+<tr><td><code>00</code></td><td>Item 0 (dummy)</td><td>Empty (CHECKMULTISIG bug)</td></tr>
+<tr><td><code>47</code></td><td>Item 1 length</td><td>71 bytes</td></tr>
+<tr><td><code>3044…2b01</code></td><td>DER sig 1 + SIGHASH_ALL</td><td><span class="math" title="r">r</span>: 32 B, <span class="math" title="s">s</span>: 32 B</td></tr>
+<tr><td><code>47</code></td><td>Item 2 length</td><td>71 bytes</td></tr>
+<tr><td><code>3044…5501</code></td><td>DER sig 2 + SIGHASH_ALL</td><td><span class="math" title="r">r</span>: 32 B, <span class="math" title="s">s</span>: 32 B</td></tr>
+<tr><td><code>69</code></td><td>Item 3 length</td><td>105 bytes</td></tr>
+<tr><td><code>5221…53ae</code></td><td>WitnessScript</td><td>2-of-3 (OP_2 [3 keys] OP_3 OP_CMS)</td></tr>
+</table>
+</div>
+<p>Total witness: <span class="math" title="1 + 1 + 1 + 71 + 1 + 71 + 1 + 105 = 252">1 + 1 + 1 + 71 + 1 + 71 + 1 + 105 = 252</span> bytes.</p>
+<p>The witnessScript is the last item on the witness stack.  The node pops it off, computes its SHA-256 hash, and verifies it matches the 32-byte witness program in the scriptPubKey.  Then the remaining witness items (dummy, sig 1, sig 2) are used as input to execute the witnessScript:</p>
+<p>\[</p>
+<p>SHA-256(<code>5221…53ae</code>) = <code>701a8d40… ff8c58d</code></p>
+<p>\]</p>
+<h2 id="validation"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.5</span>Validation</h2>
+<p>P2WSH validation proceeds in three steps:</p>
+<ol>
+<li><strong>Script identification</strong>: the node sees <code>OP_0 <32 bytes></code> in the scriptPubKey, identifies it as a version-0 witness program with a 32-byte program, and invokes P2WSH rules.</li>
+<li><strong>WitnessScript verification</strong>: the last witness item (the witnessScript) is popped.  Its SHA-256 hash must equal the 32-byte witness program.</li>
+<li><strong>Script execution</strong>: the witnessScript is deserialized and executed against the remaining witness items as the initial stack.</li>
+</ol>
+<p>For our 2-of-3 multisig specimen, the execution proceeds exactly as in Chapter 7:</p>
+<div class="box parsebox">
+<div class="box-title">P2WSH 2-of-3 Stack Execution</div>
+<table>
+<tr><th><strong>Step</strong></th><th><strong>Operation</strong></th><th><strong>Stack (top <span class="math" title=""></span> right)</strong></th></tr>
+<tr><td>1</td><td>Push witness items</td><td>[<code>OP_0</code>, <code>sig1</code>, <code>sig2</code>]</td></tr>
+<tr><td>2</td><td><code>OP_2</code></td><td>[<code>OP_0</code>, <code>sig1</code>, <code>sig2</code>, <code>2</code>]</td></tr>
+<tr><td>3</td><td>Push <code>pubkey1</code></td><td>[…, <code>2</code>, <code>pk1</code>]</td></tr>
+<tr><td>4</td><td>Push <code>pubkey2</code></td><td>[…, <code>pk1</code>, <code>pk2</code>]</td></tr>
+<tr><td>5</td><td>Push <code>pubkey3</code></td><td>[…, <code>pk2</code>, <code>pk3</code>]</td></tr>
+<tr><td>6</td><td><code>OP_3</code></td><td>[…, <code>pk3</code>, <code>3</code>]</td></tr>
+<tr><td>7</td><td><code>OP_CHECKMULTISIG</code></td><td>[<code>TRUE</code>]</td></tr>
+</table>
+</div>
+<p>The off-by-one bug (Chapter 7) applies identically—<code>OP_CHECKMULTISIG</code> pops one extra item (the dummy <code>OP_0</code>), which BIP 147 requires to be empty.</p>
+<h2 id="weight-savings-the-real-payoff"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.6</span>Weight Savings: The Real Payoff</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.6.1</span>Our Specimen's Weight</h3>
+<p><strong>Component</strong> | <strong>Value</strong></p>
+<p>Total size | 380 bytes</p>
+<p>Marker + flag | 2 bytes</p>
+<p>Witness data | 252 bytes</p>
+<p>Stripped size | <span class="math" title="380 - 2 - 252 = 126">380 - 2 - 252 = 126</span> bytes</p>
+<p>Weight | <span class="math" title="126 × 3 + 380 = 378 + 380 = 758">126 × 3 + 380 = 378 + 380 = 758</span> WU</p>
+<p>Virtual size | <span class="math" title=" 758/4  = 190"> 758/4  = 190</span> vbytes</p>
+<p>Fee | 50,000 sats</p>
+<p>Fee rate | <span class="math" title="50,000  190 ≈ 263">50,000  190 ≈ 263</span> sat/vbyte</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.6.2</span>P2SH vs P2WSH: 2-of-3 Multisig</h3>
+<p>Both our Ch. 6 specimen (P2SH) and this specimen (P2WSH) perform 2-of-3 multisig.  The comparison is dramatic:</p>
+<p><strong>Metric</strong> | <strong>P2SH (Ch.\ 6)</strong> | <strong>P2WSH</strong> | <strong>Savings</strong></p>
+<p>Total size | 370 bytes | 380 bytes | <span class="math" title="-10">-10</span> (larger!)</p>
+<p>ScriptSig | 254 bytes | 0 bytes | <span class="math" title="-254">-254</span></p>
+<p>Witness | 0 bytes | 252 bytes | <span class="math" title="+252">+252</span></p>
+<p>Weight | 1,480 WU | 758 WU | <strong><span class="math" title="-">-</span>722 (49%)</strong></p>
+<p>Virtual size | 370 vbytes | 190 vbytes | <strong><span class="math" title="-">-</span>180 (49%)</strong></p>
+<p>P2WSH is actually 10 bytes <em>larger</em> in raw size than P2SH (the 34-byte P2WSH scriptPubKey is 11 bytes larger than P2SH's 23 bytes).  But it is nearly <strong>50% cheaper</strong> in fees because the 252 bytes of signatures and script data cost only 1 WU each instead of 4.</p>
+<div class="box insight">
+<div class="box-title">The Witness Discount Magnified</div>
+<p>For P2WPKH (Chapter 9), the fee savings were 38%.  For P2WSH multisig, the savings are 49%.  The more data that moves to the witness, the greater the discount.  A 2-of-3 multisig has 252 bytes of witness data versus P2WPKH's 107—more than twice as much data benefiting from the 4:1 discount.</p>
+</div>
+<h2 id="the-10-000-byte-script-limit"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.7</span>The 10,000-Byte Script Limit</h2>
+<p>P2SH imposes a 520-byte limit on the redeem script (the maximum data push in Bitcoin Script).  This limits bare multisig to 15-of-15 (Chapter 7).</p>
+<p>P2WSH raises this limit to <strong>10,000 bytes</strong> for the witnessScript.  The witnessScript is delivered in the witness, not as a data push in Script, so the 520-byte push limit does not apply.  This enables:</p>
+<ul>
+<li>Multisig configurations beyond 15-of-15 (though OP_CHECKMULTISIG still has a consensus limit of 20 keys)</li>
+<li>Complex scripts with multiple spending paths (hash-locked contracts, timelocked escrows)</li>
+<li>More sophisticated smart contracts that were impossible under P2SH's size constraint</li>
+</ul>
+<div class="box warning">
+<div class="box-title">Individual Witness Items: 520 Bytes</div>
+<p>While the witnessScript itself can be up to 10,000 bytes, each individual <em>witness stack item</em> (signature, public key, or other data) is still limited to 520 bytes.  The witnessScript gets its own limit because it is handled specially by the validation logic, not pushed onto the stack as a single data element.</p>
+</div>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.8</span>What We Learned</h2>
+<ul>
+<li><strong>P2WSH</strong> is the SegWit replacement for P2SH.  It commits to an arbitrary script via a 32-byte SHA-256 hash in the scriptPubKey (<code>OP_0 <32></code>, 34 bytes).</li>
+<li>The <strong>witnessScript</strong> is the last item on the witness stack.  The node pops it, verifies its SHA-256 hash matches the witness program, then executes it against the remaining witness items.</li>
+<li>The <strong>scriptSig is empty</strong>, just like P2WPKH.  All spending data lives in the witness.</li>
+<li><strong>SHA-256</strong> (not HASH160) provides 128 bits of collision resistance, protecting multi-path scripts from collision attacks.</li>
+<li>Fee savings are approximately <strong>49%</strong> for 2-of-3 multisig (190 vbytes vs 370 vbytes).</li>
+<li>The witnessScript limit is <strong>10,000 bytes</strong> (vs P2SH's 520 bytes), enabling more complex scripts.</li>
+<li>BIP 143's digest algorithm applies to all P2WSH signature verification.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.8.1</span>Looking Ahead</h3>
+<p>Chapters 9 and 10 covered the two native SegWit types.  Chapter 11 examines the <strong>backward-compatible wrappers</strong>—P2SH-P2WPKH and P2SH-P2WSH—that allow wallets to use SegWit while sending to legacy <code>3</code>-addresses.  Our Chapter 8 specimen was exactly this: a P2SH-P2WPKH transaction, the bridge between the legacy and SegWit worlds.</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What is the size of a P2WSH scriptPubKey?  How does it compare to P2SH and P2WPKH?</li>
+<li>How does BIP 141 distinguish P2WPKH from P2WSH when both use witness version 0?</li>
+<li>What hash function is used for the P2WSH witness program?  Why not HASH160?</li>
+<li>What is the dummy item in the witness, and why is it required?</li>
+<li>What is the maximum size of a witnessScript in P2WSH?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>From the specimen's hex, identify all witness items and compute the stripped size, weight, and vsize.  Verify they match 380, 758, and 190.</li>
+<li>Verify the SHA-256 relationship: compute SHA-256 of the witnessScript <code>5221…53ae</code> and confirm it matches the witness program <code>701a… c58d</code>.</li>
+<li>Decode the witnessScript.  How many public keys are present?  What is the <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> configuration?</li>
+<li>Compute the weight and vsize of a 3-of-5 P2WSH multisig spend.  Use 72-byte signatures and 33-byte compressed public keys.  Compare to the P2SH equivalent from Chapter 7 (395-byte scriptSig).</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Why is collision resistance more important for P2WSH than P2WPKH?  Describe a specific collision attack scenario against a hypothetical P2WSH that used HASH160.</li>
+<li>Explain why P2WSH's fee savings percentage increases with the complexity of the script (more signatures, larger scripts).</li>
+<li>Why is the witnessScript not subject to the 520-byte data push limit?</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li>Our specimen sends one output to a P2SH address (<code>3NL8…</code>) and one to P2WSH (<code>bc1q…</code>).  Why might a wallet produce mixed output types?</li>
+<li>Lightning Network funding transactions use 2-of-2 P2WSH multisig.  Compute the weight savings compared to 2-of-2 P2SH multisig.</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>How would this transaction differ if it used P2SH-P2WSH (Chapter 11)?  What additional data would appear in the scriptSig?</li>
+<li>Taproot's key-path spend (Chapter 12) can represent any multisig as a single signature via MuSig2.  How would a 2-of-3 Taproot spend compare to our P2WSH specimen in weight?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   34 bytes: <code>OP_0</code> (1) + <code>OP_PUSHBYTES_32</code> (1) + SHA-256 hash (32).  P2SH is 23 bytes (<code>OP_HASH160 <20> OP_EQUAL</code>).  P2WPKH is 22 bytes (<code>OP_0 <20></code>).  P2WSH is the largest because it uses a 32-byte hash for stronger collision resistance.</p>
+<p><strong>L2.</strong>   By the witness program length.  A 20-byte program is P2WPKH; a 32-byte program is P2WSH.  Any other length for version 0 causes the script to fail.</p>
+<p><strong>L3.</strong>   SHA-256 (32 bytes), providing 128 bits of collision resistance.  HASH160 provides only 80 bits of collision resistance, which is insufficient for scripts with multiple spending paths where an attacker might craft a collision.</p>
+<p><strong>L4.</strong>   The empty dummy item (<code>0x00</code>) is consumed by OP_CHECKMULTISIG's off-by-one bug—it pops <span class="math" title="n + m + 3">n + m + 3</span> items instead of <span class="math" title="n + m + 2">n + m + 2</span>.  BIP 147 (NULLDUMMY) requires this extra item to be empty.</p>
+<p><strong>L5.</strong>   10,000 bytes.  This is much larger than P2SH's 520-byte limit and enables complex multi-path scripts.</p>
+<p><strong>H1.</strong>   From the 380-byte hex:</p>
+<ul>
+<li>Marker + flag: 2 bytes.</li>
+<li>Witness: item count (1) + dummy len (1) + sig1 push (1) + sig1 (71) + sig2 push (1) + sig2 (71) + ws push (1) + ws (105) <span class="math" title="= 252">= 252</span> bytes.</li>
+<li>Stripped: <span class="math" title="380 - 2 - 252 = 126">380 - 2 - 252 = 126</span> bytes.</li>
+<li>Weight: <span class="math" title="126 × 3 + 380 = 378 + 380 = 758">126 × 3 + 380 = 378 + 380 = 758</span> WU. <span class="math" title=""></span></li>
+<li>vsize: <span class="math" title=" 758/4  = 190"> 758/4  = 190</span> vbytes. <span class="math" title=""></span></li>
+</ul>
+<p><strong>H2.</strong>   The witnessScript is:</p>
+<p><code>5221 0375e0…976b7c 2103a1b2…96feff 2103c96d… f9f880 53ae</code></p>
+<p>SHA-256 of these 105 bytes yields:</p>
+<p><code>701a8d401c84fb13e6baf169d59684e17abd9fa216c8cc5b9fc63d622ff8c58d</code></p>
+<p>This matches the 32-byte witness program in the scriptPubKey <code>0020701a… c58d</code>. <span class="math" title=""></span></p>
+<p><strong>H3.</strong>   The witnessScript decodes as:</p>
+<ul>
+<li><code>52</code> = OP_2 (<span class="math" title="m = 2">m = 2</span>)</li>
+<li><code>21</code> + 33 bytes <span class="math" title="× 3">× 3</span> = three compressed public keys</li>
+<li><code>53</code> = OP_3 (<span class="math" title="n = 3">n = 3</span>)</li>
+<li><code>ae</code> = OP_CHECKMULTISIG</li>
+</ul>
+<p>Configuration: 2-of-3 multisig.  WitnessScript size: <span class="math" title="1 + 3 × 34 + 1 + 1 = 105">1 + 3 × 34 + 1 + 1 = 105</span> bytes.</p>
+<p><strong>H4.</strong>   3-of-5 P2WSH:</p>
+<ul>
+<li>WitnessScript: <span class="math" title="1 + 5 × 34 + 1 + 1 = 173">1 + 5 × 34 + 1 + 1 = 173</span> bytes.</li>
+<li>Witness: <span class="math" title="1 + 1 + 3 × (1 + 72) + 1 + 173 = 395">1 + 1 + 3 × (1 + 72) + 1 + 173 = 395</span> bytes.</li>
+<li>Non-witness (1-in-1-out to P2WSH): version (4) + varint_in (1) + input (41) + varint_out (1) + output (43) + locktime (4) <span class="math" title="= 94">= 94</span> bytes stripped.</li>
+<li>Total: <span class="math" title="94 + 2 + 395 = 491">94 + 2 + 395 = 491</span> bytes.</li>
+<li>Weight: <span class="math" title="94 × 3 + 491 = 282 + 491 = 773">94 × 3 + 491 = 282 + 491 = 773</span> WU.</li>
+<li>vsize: <span class="math" title=" 773/4  = 194"> 773/4  = 194</span> vbytes.</li>
+</ul>
+<p>P2SH 3-of-5 (from Chapter 7): scriptSig <span class="math" title="= 395">= 395</span> bytes, scriptSig length varint <span class="math" title="= 3">= 3</span> bytes (since <span class="math" title="395 > 252">395 > 252</span>), total input <span class="math" title="= 32 + 4 + 3 + 395 + 4 = 438">= 32 + 4 + 3 + 395 + 4 = 438</span> bytes, total tx (1-in-1-out with 23-byte P2SH output) <span class="math" title="= 4 + 1 + 438 + 1 + 32 + 4 = 480">= 4 + 1 + 438 + 1 + 32 + 4 = 480</span> bytes (all non-witness), weight <span class="math" title="= 480 × 4 = 1,920">= 480 × 4 = 1,920</span> WU, vsize <span class="math" title="= 480">= 480</span> vbytes.</p>
+<p>Savings: <span class="math" title="480 - 194 = 286">480 - 194 = 286</span> vbytes, a <strong>59.6%</strong> reduction.</p>
+<p><strong>P1.</strong>   Consider a 2-of-2 multisig P2WSH where Alice and Bob each hold one key.  Under HASH160 (80-bit collision resistance), Alice could—in principle—search for a <em>different</em> script that hashes to the same HASH160 as the legitimate 2-of-2 script.  After <span class="math" title=""></span><span class="math" title="2^80">2^80</span> operations, she might find a single-key script (<code>OP_CHECKSIG</code> with only her key) with an identical hash.  She could replace the legitimate script with her malicious one, spending the funds unilaterally.  With SHA-256 (128-bit collision resistance), this attack requires <span class="math" title=""></span><span class="math" title="2^128">2^128</span> operations—far beyond any foreseeable computation.  For P2WPKH, the "script" is implicit (a single key), so there is no second spending path for the attacker to exploit via collision.</p>
+<p><strong>P2.</strong>   The fee savings come from the witness discount: witness bytes cost 1 WU while non-witness bytes cost 4 WU.  The more data that moves to the witness, the greater the absolute and percentage savings.  For P2WPKH, <span class="math" title=""></span>107 bytes move to the witness (<span class="math" title=""></span>38% savings).  For 2-of-3 P2WSH, <span class="math" title=""></span>252 bytes move (<span class="math" title=""></span>49% savings).  For 3-of-5 P2WSH, <span class="math" title=""></span>395 bytes move (<span class="math" title=""></span>60% savings).  In general, the savings approach 75% as the ratio of witness to non-witness data grows (the theoretical maximum when all transaction data is witness data, reducing weight by a factor of 4).</p>
+<p><strong>P3.</strong>   In P2SH, the redeem script is pushed onto the stack as a single data element using a push opcode.  Bitcoin Script limits any single push operation to 520 bytes, so the redeem script cannot exceed this.  In P2WSH, the witnessScript is not pushed by a Script opcode—it is delivered as a separate witness stack item and handled by special-case consensus code (BIP 141).  The consensus code imposes its own limit (10,000 bytes) rather than relying on Script's push-size constraint.</p>
+<p><strong>C1.</strong>   The recipient of Output 0 may use a wallet that only supports P2SH addresses (a <code>3</code>-address).  The sender creates whatever output type the recipient's address specifies.  Output 1 is the change output, sent back to the sender's own P2WSH address.  Mixed output types are common during transition periods when not all wallets support the same address formats.</p>
+<p><strong>C2.</strong>   2-of-2 P2WSH:</p>
+<ul>
+<li>WitnessScript: <span class="math" title="1 + 2 × 34 + 1 + 1 = 71">1 + 2 × 34 + 1 + 1 = 71</span> bytes.</li>
+<li>Witness: <span class="math" title="1 + 1 + 2 × (1+72) + 1 + 71 = 220">1 + 1 + 2 × (1+72) + 1 + 71 = 220</span> bytes.</li>
+<li>Non-witness (1-in-1-out): <span class="math" title="94">94</span> bytes stripped.</li>
+<li>Total: <span class="math" title="94 + 2 + 220 = 316">94 + 2 + 220 = 316</span> bytes.  Weight: <span class="math" title="94 × 3 + 316 = 598">94 × 3 + 316 = 598</span> WU.  vsize: <span class="math" title=" 598/4  = 150"> 598/4  = 150</span> vbytes.</li>
+</ul>
+<p>2-of-2 P2SH:</p>
+<ul>
+<li>scriptSig: <span class="math" title="1 + 1 + 72 + 1 + 72 + 1 + 71 = 219">1 + 1 + 72 + 1 + 72 + 1 + 71 = 219</span> bytes (dummy + 2 sigs with push opcodes + redeem script push).</li>
+<li>Total (1-in-1-out, P2SH output): <span class="math" title="302">302</span> bytes.  Weight: <span class="math" title="302 × 4 = 1,208">302 × 4 = 1,208</span> WU.  vsize <span class="math" title="= 302">= 302</span> vbytes.</li>
+</ul>
+<p>Savings: <span class="math" title="302 - 150 = 152">302 - 150 = 152</span> vbytes, a <strong>50%</strong> reduction.</p>
+<p><strong>B1.</strong>   In P2SH-P2WSH, the scriptSig would contain a push of the witness program (35 bytes: 1-byte push opcode + 34-byte witness program).  The prevout scriptPubKey would be P2SH (23 bytes) instead of native P2WSH (34 bytes).  The witness data would be identical.</p>
+<p>The net non-witness change is <span class="math" title="+35">+35</span> bytes (scriptSig) <span class="math" title="-11">-11</span> bytes (shorter output) <span class="math" title="= +24">= +24</span> non-witness bytes, adding <span class="math" title="24 × 4 = 96">24 × 4 = 96</span> WU.  The weight rises from 758 to <span class="math" title=""></span>854 WU and the vsize from 190 to <span class="math" title=" 854/4  = 214"> 854/4  = 214</span> vbytes.</p>
+<p><strong>B2.</strong>   A 2-of-3 Taproot key-path spend using MuSig2 would produce a single 64-byte Schnorr signature in the witness.  Witness: <span class="math" title="1 + 1 + 64 = 66">1 + 1 + 64 = 66</span> bytes.  Non-witness: <span class="math" title="94">94</span> bytes.  Total: <span class="math" title="94 + 2 + 66 = 162">94 + 2 + 66 = 162</span> bytes.  Weight: <span class="math" title="94 × 3 + 162 = 444">94 × 3 + 162 = 444</span> WU.  vsize: <span class="math" title=" 444/4  = 111"> 444/4  = 111</span> vbytes.</p>
+<p>Compared to our P2WSH specimen (190 vbytes), Taproot saves an additional <strong>42%</strong>—and reveals nothing about the multisig structure.</p>
+<p>[Wrapped SegWit: The Backward-Compatible Bridge]Wrapped SegWit:<br>The Backward-Compatible Bridge</p>
+<div class="epigraph">"Triggered when a <code>scriptPubKey</code> is a P2SH script, and the BIP16 <code>redeemScript</code> pushed in the <code>scriptSig</code> is exactly a push of a version byte plus a push of a witness program."<span class="source">—BIP 141, Segregated Witness</span></div>
+<p class="lettrine">SegWit activated on August 24, 2017.  The protocol was ready.  The wallets were not.</p>
+<p>Native SegWit outputs use bech32 addresses (<code>bc1q…</code>), but in 2017 most wallets and exchanges could only send to legacy addresses—<code>1…</code> (P2PKH) or <code>3…</code> (P2SH).  A user who generated a bech32 address and asked Coinbase to withdraw to it would get an error: "invalid address."</p>
+<p>The solution was elegant.  Wrap the SegWit witness program <em>inside</em> a P2SH script.  The output looks like any other P2SH output (a <code>3</code>-address), but when spent, the P2SH redeem script turns out to be a witness program, triggering SegWit validation.  Legacy wallets can <em>send</em> to it without knowing SegWit exists.  Only the <em>spender</em> needs SegWit awareness.</p>
+<p>This chapter covers both flavors:</p>
+<ul>
+<li><strong>P2SH-P2WPKH</strong>: a P2WPKH witness program wrapped in P2SH (our Chapter 8 specimen)</li>
+<li><strong>P2SH-P2WSH</strong>: a P2WSH witness program wrapped in P2SH</li>
+</ul>
+<h2 id="why-wrapping-was-necessary"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.9</span>Why Wrapping Was Necessary</h2>
+<p>SegWit's designers faced a deployment dilemma.  Native SegWit required senders to understand bech32 addresses, but Bitcoin's ecosystem had hundreds of wallets, exchanges, and payment processors.  Updating them all simultaneously was impossible.  BIP 141<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141, &quot;Segregated Witness (Consensus layer),&quot; https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki.">†</a></sup> solved this with a two-pronged strategy:</p>
+<ol>
+<li><strong>Native witness programs</strong> (<code>bc1q…</code>): optimal efficiency, but requires sender support.</li>
+<li><strong>P2SH-wrapped witness programs</strong> (<code>3…</code>): slightly less efficient, but any wallet that supports P2SH (since 2012) can send to them.</li>
+</ol>
+<p>In practice, wrapped SegWit dominated from 2017 through 2019.  Exchanges like Coinbase did not support sending to bech32 addresses until 2020.  Even today, some services still generate <code>3</code>-addresses for SegWit wallets to maximize compatibility.</p>
+<h2 id="p2sh-p2wpkh-revisiting-our-chapter-8-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.10</span>P2SH-P2WPKH: Revisiting Our Chapter 8 Specimen</h2>
+<p>Our Chapter 8 specimen—the first SegWit transaction ever confirmed (block 481,824)—is a P2SH-P2WPKH spend.  Let us now examine exactly how the wrapping works.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.10.1</span>The Funding Output</h3>
+<p>When someone sends to a P2SH-P2WPKH address, they create a standard P2SH output:</p>
+<div class="box parsebox">
+<div class="box-title">Funding ScriptPubKey (23 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>a9</code></td><td><code>OP_HASH160</code></td><td>Hash the top stack item</td></tr>
+<tr><td><code>14</code></td><td><code>OP_PUSHBYTES_20</code></td><td>Push next 20 bytes</td></tr>
+<tr><td><code>(20 bytes)</code></td><td>(data)</td><td>HASH160 of the redeem script</td></tr>
+<tr><td><code>87</code></td><td><code>OP_EQUAL</code></td><td>Check equality</td></tr>
+</table>
+</div>
+<p>This is identical to any P2SH output.  The sender does not know—and does not need to know—that the redeem script is a witness program.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.10.2</span>The Redeem Script (Witness Program)</h3>
+<p>The redeem script hidden inside this P2SH is simply a witness program:</p>
+<div class="box parsebox">
+<div class="box-title">Redeem Script = Witness Program (22 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>00</code></td><td><code>OP_0</code></td><td>Witness version 0</td></tr>
+<tr><td><code>14</code></td><td><code>OP_PUSHBYTES_20</code></td><td>Push next 20 bytes</td></tr>
+<tr><td><code>(20 bytes)</code></td><td>(data)</td><td>HASH160 of the public key</td></tr>
+</table>
+</div>
+<p>This 22-byte script is the bridge: it satisfies P2SH (it is the preimage of the script hash) <em>and</em> it matches the pattern for a version-0, 20-byte witness program, triggering P2WPKH rules.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.10.3</span>The ScriptSig: No Longer Empty</h3>
+<p>Unlike native P2WPKH (Chapter 9), the scriptSig is <strong>not empty</strong>.  It contains exactly one item: a push of the 22-byte redeem script:</p>
+<div class="box parsebox">
+<div class="box-title">ScriptSig (23 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>16</code></td><td><code>OP_PUSHBYTES_22</code></td><td>Push next 22 bytes</td></tr>
+<tr><td><code>0014…</code></td><td>(data)</td><td>The 22-byte witness program</td></tr>
+</table>
+</div>
+<p>This 23-byte scriptSig is the <em>only</em> additional cost of wrapping.  The witness data (signature + public key) is identical to native P2WPKH.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.10.4</span>Two-Stage Validation</h3>
+<p>Validation proceeds in two stages:</p>
+<ol>
+<li><strong>P2SH stage</strong>: the node hashes the scriptSig data with HASH160 and verifies it matches the 20-byte hash in the scriptPubKey.  If it matches, the redeem script is deserialized.</li>
+<li><strong>SegWit stage</strong>: the deserialized redeem script is <code>OP_0 <20 bytes></code>—a version-0, 20-byte witness program.  The node invokes P2WPKH rules: verify the witness signature against the public key whose HASH160 matches the witness program.</li>
+</ol>
+<div class="box insight">
+<div class="box-title">The Nesting Trick</div>
+<p>BIP 141 defines that a witness program can appear in <em>two</em> places: directly in a scriptPubKey (native) or as a P2SH redeem script (wrapped).  The node checks both locations.  If the redeem script after P2SH evaluation matches the witness program pattern, SegWit kicks in automatically.  This is why <em>only</em> one level of wrapping is allowed—BIP 141 explicitly forbids P2SH-P2SH-P2WPKH or any deeper nesting.</p>
+</div>
+<h2 id="p2sh-p2wsh-wrapping-arbitrary-scripts"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.11</span>P2SH-P2WSH: Wrapping Arbitrary Scripts</h2>
+<p>The same wrapping technique applies to P2WSH.  For a 2-of-3 multisig:</p>
+<div class="box parsebox">
+<div class="box-title">P2SH-P2WSH Redeem Script = Witness Program (34 bytes)</div>
+<table>
+<tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>00</code></td><td><code>OP_0</code></td><td>Witness version 0</td></tr>
+<tr><td><code>20</code></td><td><code>OP_PUSHBYTES_32</code></td><td>Push next 32 bytes</td></tr>
+<tr><td><code>(32 bytes)</code></td><td>(data)</td><td>SHA-256 of the witnessScript</td></tr>
+</table>
+</div>
+<p>The scriptSig is 35 bytes: <code>OP_PUSHBYTES_34</code> (<code>0x22</code>) followed by the 34-byte witness program.  The witness data is identical to native P2WSH.</p>
+<div class="box warning">
+<div class="box-title">Reduced Security</div>
+<p>BIP 141 notes that P2SH-P2WSH has <em>reduced security</em> compared to native P2WSH.  The funding output commits to a 20-byte HASH160 of the redeem script (80 bits of collision resistance), not the 32-byte SHA-256 used in native P2WSH (128 bits).  For high-value multisig, native P2WSH is strongly preferred.</p>
+</div>
+<h2 id="the-cost-of-compatibility"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.12</span>The Cost of Compatibility</h2>
+<p>Wrapping adds exactly one cost: the scriptSig bytes, which count as non-witness data at 4 WU each.</p>
+<p><strong>Type</strong> | <strong>ScriptSig</strong> | <strong>Extra WU</strong> | <strong>Extra vbytes</strong></p>
+<p>P2SH-P2WPKH | 23 bytes | <span class="math" title="23 × 4 = 92">23 × 4 = 92</span> | 23</p>
+<p>P2SH-P2WSH | 35 bytes | <span class="math" title="35 × 4 = 140">35 × 4 = 140</span> | 35</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.12.1</span>Complete Comparison: 1-Input, 2-Output</h3>
+<p>The following table compares all output types for a single-key (P2PKH family) and a 2-of-3 multisig (P2SH family) transaction, each with 1 input and 2 outputs.  Signatures are assumed to be 72 bytes (worst-case DER).</p>
+<p><strong>Single-key (1-in-2-out)</strong> | <strong>Size</strong> | <strong>Weight</strong> | <strong>vsize</strong> | <strong>vs Legacy</strong></p>
+<p>P2PKH (legacy) | 226 | 904 | 226 | —</p>
+<p>P2SH-P2WPKH (wrapped) | 248 | 662 | 166 | <span class="math" title="-27%">-27%</span></p>
+<p>P2WPKH (native) | 223 | 562 | 141 | <span class="math" title="-38%">-38%</span></p>
+<p>Outputs are type-matched: P2PKH outputs (34 B) for legacy, P2SH (32 B) for wrapped, P2WPKH (31 B) for native.  72-byte worst-case DER signatures throughout.</p>
+<p><strong>2-of-3 multisig (1-in-2-out)</strong> | <strong>Size</strong> | <strong>Weight</strong> | <strong>vsize</strong> | <strong>vs Legacy</strong></p>
+<p>P2SH multisig (legacy) | 370 | 1,480 | 370 | —</p>
+<p>P2SH-P2WSH (wrapped) | 406 | 856 | 214 | <span class="math" title="-42%">-42%</span></p>
+<p>P2WSH (native) | 393 | 804 | 201 | <span class="math" title="-46%">-46%</span></p>
+<p>Legacy baseline from Ch. 6 specimen.  Wrapped uses P2SH outputs (32 B); native uses P2WSH outputs (43 B).</p>
+<p>The pattern is clear: wrapping captures <em>most</em> of SegWit's fee savings.  The wrapper's cost is exactly its scriptSig size: 23 vbytes for P2SH-P2WPKH, 35 vbytes for P2SH-P2WSH (see exercise P1).  Compared to the total savings over legacy, this overhead is modest.</p>
+<div class="box insight">
+<div class="box-title">Most Savings Come From the Witness Discount</div>
+<p>The wrapped-vs-native gap (23 or 35 vbytes) is small compared to the legacy-vs-wrapped gap (60 or 156 vbytes).  This is because the dominant cost reduction comes from moving signatures to the witness at 1 WU per byte instead of 4.  The scriptSig wrapper is a <em>fixed overhead</em> that becomes proportionally smaller as transactions grow more complex.</p>
+</div>
+<h2 id="address-generation"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.13</span>Address Generation</h2>
+<p>A P2SH-P2WPKH address is generated in three steps:</p>
+<ol>
+<li>Compute the public key hash: <span class="math" title="h = HASH160(pubkey)">h = HASH160(pubkey)</span> (20 bytes).</li>
+<li>Build the witness program: <code>0x0014</code> <span class="math" title="\|">\|</span> <span class="math" title="h">h</span> (22 bytes).</li>
+<li>Compute the P2SH address: <span class="math" title="Base58Check(0x05 \| HASH160(witness program))">Base58Check(0x05 \| HASH160(witness program))</span>.</li>
+</ol>
+<p>The result is a standard <code>3</code>-address.  No external observer can distinguish it from a regular P2SH multisig address until the output is spent and the 22-byte redeem script is revealed.</p>
+<p>For P2SH-P2WSH, step 2 uses <code>0x0020</code> <span class="math" title="\|">\|</span> <span class="math" title="SHA-256(witnessScript)">SHA-256(witnessScript)</span> (34 bytes), and step 3 hashes this 34-byte witness program.</p>
+<h2 id="the-timeline-of-adoption"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.14</span>The Timeline of Adoption</h2>
+<p><strong>Date</strong> | <strong>Milestone</strong></p>
+<p>Aug 2017 | SegWit activates (block 481,824). Wrapped SegWit is the only practical option.</p>
+<p>Feb 2018 | Bitcoin Core 0.16.0<sup class="footnote-ref"><a href="https://bitcoin.org/en/release/v0.16.0" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v0.16.0 release notes, https://bitcoin.org/en/release/v0.16.0.">†</a></sup> adds bech32 support. Major exchanges begin SegWit rollout.</p>
+<p>Jun 2020 | Bitcoin Core 0.20.0<sup class="footnote-ref"><a href="https://bitcoin.org/en/release/v0.20.0" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v0.20.0 release notes, https://bitcoin.org/en/release/v0.20.0.">†</a></sup> makes P2WPKH the default address type.</p>
+<p>2020–2021 | Major exchanges (Coinbase, Kraken, Gemini) add bech32 send support.</p>
+<p>2023–2024 | Native SegWit (bech32) dominates; wrapped SegWit usage declines.</p>
+<p>Wrapped SegWit served its purpose: it bridged the three-year gap between protocol readiness and ecosystem readiness.  By 2024, it was largely superseded by native SegWit and Taproot.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.15</span>What We Learned</h2>
+<ul>
+<li><strong>P2SH-wrapped SegWit</strong> embeds a witness program inside a P2SH redeem script, enabling any P2SH-compatible wallet to send to SegWit addresses.</li>
+<li>The wrapper adds a small scriptSig: 23 bytes for P2SH-P2WPKH, 35 bytes for P2SH-P2WSH.</li>
+<li><strong>Validation is two-stage</strong>: P2SH hash check <span class="math" title=""></span> witness program detected <span class="math" title=""></span> SegWit rules apply.</li>
+<li><strong>Only one level of wrapping</strong> is allowed (BIP 141).  P2SH-P2SH-P2WPKH is invalid.</li>
+<li>Wrapped SegWit captures most of the fee savings: <span class="math" title="-27%">-27%</span> for P2SH-P2WPKH vs <span class="math" title="-38%">-38%</span> for native P2WPKH (both compared to legacy P2PKH).</li>
+<li>P2SH-P2WSH has <strong>reduced collision resistance</strong> (80 bits) compared to native P2WSH (128 bits) because the funding output uses HASH160.</li>
+<li>Wrapped SegWit dominated 2017–2020; by 2024, native SegWit and Taproot had largely replaced it.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">10.15.1</span>Looking Ahead</h3>
+<p>This chapter concludes Part III.  We have traced the complete SegWit story: the motivation (Chapter 8), native single-key (Chapter 9), native scripts (Chapter 10), and the backward-compatible bridge (this chapter).  Part IV turns to <strong>Taproot</strong>—the next major upgrade, activated in November 2021—which unifies all output types under a single 34-byte scriptPubKey format using Schnorr signatures and Merklized Abstract Syntax Trees (MAST).</p>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>What is the size of a P2SH-P2WPKH scriptSig?  What does it contain?</li>
+<li>Why can legacy wallets send to P2SH-wrapped SegWit addresses but not to native SegWit addresses?</li>
+<li>How does a node determine that a P2SH redeem script is a witness program?</li>
+<li>Why is only one level of P2SH wrapping allowed for SegWit?</li>
+<li>What is the collision resistance difference between P2SH-P2WSH and native P2WSH?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Revisit the Chapter 8 specimen.  Identify the 23-byte scriptSig and verify that HASH160 of its payload matches the scriptPubKey's 20-byte hash.</li>
+<li>Compute the weight and vsize of a P2SH-P2WPKH transaction with 2 inputs and 3 outputs (all P2SH-P2WPKH).  Use 72-byte signatures and 33-byte compressed public keys.</li>
+<li>Compute the P2SH address for a P2SH-P2WPKH output given the public key hash <code>751e76e8199196d454941c45d1b3a323f1433bd6</code> (from BIP 141's test vector).</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Prove that the vsize overhead of P2SH-P2WPKH versus native P2WPKH equals exactly the scriptSig length in bytes, regardless of the number of inputs or outputs.</li>
+<li>Explain why P2SH-P2WSH has 80 bits of collision resistance while native P2WSH has 128 bits, even though both ultimately verify a SHA-256 hash of the witnessScript.</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li>Lightning Network channel funding transactions originally used P2SH-P2WSH.  Why was this a reasonable choice in 2017–2018?  Why did most implementations switch to native P2WSH?</li>
+<li>Our Chapter 10 specimen sends one output to a P2SH address.  Could that P2SH output be a P2SH-P2WSH?  How would you determine this from the blockchain?</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>Taproot (Chapter 12) uses bech32m addresses (<code>bc1p…</code>), not P2SH wrapping.  Why was the P2SH bridge not repeated for Taproot?</li>
+<li>How would you migrate a wallet from P2SH-P2WPKH to native P2WPKH?  What information does the user need, and what changes on-chain?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   23 bytes.  It contains a single push: <code>OP_PUSHBYTES_22</code> (<code>0x16</code>) followed by the 22-byte witness program (<code>0014</code> + 20-byte key hash).</p>
+<p><strong>L2.</strong>   Legacy wallets understand P2SH addresses (<code>3…</code>), valid since BIP 16 activation in 2012.  The sender constructs a standard P2SH output without knowing the redeem script's contents.  Native SegWit uses bech32 addresses (<code>bc1q…</code>), which legacy wallets do not recognize as valid.</p>
+<p><strong>L3.</strong>   After the P2SH hash check succeeds, the node deserializes the redeem script and checks whether it matches the witness program pattern: a 1-byte version push (<code>OP_0</code> through <code>OP_16</code>) followed by a direct data push between 2 and 40 bytes.  If it does, SegWit rules are triggered.</p>
+<p><strong>L4.</strong>   BIP 141 explicitly defines only two locations where a witness program is recognized: (1) directly in a scriptPubKey, or (2) as a BIP 16 P2SH redeem script.  Multiple levels of wrapping (P2SH-P2SH-P2WPKH) would create ambiguity and complexity without any benefit—one level of wrapping already provides full backward compatibility.</p>
+<p><strong>L5.</strong>   P2SH-P2WSH: the funding output uses HASH160 (20 bytes, 80 bits of collision resistance) to commit to the 34-byte witness program.  Native P2WSH: the funding output uses the 32-byte SHA-256 directly (128 bits of collision resistance).  The 48-bit gap is significant—<span class="math" title="2^80">2^80</span> operations are theoretically within reach, while <span class="math" title="2^128">2^128</span> is not.</p>
+<p><strong>H1.</strong>   From the Chapter 8 specimen, the scriptSig is at the input's scriptSig field.  The payload after the <code>0x16</code> push opcode is the 22-byte witness program: <code>0014…</code> (20-byte key hash).  Computing HASH160 of this 22-byte value should yield the 20-byte hash in the prevout scriptPubKey (<code>a914…87</code>).</p>
+<p><strong>H2.</strong>   2-input, 3-output P2SH-P2WPKH:</p>
+<ul>
+<li>Non-witness per input: <span class="math" title="32 + 4 + 1 + 23 + 4 = 64">32 + 4 + 1 + 23 + 4 = 64</span> bytes.</li>
+<li>Two inputs: <span class="math" title="2 × 64 = 128">2 × 64 = 128</span> bytes.</li>
+<li>Output (P2SH): <span class="math" title="8 + 1 + 23 = 32">8 + 1 + 23 = 32</span> bytes.  Three outputs: <span class="math" title="3 × 32 = 96">3 × 32 = 96</span> bytes.</li>
+<li>Non-witness total: <span class="math" title="4 + 1 + 128 + 1 + 96 + 4 = 234">4 + 1 + 128 + 1 + 96 + 4 = 234</span> bytes.</li>
+<li>Witness per input: <span class="math" title="1 + 1 + 72 + 1 + 33 = 108">1 + 1 + 72 + 1 + 33 = 108</span> bytes.  Two inputs: <span class="math" title="2 × 108 = 216">2 × 108 = 216</span> bytes.</li>
+<li>Total: <span class="math" title="234 + 2 + 216 = 452">234 + 2 + 216 = 452</span> bytes.</li>
+<li>Weight: <span class="math" title="234 × 3 + 452 = 702 + 452 = 1,154">234 × 3 + 452 = 702 + 452 = 1,154</span> WU.</li>
+<li>vsize: <span class="math" title=" 1,154/4  = 289"> 1,154/4  = 289</span> vbytes.</li>
+</ul>
+<p><strong>H3.</strong></p>
+<ol>
+<li>Witness program: <code>0014751e76e8199196d454941c45d1b3a323f1433bd6</code> (22 bytes).</li>
+<li>HASH160 of the witness program: compute SHA-256, then RIPEMD-160.  Per BIP 141's test vectors, this yields <code>bcfeb728b584253d5f3f70bcb780e9ef218a68f4</code>.</li>
+<li>P2SH address: Base58Check encode <code>05bcfeb728b584253d5f3f70bcb780e9ef218a68f4</code> <span class="math" title=""></span> <code>3JvL6Ymt8MVWiCNHC7oWU6nLeHNJKLZGLN</code>.</li>
+</ol>
+<p><strong>P1.</strong>   Consider <span class="math" title="n">n</span> inputs and <span class="math" title="k">k</span> outputs.  In native P2WPKH, each input has a 0-byte scriptSig (1-byte length varint).  In P2SH-P2WPKH, each input has a 23-byte scriptSig (1-byte length varint, since <span class="math" title="23 < 253">23 < 253</span>).  The output data is identical.  The witness data is identical.  The only difference per input is <span class="math" title="+23">+23</span> non-witness bytes.  Each non-witness byte costs exactly 4 WU (it appears in both the stripped size <span class="math" title="× 3">× 3</span> and total size <span class="math" title="× 1">× 1</span> terms).  So the total weight increase is <span class="math" title="23n × 4 = 92n">23n × 4 = 92n</span> WU, and the vsize increase is <span class="math" title=" 92n/4  = 23n"> 92n/4  = 23n</span> vbytes.  For a single input, this is exactly 23 vbytes—the scriptSig length.  The proof generalizes: the overhead per input is always the scriptSig byte count.</p>
+<p><strong>P2.</strong>   In P2SH-P2WSH, the <em>funding output</em> contains <code>OP_HASH160 <20> OP_EQUAL</code>.  An attacker performing a collision attack targets this 20-byte HASH160, which has only <span class="math" title="2^80">2^80</span> collision resistance.  If Alice and Bob create a 2-of-2 P2SH-P2WSH, Alice could search for a different 34-byte witness program (containing a different witnessScript) that produces the same HASH160.  She needs <span class="math" title=""></span><span class="math" title="2^80">2^80</span> operations.</p>
+<p>In native P2WSH, the funding output contains the 32-byte SHA-256 directly.  A collision attack now targets the SHA-256 with <span class="math" title="2^128">2^128</span> collision resistance.  Even if the attacker finds a witness program collision, it must also be a valid witness program (starting with <code>0020</code>), further constraining the search.</p>
+<p>The key insight: the witness is verified against SHA-256 in <em>both</em> cases, but the <em>funding commitment</em> uses a weaker hash in the wrapped version.  The attack occurs before spending, when the attacker substitutes a different script at the P2SH commitment layer.</p>
+<p><strong>C1.</strong>   In 2017–2018, most counterparties (exchanges, wallets) could only send to P2SH addresses.  Lightning implementations needed to accept channel funding from these counterparties, so P2SH-P2WSH was the practical choice.  As bech32 support became widespread (2019–2020), implementations switched to native P2WSH for the improved collision resistance and slightly lower fees.  The BOLT specifications now recommend native P2WSH for channel funding.</p>
+<p><strong>C2.</strong>   From the blockchain alone, you <em>cannot</em> determine whether a P2SH output is P2SH-P2WSH, P2SH-P2WPKH, or plain P2SH multisig.  All three have identical scriptPubKeys (<code>a914…87</code>).  The redeem script is only revealed when the output is <em>spent</em>—at that point, the scriptSig reveals whether it is a 22-byte witness program (P2SH-P2WPKH), 34-byte witness program (P2SH-P2WSH), or a full multisig script (plain P2SH).  Until spent, the output type is hidden.  This is a privacy feature of P2SH.</p>
+<p><strong>B1.</strong>   By November 2021 (Taproot activation), bech32/bech32m support was widespread.  Major exchanges had added bech32 send support during 2020–2021, and Bitcoin Core had made P2WPKH the default address type since version 0.20.0 (June 2020).  The ecosystem no longer needed a backward-compatible bridge.  Additionally, wrapping Taproot in P2SH would negate some of its privacy benefits: Taproot aims to make all output types look identical, but a <code>3</code>-address immediately identifies the output as P2SH.</p>
+<p><strong>B2.</strong>   Migration is simple: the wallet generates a new native P2WPKH address (bech32) using the <em>same</em> key pair and sends funds from the old P2SH-P2WPKH address to the new one.  The user needs only their private key—the public key hash is derived identically in both cases.  On-chain, a transaction moves funds from a <code>3</code>-address to a <code>bc1q</code>-address.  The key pair does not change; only the address encoding and spending mechanism differ.  Future receives should use the new bech32 address.</p>
+  <div class="chapter-nav">
+    <a href="ch09.html">← Ch. 9</a>
+    <a href="ch11.html">Ch. 11 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>

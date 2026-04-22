@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 2: The Script Machine — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine" class="active">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part I · Foundations</span>
+  <h1>The Script Machine</h1>
+<div class="epigraph">"The script is actually a predicate. It's just an equation that evaluates to true or false. Predicate is a long and unfamiliar word so I called it script."<span class="source">—Satoshi Nakamoto<br>BitcoinTalk, June 2010</span></div>
+<p class="lettrine">In the late 1960s, Charles Moore was writing programs to control radio telescopes at the National Radio Astronomy Observatory in Charlottesville, Virginia.  The computations were repetitive—convert coordinates, apply corrections, format output—and the existing programming tools were unwieldy.  So Moore built his own language, one that eventually became Forth: a stack-based language where every operation pops its arguments from a shared stack and pushes its result back.  No variables, no complex syntax, just a stack and a dictionary of words.</p>
+<p>Forth was small, fast, and deterministic.  It ran on embedded systems, spacecraft, and factory controllers—anywhere you needed reliable execution in tight constraints.  Decades later, when Satoshi Nakamoto needed a scripting language for Bitcoin transactions, the design requirements were strikingly similar: it had to be small (every byte costs block space), deterministic (every node must reach the same result), and safe (malicious scripts must not be able to crash the network).</p>
+<p>Satoshi's solution was a Forth-like stack machine stripped down to its bare essentials.  No loops, no recursion, no floating-point arithmetic, no file I/O.  Just a stack, a set of opcodes, and a simple rule: if the script finishes with a non-zero value on top of the stack, the transaction is valid.</p>
+<p>In Chapter 1, we parsed every byte of the Satoshi-to-Hal transaction.  Now we execute it.</p>
+<h2 id="the-evaluation-model"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.1</span>The Evaluation Model</h2>
+<p>Every Bitcoin input is validated by running two scripts in sequence:</p>
+<ol>
+<li><strong>The scriptSig</strong> (unlocking script)—provided by the <em>spender</em> in the transaction input.  For our Block 170 specimen, this is just the 71-byte signature with its push opcode.</li>
+<li><strong>The scriptPubKey</strong> (locking script)—stored in the <em>previous</em> transaction's output.  For our specimen, this is <code><pubkey> OP_CHECKSIG</code> from Block 9's coinbase.</li>
+</ol>
+<div class="box insight">
+<div class="box-title">Two Scripts, Not One</div>
+<p>An early misconception is that Bitcoin concatenates the scriptSig and scriptPubKey into a single program and runs it.  Satoshi's original implementation <em>did</em> concatenate them—the function <code>VerifySignature()</code> in <code>script.cpp</code> literally joined <code>scriptSig + OP_CODESEPARATOR + scriptPubKey</code> and executed the result as a single program.<sup class="footnote-ref"><a href="https://en.bitcoin.it/wiki/Script#Script_execution" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="The separation was introduced in Bitcoin Core in mid-2010 and is visible in the modern VerifyScript() function in src/script/interpreter.cpp.  See also the Bitcoin Wiki, &quot;Script—Script execution,&quot; https://en.bitcoin.it/wiki/Script#Script_execution, which documents the two-phase evaluation model an">†</a></sup>  This was changed because concatenation created a subtle vulnerability: a malicious scriptSig could manipulate the stack in ways that bypassed the scriptPubKey's checks.</p>
+<p>The modern evaluation model (since mid-2010) runs them <strong>separately</strong>:</p>
+<ol>
+<li>Execute the scriptSig.  The resulting stack state is saved.</li>
+<li>Copy that stack state to a fresh execution context.</li>
+<li>Execute the scriptPubKey on the copied stack.</li>
+<li>If the top of the stack is non-zero (true) and no errors occurred, the input is valid.</li>
+</ol>
+<p>The key insight: the scriptSig has no access to the scriptPubKey's code, and the scriptPubKey operates on whatever the scriptSig left behind.  The scriptPubKey is a <em>lock</em>; the scriptSig is a <em>key</em>.  The lock defines success; the key provides the evidence.</p>
+<p><strong>Why concatenation was dangerous:</strong>   Under concatenation, a scriptSig of <code>OP_1 OP_RETURN</code> would push TRUE onto the stack, then <code>OP_RETURN</code> would halt execution immediately—leaving TRUE on top regardless of what the scriptPubKey contained.<sup class="footnote-ref"><a href="https://bitcoin.stackexchange.com/a/80744" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="The OP_RETURN attack is the canonical example; see P. Wuille, &quot;How does the script verification process work?&quot; Bitcoin Stack Exchange, 2018, https://bitcoin.stackexchange.com/a/80744.">†</a></sup>  More broadly, a scriptSig could include opcodes like <code>OP_DUP</code> or <code>OP_HASH160</code> that interfere with the scriptPubKey's stack expectations.  Separation eliminates this entire class of attacks: the scriptSig can only leave <em>data</em> for the scriptPubKey, never inject operations into its execution flow.</p>
+</div>
+<div style="display:flex;justify-content:center;align-items:center;gap:0.8rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem">
+  <div style="background:rgba(230,130,20,0.1);border:2px solid #e68214;border-radius:8px;padding:1rem 1.5rem;text-align:center">
+    <div style="font-weight:700;color:#e68214;font-size:0.9rem">Phase 1</div>
+    <div style="font-weight:700;font-size:1rem;margin:0.3rem 0">scriptSig</div>
+    <div style="font-size:0.75rem;color:#807669">Execute unlocking script</div>
+    <div style="font-size:0.75rem;color:#807669">Result: stack state</div>
+  </div>
+  <div style="text-align:center">
+    <div style="color:#807669;font-size:1.5rem">→</div>
+    <div style="font-size:0.65rem;color:#807669">copy stack</div>
+  </div>
+  <div style="background:rgba(25,25,112,0.06);border:2px solid #191970;border-radius:8px;padding:1rem;text-align:center;min-width:80px">
+    <div style="font-size:2rem">📚</div>
+    <div style="font-weight:700;font-size:0.85rem;color:#191970;margin-top:0.2rem">Stack</div>
+  </div>
+  <div style="text-align:center">
+    <div style="color:#807669;font-size:1.5rem">→</div>
+    <div style="font-size:0.65rem;color:#807669">execute on</div>
+  </div>
+  <div style="background:rgba(80,160,0,0.08);border:2px solid #50a000;border-radius:8px;padding:1rem 1.5rem;text-align:center">
+    <div style="font-weight:700;color:#50a000;font-size:0.9rem">Phase 2</div>
+    <div style="font-weight:700;font-size:1rem;margin:0.3rem 0">scriptPubKey</div>
+    <div style="font-size:0.75rem;color:#807669">Execute locking script</div>
+    <div style="font-size:0.75rem;color:#807669">Result: TRUE or FALSE</div>
+  </div>
+</div>
+<h2 id="the-stack"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.2</span>The Stack</h2>
+<p>The script engine maintains a <strong>main stack</strong> and an <strong>alt stack</strong>.  Both hold arbitrary byte arrays (not typed values—everything is raw bytes, interpreted according to context).  Almost all operations use the main stack; the alt stack is used only by the opcodes <code>OP_TOALTSTACK</code> and <code>OP_FROMALTSTACK</code> for temporary storage.</p>
+<p>The main stack is a last-in, first-out (LIFO) data structure:</p>
+<ul>
+<li><strong>Push</strong>: place a new item on top of the stack.</li>
+<li><strong>Pop</strong>: remove and return the top item.</li>
+<li><strong>Peek</strong>: read the top item without removing it.</li>
+</ul>
+<p>There are no named variables, no registers, no heap.  Every value lives on the stack or nowhere.  This radical simplicity is the point: a stack machine is easy to analyze, easy to bound, and hard to exploit.</p>
+<p>The alt stack serves as temporary storage: <code>OP_TOALTSTACK</code> moves the top item from the main stack to the alt stack, and <code>OP_FROMALTSTACK</code> moves it back.  This is useful when a script needs to rearrange deeply nested stack elements—move the top items to the alt stack, access what's underneath, then move them back.  You'll see this pattern in multisig and HTLC scripts.</p>
+<h2 id="how-script-represents-numbers"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3</span>How Script Represents Numbers</h2>
+<p>Stack elements are raw byte arrays, but many opcodes interpret them as integers.  Bitcoin Script uses a custom encoding called <strong>little-endian sign-magnitude</strong>.  Understanding this encoding is essential—it explains why certain byte patterns appear throughout Bitcoin transactions and why DER signatures need padding bytes.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.1</span>Where This Encoding Came From</h3>
+<p>Script's number encoding was not designed from first principles—it was inherited from a library dependency.  In Bitcoin's original C++ source code (v0.1, January 2009), Satoshi used OpenSSL's <code>BIGNUM</code> type—wrapped in a class called <code>CBigNum</code><sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/blob/v0.1.5/bignum.h" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Satoshi Nakamoto, bignum.h, Bitcoin v0.1.5 (2009).  Source: https://github.com/bitcoin/bitcoin/blob/v0.1.5/bignum.h.">†</a></sup>—to handle all integer operations inside the script interpreter.</p>
+<p>OpenSSL's <code>BIGNUM</code> library includes a pair of functions, <code>BN_bn2mpi()</code> and <code>BN_mpi2bn()</code>, that convert integers to and from a wire format called <strong>MPI</strong> (Multi-Precision Integer)<sup class="footnote-ref"><a href="https://man.openbsd.org/BN_bn2mpi.3" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="OpenSSL documentation for BN_bn2mpi: &quot;The number&#39;s length in bytes represented as a 4-byte big-endian number, and the number itself in big-endian format, where the most significant bit signals a negative number (the representation of numbers with the MSB set is prefixed with a NUL byte).&quot;  See https">†</a></sup>.  MPI format stores numbers in <strong>big-endian sign-magnitude</strong>: the bytes go from most significant to least significant, and the highest bit of the leading byte is the sign flag.  When the magnitude's high bit is set, a <code>0x00</code> prefix byte is prepended to keep the sign clear—the same reason DER-encoded integers need the same padding.</p>
+<p>Satoshi's <code>CBigNum</code> class provided two critical methods, <code>setvch()</code> and <code>getvch()</code>, that bridged between Script's stack elements and OpenSSL's <code>BIGNUM</code>.  The code reveals the origin of Script's byte order<sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/blob/v0.1.5/bignum.h" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Satoshi Nakamoto, CBigNum::getvch() and CBigNum::setvch(), Bitcoin v0.1.5 bignum.h, lines 152–171.  Source: https://github.com/bitcoin/bitcoin/blob/v0.1.5/bignum.h.">†</a></sup>:</p>
+<ul>
+<li><code>getvch()</code> calls <code>BN_bn2mpi()</code> to get the big-endian MPI representation, strips the 4-byte length prefix, then <strong>reverses the byte array</strong>—converting big-endian to little-endian.</li>
+<li><code>setvch()</code> does the inverse: it <strong>reverses the input bytes</strong> (little-endian <span class="math" title=""></span> big-endian), prepends the 4-byte MPI length header, and calls <code>BN_mpi2bn()</code>.</li>
+</ul>
+<p>That <code>reverse()</code> call is the entire reason Script numbers are little-endian.  The sign-magnitude property was inherited directly from MPI format.  Satoshi did not document why he chose to reverse the byte order, but the likely reason is consistency with the rest of Bitcoin's serialization: version numbers, output values, locktime—all are little-endian because x86 processors store multi-byte integers least-significant-byte-first, and Satoshi used the hardware's native byte order throughout.</p>
+<p>In May 2014, developer Cory Fields replaced <code>CBigNum</code> with a new self-contained class called <code>CScriptNum</code> that removed the OpenSSL dependency entirely<sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/pull/3965" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Cory Fields, &quot;Remove bignum dependency for scripts,&quot; Bitcoin Core Pull Request #3965, merged May 9, 2014.  https://github.com/bitcoin/bitcoin/pull/3965.">†</a></sup>.  The new <code>CScriptNum</code> stores results internally as a 64-bit integer (<code>int64_t</code>) but implements exactly the same byte-level encoding as <code>CBigNum::getvch()</code>/<code>setvch()</code>—little-endian sign-magnitude—preserving perfect consensus compatibility<sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/blob/master/src/script/script.h" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="CScriptNum::serialize() and CScriptNum::set_vch(), Bitcoin Core src/script/script.h.  Current source: https://github.com/bitcoin/bitcoin/blob/master/src/script/script.h.">†</a></sup>.  The encoding could never change: any alteration would cause a consensus fork.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.2</span>The Encoding Rule</h3>
+<p>Every Script integer is stored as a byte array with two properties:</p>
+<ol>
+<li><strong>Little-endian byte order</strong>: the least-significant byte comes first.</li>
+<li><strong>Sign-magnitude</strong>: the highest bit of the <em>last</em> byte is the sign bit.  If that bit is 1, the number is negative.  If 0, positive.</li>
+</ol>
+<p>Numbers must use <strong>minimal encoding</strong>—no unnecessary leading zero bytes—except when a zero byte is needed to keep the sign bit clear.  This minimal encoding rule was formalized by Pieter Wuille in BIP 62<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0062.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Pieter Wuille, BIP 62, &quot;Dealing with malleability,&quot; assigned March 12, 2014 (Status: Closed).  Section &quot;Numbers&quot;: &quot;The used encoding is little endian with an explicit sign bit (the highest bit of the last byte).  The shortest encodings for numbers are [specified].&quot;  https://github.com/bitcoin/bips/b">†</a></sup> (Rule 4: "Any time a script opcode consumes a stack value that is interpreted as a number, it must be encoded in its shortest possible form.  )
+    text = text.replace("'", Negative zero' is not allowed") and is enforced in Bitcoin Core via the <code>SCRIPT_VERIFY_MINIMALDATA</code> flag<sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/blob/master/src/script/interpreter.h" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="SCRIPT_VERIFY_MINIMALDATA, Bitcoin Core src/script/interpreter.h: &quot;Require minimal encodings for all push operations [ldots] In addition, whenever a stack element is interpreted as a number, it must be of minimal length (BIP62 rule 4).&quot;  https://github.com/bitcoin/bitcoin/blob/master/src/script/inte">†</a></sup>.  Although BIP 62 itself was never activated as a consensus soft fork (it was superseded by SegWit's malleability fixes in BIP 141), the <code>MINIMALDATA</code> rule was incorporated into SegWit's script validation rules and remains enforced for all witness scripts today.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.3</span>Why 0x80</h3>
+<p>This is the key insight, and it comes down to how bits are numbered inside a byte.</p>
+<p>A byte is 8 bits, numbered 0 through 7 from right to left:</p>
+<p><strong>Bit 7</strong> | <strong>Bit 6</strong> | <strong>Bit 5</strong> | <strong>Bit 4</strong> | <strong>Bit 3</strong> | <strong>Bit 2</strong> | <strong>Bit 1</strong> | <strong>Bit 0</strong></p>
+<p><span class="math" title="2^7 = 128">2^7 = 128</span> | <span class="math" title="2^6 = 64">2^6 = 64</span> | <span class="math" title="2^5 = 32">2^5 = 32</span> | <span class="math" title="2^4 = 16">2^4 = 16</span> | <span class="math" title="2^3 = 8">2^3 = 8</span> | <span class="math" title="2^2 = 4">2^2 = 4</span> | <span class="math" title="2^1 = 2">2^1 = 2</span> | <span class="math" title="2^0 = 1">2^0 = 1</span></p>
+<p>Bit 7 is the <em>highest</em> bit—the one worth 128 in an unsigned byte.  In sign-magnitude encoding, Bitcoin Script repurposes this bit: instead of contributing value, it indicates the sign.  That leaves bits 0–6 (7 bits) for the magnitude, giving a single byte a range of <span class="math" title="-127">-127</span> to <span class="math" title="+127">+127</span>.</p>
+<p>The hex value <code>0x80</code> is <em>exactly</em> the byte with only bit 7 set: \[ <code>0x80</code>  =  1_bit 7 (sign) 000 0000_bits 6–0 (magnitude = 0) \]</p>
+<p>So <code>0x80</code> means "negative zero"—the sign bit is on, but the magnitude is zero.  This is why it cannot represent <span class="math" title="+128">+128</span>: the bit that <em>would</em> encode 128 has been commandeered as the sign flag.</p>
+<p>More generally, any hex byte whose first nibble is <code>8</code>–<code>F</code> has bit 7 set, because the high nibble <code>8</code><span class="math" title="_16">_16</span> <span class="math" title="=">=</span> <code>1000</code><span class="math" title="_2">_2</span> already flips that bit:</p>
+<p><strong>Hex</strong> | <strong>Binary</strong> | <strong>Bit 7?</strong></p>
+<p><code>0x7F</code> | <code>0111 1111</code> | Clear (positive)</p>
+<p><code>0x80</code> | <code>1000 0000</code> | <strong>Set</strong> (negative)</p>
+<p><code>0x9A</code> | <code>1001 1010</code> | <strong>Set</strong> (negative)</p>
+<p><code>0xFF</code> | <code>1111 1111</code> | <strong>Set</strong> (negative)</p>
+<p>The boundary is clean: <code>0x00</code>–<code>0x7F</code> <span class="math" title=""></span> sign bit clear (positive or zero); <code>0x80</code>–<code>0xFF</code> <span class="math" title=""></span> sign bit set (negative).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.4</span>The Encoding Table</h3>
+<p>With this foundation, we can trace how Script encodes every integer:</p>
+<p>0.5cm</p>
+<p><strong>Number</strong> | <strong>Hex bytes</strong> | <strong>Why</strong></p>
+<p><span class="math" title="0">0</span> | <code>(empty)</code> | Zero is the empty byte array</p>
+<p><span class="math" title="1">1</span> | <code>01</code> | Fits in 7 bits, sign bit clear</p>
+<p><span class="math" title="-1">-1</span> | <code>81</code> | <code>01</code> with sign bit set: <span class="math" title="<code>0x01</code>  |  <code>0x80</code> = <code>0x81</code>"><code>0x01</code>  |  <code>0x80</code> = <code>0x81</code></span></p>
+<p><span class="math" title="127">127</span> | <code>7f</code> | <code>0111 1111</code>—all 7 value bits used, sign bit still clear</p>
+<p><span class="math" title="128">128</span> | <code>80 00</code> | <code>80</code> alone <span class="math" title="=">=</span> <span class="math" title="-0">-0</span> (sign bit set!), so append <code>00</code></p>
+<p><span class="math" title="-128">-128</span> | <code>80 80</code> | Low byte <code>80</code>, high byte has sign bit: <code>80</code></p>
+<p><span class="math" title="255">255</span> | <code>ff 00</code> | <code>ff</code> alone <span class="math" title="=">=</span> <span class="math" title="-127">-127</span>, needs <code>00</code> to keep sign clear</p>
+<p><span class="math" title="256">256</span> | <code>00 01</code> | Little-endian: <span class="math" title="256 = <code>0x0100</code>">256 = <code>0x0100</code></span> <span class="math" title=""></span> <code>00 01</code></p>
+<p><span class="math" title="-256">-256</span> | <code>00 81</code> | Same, but sign bit set in last byte: <code>01</code> <span class="math" title=""></span> <code>81</code></p>
+<p>0.5cm</p>
+<p>The critical row is <span class="math" title="128">128</span>: the byte <code>0x80</code> has its high bit set, so Script would read it as negative.  The extra <code>0x00</code> byte carries a clear sign bit, making the value positive.  This is exactly analogous to DER integer encoding (Chapter 1), where a leading <code>0x00</code> prevents a positive integer from being misread as negative.  The same principle—the same bit, in the same position—drives both encodings.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.5</span>TRUE, FALSE, and the Small-Number Opcodes</h3>
+<p><strong>TRUE</strong> and <strong>FALSE</strong> follow the same rules.  <code>FALSE</code> is any byte array that evaluates to zero: the empty array, or any array consisting entirely of <code>0x00</code> bytes.  <code>TRUE</code> is anything else.  <code>OP_CHECKSIG</code> pushes <code>0x01</code> for success and an empty array for failure.</p>
+<p>The small-number opcodes <code>OP_1</code> through <code>OP_16</code> push single-byte values <code>0x01</code> through <code>0x10</code>.  <code>OP_0</code> (also called <code>OP_FALSE</code>) pushes an empty array.  <code>OP_1NEGATE</code> pushes <code>0x81</code>—which, per the table above, is exactly <span class="math" title="-1">-1</span>.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.3.6</span>These Opcodes in the Wild</h3>
+<p>The small-number opcodes and TRUE/FALSE semantics are not theoretical curiosities—they appear in virtually every Bitcoin transaction.  Here are real specimens you can inspect on mempool.space.</p>
+<p>OP_CHECKSIG: TRUE and FALSE on the Stack.</p>
+<p>The very first person-to-person Bitcoin transaction—Satoshi to Hal Finney, Block 170 (January 12, 2009)<sup class="footnote-ref"><a href="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16">†</a></sup>—used a Pay-to-Public-Key (P2PK) output:</p>
+<p style="text-align:center"><code><65-byte pubkey> OP_CHECKSIG</code></p>
+<p>When this output was spent, the script interpreter executed <code>OP_CHECKSIG</code> with the signature and public key on the stack.  On success, <code>OP_CHECKSIG</code> pushed the byte <code>0x01</code>—the number <span class="math" title="1">1</span>, which is TRUE—onto the stack.  If the signature had been invalid, it would have pushed an empty byte array (FALSE).  That single byte decided whether 10 BTC moved or didn't.</p>
+<p>OP_0, OP_1, OP_2: Bare Multisig.</p>
+<p>One of the earliest bare multisig transactions (Block 164,467, January 2012)<sup class="footnote-ref"><a href="https://mempool.space/tx/60a20bd93aa49ab4b28d514ec10b06e1829ce6818ec06cd3aabd013ebcdc4bb1" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="https://mempool.space/tx/60a20bd93aa49ab4b28d514ec10b06e1829ce6818ec06cd3aabd013ebcdc4bb1">†</a></sup> created a 1-of-2 multisig output:</p>
+<p style="text-align:center"><code>OP_1 <pubkey1</code>> <pubkey2> OP_2 OP_CHECKMULTISIG</p>
+<p>Here <code>OP_1</code> (<code>0x51</code>) pushes the number <span class="math" title="1">1</span> (the threshold—one signature required), and <code>OP_2</code> (<code>0x52</code>) pushes <span class="math" title="2">2</span> (the total number of public keys).  <code>OP_CHECKMULTISIG</code> pops these numbers to know how many keys and signatures to expect.  Without the small-number opcodes, there would be no way to parameterize multisig scripts.</p>
+<p>OP_0, OP_2, OP_3: The Classic 2-of-3 Multisig Spend.</p>
+<p>The workhorse of Bitcoin custody—the 2-of-3 multisig—uses three small-number opcodes.  This P2SH spend from Block 205,285 (October 2012)<sup class="footnote-ref"><a href="https://mempool.space/tx/837dea37ddc8b1e3ce646f1a656e79bbd8cc7f558ac56a169626d649ebe2a3ba" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="https://mempool.space/tx/837dea37ddc8b1e3ce646f1a656e79bbd8cc7f558ac56a169626d649ebe2a3ba">†</a></sup> reveals the redeem script inside the scriptSig:</p>
+<p style="text-align:center"><code>OP_2 <pk1</code>> <pk2> <pk3> OP_3 OP_CHECKMULTISIG</p>
+<p>The scriptSig that satisfies it is:</p>
+<p style="text-align:center"><code>OP_0 <sig1</code>> <sig2> <serialized_redeem_script></p>
+<p>The leading <code>OP_0</code> deserves attention: it pushes an empty byte array (FALSE) as a dummy element consumed by <code>OP_CHECKMULTISIG</code>.  This is the famous off-by-one bug in Satoshi's original implementation—<code>OP_CHECKMULTISIG</code> pops one more element than it should.  The bug can never be fixed (it would break consensus), so every multisig spend in Bitcoin history includes this phantom <code>OP_0</code><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 11, &quot;M-of-N Standard Transactions,&quot; specifies this dummy value requirement.  BIP 147 later mandated that this dummy element must be exactly OP_0 (the empty byte array), closing a malleability vector where miners could substitute any value.  See https://github.com/bitcoin/bips/blob/master/bip-014">†</a></sup>.</p>
+<p>OP_RETURN: Provably Unspendable.</p>
+<p>This transaction from Block 308,570 (June 2014)<sup class="footnote-ref"><a href="https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684">†</a></sup> immortalized a message on the blockchain:</p>
+<p style="text-align:center"><code>OP_RETURN 636861726c6579206c6f766573206865696469</code></p>
+<p>The hex decodes to the ASCII string "charley loves heidi."  <code>OP_RETURN</code> (<code>0x6a</code>) immediately marks the script as invalid—it makes the output provably unspendable.  The value field is 0 satoshis.  Because nodes know this output can never be spent, they do not store it in the UTXO set, saving memory.</p>
+<p>OP_0 and OP_1 as Witness Version Numbers.</p>
+<p>Since SegWit (Block 481,824, August 2017)<sup class="footnote-ref"><a href="https://mempool.space/tx/c586389e5e4b3acb9d6c8be1c19ae8ab2795397633176f5a6442a261bbdefc3a" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="https://mempool.space/tx/c586389e5e4b3acb9d6c8be1c19ae8ab2795397633176f5a6442a261bbdefc3a">†</a></sup>, the small-number opcodes took on a second life as <strong>witness version indicators</strong>.  A SegWit v0 output (P2WPKH or P2WSH) begins with <code>OP_0</code>:</p>
+<p style="text-align:center"><code>OP_0 <20-byte-hash></code>   <em>(P2WPKH—witness version 0)</em></p>
+<p>A Taproot output (BIP 341, activated November 2021) begins with <code>OP_1</code>:</p>
+<p style="text-align:center"><code>OP_1 <32-byte-x-only-pubkey></code>   <em>(P2TR—witness version 1)</em></p>
+<p>The opcodes <code>OP_2</code> through <code>OP_16</code> are reserved for future witness versions—a design that allows up to 15 additional SegWit upgrades via soft fork without changing the script language.  Every modern Bitcoin wallet output on the network today contains one of these small-number opcodes as its first byte.</p>
+<p>Numeric Values in Timelocks.</p>
+<p><code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV, BIP 65) and <code>OP_CHECKSEQUENCEVERIFY</code> (CSV, BIP 112) compare a numeric value on the stack against the transaction's <code>nLockTime</code> or <code>nSequence</code> fields.  A typical CLTV script locks funds until a specific block height:</p>
+<p style="text-align:center"><code><4-byte locktime> OP_CHECKLOCKTIMEVERIFY OP_DROP</code><br></p>
+<p style="text-align:center"><code>OP_DUP OP_HASH160 <pubkeyhash> OP_EQUALVERIFY OP_CHECKSIG</code></p>
+<p>The locktime value (e.g., block height 500,000 <span class="math" title="=">=</span> <code>0x000750a0</code>, stored on the stack as <code>a0 07 20 00</code> in little-endian sign-magnitude) is a Script integer.  It follows the same encoding rules: little-endian, sign bit in the highest bit of the last byte, minimal encoding required.  CLTV and CSV are the only standard opcodes that interpret Script numbers as absolute or relative time—making the number encoding rules directly consensus-critical for timelock contracts, Lightning Network payment channels, and vault constructions.</p>
+<div class="box insight">
+<div class="box-title">The DER Connection</div>
+<p>You have now seen the sign-bit problem twice: once in DER encoding (Chapter 1, where ECDSA signature integers need a <code>0x00</code> pad when the high byte is <span class="math" title="≥">≥</span> <code>0x80</code>) and again here in Script number encoding.  Both are sign-magnitude systems.  Both use bit 7 of the last (DER) or first (Script, after little-endian reordering) significant byte as the sign indicator.  When you encounter a mysterious <code>0x00</code> byte in a Bitcoin transaction, the sign bit is almost always the explanation.</p>
+</div>
+<div class="box insight">
+<div class="box-title">Why No Loops?</div>
+<p>Bitcoin Script is deliberately <strong>not Turing-complete</strong>.  There are no loop constructs (<code>for</code>, <code>while</code>), no jump instructions, and no recursion.  Every script executes in a single linear pass through its opcodes, which means:</p>
+<ul>
+<li><strong>Guaranteed termination</strong>: a script with <span class="math" title="n">n</span> opcodes executes at most <span class="math" title="n">n</span> steps.  No infinite loops, no halting problem.</li>
+<li><strong>Bounded resource usage</strong>: a node can predict the maximum CPU and memory cost of validating a script before running it.</li>
+<li><strong>No denial-of-service</strong>: a malicious script cannot force validators to spend unbounded time.</li>
+</ul>
+<p>This was a deliberate security decision.  On August 25, 2010, Satoshi disabled 16 opcodes in a single commit titled simply "misc changes"<sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/commit/4bd188c4383d6e614e18f79dc337fbabe8464c82" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Satoshi Nakamoto, &quot;misc changes,&quot; August 25, 2010, commit 4bd188c.  https://github.com/bitcoin/bitcoin/commit/4bd188c4383d6e614e18f79dc337fbabe8464c82.  This commit also tightened coinbase maturity checks and added SSE2 mining optimizations—the opcode disabling was treated as routine maintenance, ">†</a></sup>.  Bitcoin chose safety over expressiveness.  Ethereum made the opposite choice.</p>
+</div>
+<div class="box insight">
+<div class="box-title">The OP_CAT Story: Disabled, Debated, and Proposed for Return</div>
+<p>Among the 16 disabled opcodes, <code>OP_CAT</code> has the most interesting history.  It concatenates two byte arrays on the stack: given <code>[x1, x2]</code>, it produces <code>x1 || x2</code>.  Simple enough—but this simplicity concealed an exponential memory bomb.</p>
+<p><strong>The exploit.</strong>   A malicious script could push a single byte onto the stack and then repeat <code>OP_DUP OP_CAT</code> in sequence.  Each pair doubles the top element's size:</p>
+<p><strong>Step</strong> | <strong>Element size</strong> | <strong>Operations</strong></p>
+<p>0 | 1 byte | Push <code>0x01</code></p>
+<p>1 | 2 bytes | <code>OP_DUP OP_CAT</code></p>
+<p>2 | 4 bytes | <code>OP_DUP OP_CAT</code></p>
+<p><span class="math" title=""></span> | <span class="math" title=""></span> | <span class="math" title=""></span></p>
+<p>20 | 1 MB | <code>OP_DUP OP_CAT</code></p>
+<p>30 | 1 GB | <code>OP_DUP OP_CAT</code></p>
+<p>40 | 1 TB | <code>OP_DUP OP_CAT</code></p>
+<p>Forty repetitions—80 bytes of script—would demand a stack element exceeding 1 terabyte<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 347, &quot;OP_CAT in Tapscript,&quot; Ethan Heilman and Armin Sabouri, December 2023.  Section &quot;Motivation&quot;: &quot;a script that pushed a 1-byte value on the stack and then repeated the opcodes OP_DUP, OP_CAT 40 times would result in a stack element whose size was greater than 1 terabyte.&quot;  https://github.com/">†</a></sup>.  In practice, Bitcoin already had a 5,000-byte maximum stack element size in 2010, which capped the actual damage.  But Satoshi evidently concluded that the risk of undiscovered interactions among the string and arithmetic opcodes outweighed their utility, and disabled the entire batch prophylactically.  No exploit was ever observed in the wild.</p>
+<p><strong>Why bring it back?</strong>   In the years since, developers realized that <code>OP_CAT</code> is the missing primitive that would unlock an entire class of Bitcoin contracts.  Concatenation is the key operation for:</p>
+<ul>
+<li><strong>Vaults</strong>: specialized covenants that let a user block a thief who has compromised their private key—the coins can be "clawed back" during a time-delay period.</li>
+<li><strong>Covenants</strong>: restrictions on <em>how</em> coins can be spent, not just <em>who</em> can spend them.  By combining <code>OP_CAT</code> with Schnorr signatures, scripts can inspect and constrain the spending transaction itself (emulating <code>CheckSigFromStack</code>).</li>
+<li><strong>Tree signatures</strong>: a multisignature scheme logarithmic in the number of signers.  A transaction under 1 KB could support tree signatures with up to <span class="math" title="2^32">2^32</span> (4.3 billion) public keys.</li>
+<li><strong>Post-quantum Lamport signatures</strong>: these require only hashing and concatenation—exactly the operations available if <code>OP_CAT</code> is restored.  If elliptic curve cryptography is ever broken, Lamport signatures could serve as a fallback.</li>
+<li><strong>BitVM2</strong>: removing the trusted setup requirement and reducing transaction sizes for Bitcoin's most ambitious layer-2 bridge protocol.</li>
+</ul>
+<p><strong>BIP 347</strong><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 347, &quot;OP_CAT in Tapscript&quot; (Status: Complete).  https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki.  Reference implementation: Bitcoin Core PR #29247.">†</a></sup> proposes re-enabling <code>OP_CAT</code> exclusively within <strong>Tapscript</strong> (BIP 342), by redefining the currently-undefined opcode <code>OP_SUCCESS126</code>—which uses the same byte value (<code>0x7e</code>) as the original <code>OP_CAT</code>.  The exponential memory attack is neutralized because Tapscript enforces a hard 520-byte maximum on every stack element.  Forty doublings would be stopped cold after 9 iterations (512 bytes), long before any resource exhaustion.  The proposal is a soft fork: old nodes see <code>OP_SUCCESS126</code> and treat the script as automatically valid; new nodes enforce the concatenation rules.</p>
+</div>
+<h2 id="opcodes-the-instruction-set"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4</span>Opcodes: The Instruction Set</h2>
+<p>Bitcoin Script has approximately 100 defined opcodes, organized by function.  Many were disabled early in Bitcoin's history.  Here are the categories that matter for transaction parsing:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.1</span>Data Push Opcodes (0x00–0x4e)</h3>
+<p>These are the most common opcodes in real transactions.  They push raw data onto the stack:</p>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Meaning</strong></p>
+<p><code>OP_0</code> | <code>0x00</code> | Push empty byte array ("false")</p>
+<p><code>0x01</code>–<code>0x4b</code> | <code>0x01</code>–<code>0x4b</code> | Push the next <span class="math" title="N">N</span> bytes (<span class="math" title="N">N</span> = opcode value)</p>
+<p><code>OP_PUSHDATA1</code> | <code>0x4c</code> | Next byte = length <span class="math" title="L">L</span>; push next <span class="math" title="L">L</span> bytes</p>
+<p><code>OP_PUSHDATA2</code> | <code>0x4d</code> | Next 2 bytes = length <span class="math" title="L">L</span> (LE); push next <span class="math" title="L">L</span> bytes</p>
+<p><code>OP_PUSHDATA4</code> | <code>0x4e</code> | Next 4 bytes = length <span class="math" title="L">L</span> (LE); push next <span class="math" title="L">L</span> bytes</p>
+<p><code>OP_1</code>–<code>OP_16</code> | <code>0x51</code>–<code>0x60</code> | Push the number 1–16</p>
+<p><code>OP_1NEGATE</code> | <code>0x4f</code> | Push the number <span class="math" title="-1">-1</span></p>
+<p>The push opcodes <code>0x01</code>–<code>0x4b</code> are not named—they are implicit.  When the script engine encounters the byte <code>0x47</code> (= 71), it reads the next 71 bytes and pushes them as a single stack element.  This is how signatures and public keys get onto the stack.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.2</span>Stack Manipulation</h3>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Effect</strong></p>
+<p><code>OP_DUP</code> | <code>0x76</code> | Duplicate the top item</p>
+<p><code>OP_DROP</code> | <code>0x75</code> | Remove the top item</p>
+<p><code>OP_SWAP</code> | <code>0x7c</code> | Swap the top two items</p>
+<p><code>OP_IFDUP</code> | <code>0x73</code> | Duplicate top if non-zero</p>
+<p><code>OP_DEPTH</code> | <code>0x74</code> | Push the stack size</p>
+<p><code>OP_TOALTSTACK</code> | <code>0x6b</code> | Move top to alt stack</p>
+<p><code>OP_FROMALTSTACK</code> | <code>0x6c</code> | Move top of alt stack to main</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.3</span>Cryptographic Operations</h3>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Effect</strong></p>
+<p><code>OP_HASH160</code> | <code>0xa9</code> | Pop top, push RIPEMD-160(SHA-256(top))</p>
+<p><code>OP_HASH256</code> | <code>0xaa</code> | Pop top, push SHA-256(SHA-256(top))</p>
+<p><code>OP_SHA256</code> | <code>0xa8</code> | Pop top, push SHA-256(top)</p>
+<p><code>OP_RIPEMD160</code> | <code>0xa6</code> | Pop top, push RIPEMD-160(top)</p>
+<p><code>OP_CHECKSIG</code> | <code>0xac</code> | Pop pubkey and sig, verify ECDSA; push 1 (true) or 0 (false)</p>
+<p><code>OP_CHECKMULTISIG</code> | <code>0xae</code> | Pop <span class="math" title="m">m</span> sigs, <span class="math" title="n">n</span> pubkeys, and a <em>dummy</em> element; verify <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span></p>
+<div class="box warning">
+<div class="box-title">The OP_CHECKMULTISIG Off-by-One Bug</div>
+<p><code>OP_CHECKMULTISIG</code> has a famous implementation bug: it pops one <em>more</em> element from the stack than it needs.  After popping <span class="math" title="m">m</span> signatures and <span class="math" title="n">n</span> public keys, it pops one additional "dummy" element that it completely ignores.  Callers must push an extra <code>OP_0</code> (or any value) before the signatures.</p>
+<p>This is not a security vulnerability—it's just a waste of one byte per multisig input.  But it has been enshrined in consensus: every multisig transaction since 2009 must include the dummy element.  BIP 147<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 147, &quot;Dealing with dummy stack element malleability,&quot; https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki.">†</a></sup> (2017) tightened the rule to require the dummy be exactly <code>OP_0</code> (not just any value), preventing a minor malleability vector.</p>
+<p>We'll see this in action in Chapter 7 when we parse a real multisig transaction.  The wasted byte is a permanent reminder that consensus bugs, once deployed, can never be fixed—only constrained.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.4</span>Comparison and Logic</h3>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Effect</strong></p>
+<p><code>OP_EQUAL</code> | <code>0x87</code> | Pop two items, push 1 if identical, 0 otherwise</p>
+<p><code>OP_EQUALVERIFY</code> | <code>0x88</code> | Same as OP_EQUAL + OP_VERIFY (fail if not equal)</p>
+<p><code>OP_VERIFY</code> | <code>0x69</code> | Pop top; if zero, script fails immediately</p>
+<p><code>OP_RETURN</code> | <code>0x6a</code> | Immediately marks output as provably unspendable</p>
+<p>The <code>*VERIFY</code> variants are compound opcodes: they perform the base operation and then immediately fail the script if the result is false.  This is a common pattern—<code>OP_EQUALVERIFY</code> is used in P2PKH scripts (Chapter 5) to verify the public key hash matches before checking the signature.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.5</span>Conditional Flow</h3>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Effect</strong></p>
+<p><code>OP_IF</code> | <code>0x63</code> | Pop top; if non-zero, execute the following block</p>
+<p><code>OP_NOTIF</code> | <code>0x64</code> | Pop top; if zero, execute the following block</p>
+<p><code>OP_ELSE</code> | <code>0x67</code> | Execute this block if the preceding IF/NOTIF was not taken</p>
+<p><code>OP_ENDIF</code> | <code>0x68</code> | End the conditional block</p>
+<p>These are the <em>only</em> flow control opcodes in Bitcoin Script—and crucially, they are not loops.  <code>OP_IF</code>/<code>OP_ELSE</code>/<code>OP_ENDIF</code> create branching paths, but execution always moves forward.  This is how Bitcoin implements spending conditions with multiple paths: "either provide a signature for key A, <em>or</em> wait 100 blocks and provide a signature for key B."  We'll see this pattern in HTLC scripts (Chapter 18) and timelocks (Chapter 16).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.4.6</span>Arithmetic</h3>
+<p>Bitcoin Script supports limited integer arithmetic on stack elements interpreted as numbers (up to 4 bytes / 32 bits):</p>
+<p><strong>Opcode</strong> | <strong>Hex</strong> | <strong>Effect</strong></p>
+<p><code>OP_ADD</code> | <code>0x93</code> | Pop two, push their sum</p>
+<p><code>OP_SUB</code> | <code>0x94</code> | Pop two, push <span class="math" title="b - a">b - a</span> (second minus top)</p>
+<p><code>OP_1ADD</code> | <code>0x8b</code> | Pop top, push <span class="math" title="top + 1">top + 1</span></p>
+<p><code>OP_1SUB</code> | <code>0x8c</code> | Pop top, push <span class="math" title="top - 1">top - 1</span></p>
+<p><code>OP_LESSTHAN</code> | <code>0x9f</code> | Pop two; push 1 if <span class="math" title="b < a">b < a</span>, else 0</p>
+<p><code>OP_GREATERTHAN</code> | <code>0xa0</code> | Pop two; push 1 if <span class="math" title="b > a">b > a</span>, else 0</p>
+<p><code>OP_WITHIN</code> | <code>0xa5</code> | Pop three; push 1 if <span class="math" title="min ≤ x < max">min ≤ x < max</span></p>
+<p><code>OP_NUMEQUAL</code> | <code>0x9c</code> | Pop two; push 1 if numerically equal</p>
+<p>Note the absence of multiplication, division, and modular arithmetic—those were among the opcodes disabled in 2010.  The remaining arithmetic is sufficient for timelocks (comparing block heights and timestamps) but not for general-purpose computation.</p>
+<div class="box insight">
+<div class="box-title">Why OP_MUL, OP_DIV, and OP_MOD Were Really Disabled</div>
+<p>The arithmetic opcodes are a subtler and more instructive story than <code>OP_CAT</code>.  They were not disabled because of a single dramatic exploit.  They were disabled because they turned every node's consensus logic into a thin wrapper around <strong>OpenSSL's arbitrary-precision bignum library</strong>—and that library was never designed to be consensus-critical.</p>
+<p><strong>The setup.</strong>   In Satoshi's original <code>script.cpp</code><sup class="footnote-ref"><a href="https://github.com/bitcoin/bitcoin/blob/01cd2fdaf3ac6071304ceb80fb7436ac02b1059e/script.cpp" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Satoshi Nakamoto, script.cpp, pre-commit 4bd188c (before August 25, 2010).  Source: https://github.com/bitcoin/bitcoin/blob/01cd2fdaf3ac6071304ceb80fb7436ac02b1059e/script.cpp.">†</a></sup>, the constant <code>nMaxNumSize</code> was set to <strong>258</strong>—meaning Script integers could be up to 258 bytes (2,064 bits).  Compare that to the 4-byte (32-bit) limit enforced today.  The arithmetic opcodes called directly into OpenSSL:</p>
+<p><strong>Opcode</strong> | <strong>Implementation</strong></p>
+<p><code>OP_MUL</code> | BN_mul(\ | bn, \ | bn1, \ | bn2, pctx)</p>
+<p><code>OP_DIV</code> | BN_div(\ | bn, NULL, \ | bn1, \ | bn2, pctx)</p>
+<p><code>OP_MOD</code> | BN_mod(\ | bn, \ | bn1, \ | bn2, pctx)</p>
+<p><code>OP_LSHIFT</code> | <code>bn = bn1 << bn2.getulong()</code> (up to 2,048 bits)</p>
+<p><code>OP_2MUL</code> | <code>bn <<= 1</code></p>
+<p><code>OP_2DIV</code> | <code>bn >>= 1</code></p>
+<p><strong>Problem 1: OpenSSL as consensus engine.</strong>   Bitcoin's consensus rules must produce <em>identical</em> results on every node, on every platform, with every compiler, forever.  OpenSSL was not designed for this.  Different versions of <code>BN_div</code> could handle edge cases differently—negative dividends, very large operands, platform-specific rounding.  If two nodes running different OpenSSL versions disagreed on the result of a single <code>OP_DIV</code>, they would disagree on whether a transaction was valid.  That is a consensus fork—the most dangerous failure mode in Bitcoin.  This was not a theoretical concern: OpenSSL was updated frequently, and Bitcoin had no control over which version miners and node operators ran.</p>
+<p><strong>Problem 2: The OP_LSHIFT crash.</strong>   A specific bug was discovered in OpenSSL's <code>BN_lshift</code> that could <strong>crash any Bitcoin node</strong> when triggered by a crafted script<sup class="footnote-ref"><a href="https://en.bitcoin.it/wiki/Script" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="The Bitcoin wiki notes: &quot;This fear was motivated by a bug found in OP_LSHIFT that could crash any Bitcoin node if exploited and by other bugs that allowed anyone to spend anyone&#39;s bitcoins.&quot;  See https://en.bitcoin.it/wiki/Script.">†</a></sup>.  This was a remote code execution-class vulnerability: anyone could broadcast a transaction containing the malicious script, and every node that attempted to validate it would crash.  A sustained attack could take down the entire network.</p>
+<p><strong>Problem 3: Computational cost.</strong>   Multiplying two 258-byte (2,064-bit) numbers is an <span class="math" title="O(n^2)">O(n^2)</span> operation in the number of digits.  With the 200-opcode limit, an attacker could force roughly 100 arbitrary-precision multiplications per script evaluation.  Every node on the network would have to perform this computation for every such transaction—a denial-of-service vector that scaled with the number of malicious transactions broadcast.</p>
+<p><strong>Problem 4: Unbounded output growth.</strong>   The <code>nMaxNumSize</code> check applied only to <em>inputs</em>—the code verified that each operand was <span class="math" title="≤ 258">≤ 258</span> bytes before the operation, but never checked the <em>result</em>.  Multiplying two 258-byte numbers could produce a 516-byte result.  Left-shifting by 2,048 bits could grow a number by 256 bytes.  These oversized results could then interact with other opcodes in unpredictable ways.</p>
+<p><strong>The decision.</strong>   Satoshi's response was characteristically decisive: kill the entire batch.  Not just the opcodes with known bugs, but every opcode that delegated consensus-critical computation to OpenSSL's bignum library.  The opcodes that survived (<code>OP_ADD</code>, <code>OP_SUB</code>, comparisons) were later reimplemented in the self-contained <code>CScriptNum</code> class with a strict 4-byte input limit, eliminating the OpenSSL dependency entirely.</p>
+<p>Today's Script arithmetic is deliberately impoverished: integers are capped at <span class="math" title=" 2,147,483,647"> 2,147,483,647</span> (32 bits), there is no multiplication, no division, no modular arithmetic.  Bitcoin traded computational expressiveness for the guarantee that every node will agree on every result, forever.  For a system that secures hundreds of billions of dollars, that trade-off was correct.</p>
+<p><strong>Context.</strong>   This purge happened in August 2010—the same month as the infamous "value overflow" bug that created 184 billion bitcoins out of thin air.<sup class="footnote-ref"><a href="https://en.bitcoin.it/wiki/Value_overflow_incident" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="CVE-2010-5139.  Block 74,638 contained a transaction creating 184,467,440,737 BTC.  See https://en.bitcoin.it/wiki/Value_overflow_incident.">†</a></sup>  It was the most dangerous month in Bitcoin's history, and Satoshi's response to both crises was characteristically swift.</p>
+<p><strong>The irony.</strong>   Some of these disabled opcodes—particularly <code>OP_CAT</code> (concatenate two byte strings)—are now considered useful for advanced covenant designs.  A proposal to re-enable <code>OP_CAT</code> in Tapscript (BIP 347<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 347, &quot;OP_CAT in Tapscript,&quot; https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki.">†</a></sup>) has been under active discussion since 2024, nearly 14 years after it was disabled.  The disabled opcodes are ghosts in the instruction set—visible but untouchable, at least for now.</p>
+</div>
+<h2 id="executing-the-block-170-transaction"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.5</span>Executing the Block 170 Transaction</h2>
+<p>Now we execute the Satoshi-to-Hal transaction from Chapter 1.  This is a <strong>P2PK</strong> (Pay-to-Public-Key) spend, the simplest possible script type.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.5.1</span>The Scripts</h3>
+<p>From Chapter 1, we extracted:</p>
+<ul>
+<li><strong>scriptSig</strong> (from the input of our Block 170 transaction): <code>47 304402204e45e169...8d1d0901</code><br> In script notation: <code><71-byte signature></code></li>
+<li><strong>scriptPubKey</strong> (from the output of the Block 9 coinbase): <code>41 04ae1a62...6cd84c ac</code><br> In script notation: <code><65-byte pubkey> OP_CHECKSIG</code></li>
+</ul>
+<p>The scriptSig has one operation: push the signature.  The scriptPubKey has two: push the public key, then run <code>OP_CHECKSIG</code>.</p>
+<p>For reference, the actual hex values that flow through the stack:</p>
+<ul>
+<li>The <strong>signature</strong> (71 bytes): <code>304402204e45e169...8d1d0901</code> (the DER-encoded <span class="math" title="(r, s)">(r, s)</span> plus SIGHASH byte, as parsed in Chapter 1)</li>
+<li>The <strong>public key</strong> (65 bytes): <code>04ae1a62fe09c5f5...6cd84c</code> (Hal Finney's uncompressed secp256k1 point)</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.5.2</span>Step-by-Step Execution</h3>
+<div style="display:flex;justify-content:center;align-items:center;gap:1rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem">
+  <div style="border:2px solid #e68214;border-radius:8px;padding:1rem 1.5rem;text-align:center;background:rgba(230,130,20,0.05)">
+    <div style="font-size:1.5rem">🔑</div>
+    <div style="font-weight:700;color:#e68214">scriptSig</div>
+    <div style="font-size:0.78rem;color:#807669">The solution<br>(provided by spender)</div>
+  </div>
+  <div style="font-size:1.5rem;color:#807669">+</div>
+  <div style="border:2px solid #50a000;border-radius:8px;padding:1rem 1.5rem;text-align:center;background:rgba(80,160,0,0.05)">
+    <div style="font-size:1.5rem">🔒</div>
+    <div style="font-weight:700;color:#50a000">scriptPubKey</div>
+    <div style="font-size:0.78rem;color:#807669">The puzzle<br>(defined by receiver)</div>
+  </div>
+  <div style="font-size:1.5rem;color:#807669">=</div>
+  <div style="border:2px solid #28a745;border-radius:8px;padding:1rem 1.5rem;text-align:center;background:rgba(40,167,69,0.08)">
+    <div style="font-size:1.5rem">✓</div>
+    <div style="font-weight:700;color:#28a745">TRUE</div>
+    <div style="font-size:0.78rem;color:#807669">Transaction valid<br>(coins can move)</div>
+  </div>
+</div>
+<p>That's it.  Three steps.  The entire validation of the first person-to-person Bitcoin transaction comes down to: push a signature, push a public key, check the signature.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.5.3</span>What OP_CHECKSIG Actually Does</h3>
+<p><code>OP_CHECKSIG</code> is the most complex opcode in Bitcoin Script.  Behind that single byte <code>0xac</code> is a multi-step process:</p>
+<ol>
+<li><strong>Pop the public key</strong> from the stack (top item).</li>
+<li><strong>Pop the signature</strong> from the stack (next item).  Strip the last byte (the SIGHASH flag) and store it separately.</li>
+<li><strong>Determine the SIGHASH type</strong> from that stripped byte.  For our transaction, it's <code>0x01</code> = SIGHASH_ALL, meaning the signature commits to all inputs and all outputs.</li>
+<li><strong>Build the signing serialization</strong>: enumerate</li>
+<li>Take the <em>spending transaction</em> (our Block 170 transaction).</li>
+<li>Replace the scriptSig of the input being validated with the scriptPubKey of the output being spent.  (This solves the circularity problem from Exercise B2 of Chapter 1.)</li>
+<li>For all <em>other</em> inputs, set their scriptSig to empty.</li>
+<li>Append the 4-byte SIGHASH type in little-endian.</li>
+</ol>
+<li><strong>Double SHA-256 hash</strong> the serialized transaction to produce a 32-byte <strong>sighash</strong> digest.</li>
+<li><strong>Verify the ECDSA signature</strong>: check that the DER-decoded <span class="math" title="(r, s)">(r, s)</span> values, when verified against the public key and the sighash digest, satisfy the ECDSA verification equation: \[ u_1 G + u_2 Q ?= R \] where <span class="math" title="u_1 = z · s^-1 mod n">u_1 = z · s^-1 mod n</span>, <span class="math" title="u_2 = r · s^-1 mod n">u_2 = r · s^-1 mod n</span>, <span class="math" title="z">z</span> is the sighash digest, <span class="math" title="Q">Q</span> is the public key point, and <span class="math" title="R">R</span> is the point whose <span class="math" title="x">x</span>-coordinate is <span class="math" title="r">r</span>.</li>
+<li><strong>Push the result</strong>: <code>TRUE</code> (the byte <code>0x01</code>) if verification succeeds, <code>FALSE</code> (empty array) if it fails.</li>
+</ol>
+<div class="box warning">
+<div class="box-title">The Signing Serialization Trick</div>
+<p>The key insight is step 4b: the scriptSig field—which <em>contains</em> the signature we're verifying—is replaced with the scriptPubKey before hashing.  This solves what would otherwise be an impossible circularity: the signature cannot sign itself.</p>
+<p>The replacement is specific to each input.  When validating input <span class="math" title="i">i</span>, the scriptSig of input <span class="math" title="i">i</span> is replaced with the relevant scriptPubKey; the scriptSigs of all other inputs are set to empty.  This means each input's signature is independent—it commits to the full transaction structure but not to other inputs' signatures.</p>
+<p>Chapter 3 dissects this process byte by byte, including the four SIGHASH variants that control exactly which inputs and outputs the signature covers.</p>
+</div>
+<h2 id="script-as-a-predicate"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.6</span>Script as a Predicate</h2>
+<p>The mental model that unlocks Bitcoin Script is this: <strong>every output is a puzzle, and every input is a solution</strong>.</p>
+<p>The scriptPubKey defines conditions—"produce a valid signature for this public key" or "provide a hash preimage that matches this digest" or "present <span class="math" title="m">m</span> signatures from this set of <span class="math" title="n">n</span> keys."  The scriptSig provides the <em>evidence</em> that satisfies those conditions—a signature, a public key, a preimage, whatever the puzzle demands.</p>
+<p>This is why Satoshi called it a "predicate": the scriptPubKey is a Boolean function that returns true or false.  The scriptSig provides the inputs to that function.  If the combined execution leaves TRUE on the stack, the predicate is satisfied and the coins can move.</p>
+<div style="display:flex;justify-content:center;align-items:flex-start;gap:0.4rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem;font-size:0.82rem">
+  <div style="border:2px solid #2962ff;border-radius:6px;padding:0.6rem;text-align:center;min-width:100px;background:rgba(41,98,255,0.04)">
+    <div style="font-weight:700;color:#2962ff;font-size:0.85rem">P2PK</div>
+    <div style="font-size:0.65rem;color:#807669">2009</div>
+    <div style="font-size:0.65rem;color:#807669">Raw pubkey<br>67-byte output</div>
+  </div>
+  <div style="color:#807669;padding-top:1rem">→</div>
+  <div style="border:2px solid #dc3232;border-radius:6px;padding:0.6rem;text-align:center;min-width:100px;background:rgba(220,50,50,0.04)">
+    <div style="font-weight:700;color:#dc3232;font-size:0.85rem">P2PKH</div>
+    <div style="font-size:0.65rem;color:#807669">2009</div>
+    <div style="font-size:0.65rem;color:#807669">Hash of pubkey<br>25-byte output</div>
+  </div>
+  <div style="color:#807669;padding-top:1rem">→</div>
+  <div style="border:2px solid #009646;border-radius:6px;padding:0.6rem;text-align:center;min-width:100px;background:rgba(0,150,70,0.04)">
+    <div style="font-weight:700;color:#009646;font-size:0.85rem">P2SH</div>
+    <div style="font-size:0.65rem;color:#807669">BIP 16 (2012)</div>
+    <div style="font-size:0.65rem;color:#807669">Hash of script<br>23-byte output</div>
+  </div>
+  <div style="color:#807669;padding-top:1rem">→</div>
+  <div style="border:2px solid #8000c8;border-radius:6px;padding:0.6rem;text-align:center;min-width:100px;background:rgba(128,0,200,0.04)">
+    <div style="font-weight:700;color:#8000c8;font-size:0.85rem">SegWit</div>
+    <div style="font-size:0.65rem;color:#807669">BIP 141 (2017)</div>
+    <div style="font-size:0.65rem;color:#807669">Witness separated<br>Weight discount</div>
+  </div>
+  <div style="color:#807669;padding-top:1rem">→</div>
+  <div style="border:2px solid #f7931a;border-radius:6px;padding:0.6rem;text-align:center;min-width:100px;background:rgba(247,147,26,0.04)">
+    <div style="font-weight:700;color:#f7931a;font-size:0.85rem">Taproot</div>
+    <div style="font-size:0.65rem;color:#807669">BIP 341 (2021)</div>
+    <div style="font-size:0.65rem;color:#807669">Schnorr + MAST<br>Key/script path</div>
+  </div>
+</div>
+<p>This model scales to every transaction type in Bitcoin's history.  We have only seen P2PK so far, but here is a preview of the pattern as it evolves across the chapters ahead:</p>
+<p><strong>Type</strong> | <strong>scriptPubKey (puzzle)</strong> | <strong>scriptSig (solution)</strong></p>
+<p>P2PK (Ch. 4) | "Check sig against this key" | Signature</p>
+<p>P2PKH (Ch. 5) | "Check sig against the key that hashes to this" | Signature + public key</p>
+<p>P2SH (Ch. 6) | "Provide a script that hashes to this, then satisfy it" | Arguments + redeem script</p>
+<p>P2WPKH (Ch. 9) | "SegWit v0 keyhash program" | (empty; evidence moves to a new "witness" field)</p>
+<p>P2TR (Ch. 12) | "Taproot: tweaked key" | (empty; witness has Schnorr sig or script path)</p>
+<p>Don't worry about the unfamiliar names—every row in this table gets its own chapter.  The point is that the lock-and-key model never changes.  Every chapter from here forward is a variation on this theme.</p>
+<h2 id="script-validation-rules"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.7</span>Script Validation Rules</h2>
+<p>Beyond the individual opcode semantics, Bitcoin enforces several global rules on script execution:</p>
+<ol>
+<li><strong>Maximum script size</strong>: 10,000 bytes per script (scriptSig or scriptPubKey).</li>
+<li><strong>Maximum stack size</strong>: 1,000 elements.</li>
+<li><strong>Maximum element size</strong>: 520 bytes per stack element.</li>
+<li><strong>Maximum opcode count</strong>: 201 non-push opcodes per script.</li>
+<li><strong>Minimal push encoding</strong>: standardness rules require that data pushes use the smallest possible opcode.  Pushing 5 bytes with <code>OP_PUSHDATA2</code> when a direct <code>0x05</code> push would suffice is non-standard (though not consensus-invalid).</li>
+<li><strong>Clean stack</strong>: after execution, the stack must contain exactly one element, and that element must be non-zero.  (This was originally just a standardness/relay rule.  BIP 141<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141, &quot;Segregated Witness (Consensus layer),&quot; https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki.">†</a></sup> made it a consensus rule for SegWit witness programs specifically; pre-SegWit scripts still only enforce it at the relay level.)</li>
+</ol>
+<p>These limits are designed to prevent denial-of-service attacks.  A script that could create a million stack elements or run ten thousand opcodes could slow validation to a crawl.  The limits ensure that any valid script can be executed in bounded time with bounded memory.</p>
+<div class="box insight">
+<div class="box-title">Standardness vs.\ Consensus</div>
+<p>Bitcoin has two layers of transaction rules:</p>
+<p><strong>Consensus rules</strong> are enforced by all nodes.  A transaction that violates a consensus rule is invalid and will never be included in a block.  If a miner includes it anyway, the block itself is rejected by the network.</p>
+<p><strong>Standardness rules</strong> are enforced only by default node configurations when relaying unconfirmed transactions.  A "non-standard" transaction won't be relayed by most nodes, but if a miner includes it in a block, the block is valid.  Standardness rules are policy, not law.</p>
+<p>This distinction matters because many Script limitations are standardness rules, not consensus.  A miner can include a transaction with a 5,000-opcode script if they choose—other nodes will accept the block.  But getting that transaction <em>to</em> the miner is the challenge, since relay nodes will reject it.</p>
+</div>
+<h2 id="beyond-p2pk-a-preview"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.8</span>Beyond P2PK: A Preview</h2>
+<p>The P2PK script we executed is the simplest possible Bitcoin script.  It has one virtue—simplicity—and several problems:</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Script VM</div><iframe src="tools/script-vm.html" title="Script VM" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
+<ul>
+<li><strong>The public key is exposed immediately.</strong>   The 65-byte key sits in the scriptPubKey of the output, visible to everyone from the moment the output is created.  A quantum computer (or a breakthrough in the discrete logarithm problem) could extract the private key and steal the coins before the owner spends them.</li>
+<li><strong>The output is large.</strong>   A P2PK output with an uncompressed key requires 67 bytes for the scriptPubKey alone (1 push opcode + 65 key bytes + 1 OP_CHECKSIG).  With compressed keys it drops to 35 bytes, but P2PKH reduces this further to 25 bytes.</li>
+<li><strong>There are no addresses.</strong>   In P2PK, the "address" <em>is</em> the public key.  Giving someone your public key to receive a payment is impractical—it's 65 bytes of hex, far too long to dictate over the phone or print on an invoice.</li>
+</ul>
+<p>These limitations drove the evolution from P2PK to P2PKH ("pay to the <em>hash</em> of the public key"), which introduced human-readable addresses, reduced output sizes, and added a layer of hash protection.  The structural difference is visible in the scriptPubKey:</p>
+<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
+<p>P2PKH replaces the 65-byte key with a 20-byte hash and adds three opcodes—cutting the output from 67 bytes to 25 bytes while hiding the public key behind two layers of hashing.  That's Part II.</p>
+<p>But before we get there, we need to understand one more foundational piece: how the transaction bytes are serialized for signing, how the sighash is computed, and how the different SIGHASH flags change what a signature commits to.  That's Chapter 3.</p>
+<h2 id="exercises"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.9</span>Exercises</h2>
+<h3>Litmus</h3>
+<ol>
+<li>=600 In P2PK script evaluation, how many items are on the stack immediately <em>before</em> <code>OP_CHECKSIG</code> executes?  What are they, listed from bottom to top?</li>
+<li>The opcode <code>0x47</code> is not <code>OP_anything</code>—it is a data push.  How many bytes does it push?  What is the general rule for opcodes in the range <code>0x01</code>–<code>0x4b</code>?</li>
+<li>True or false: the scriptSig and scriptPubKey are concatenated into a single program and executed together in modern Bitcoin.</li>
+<li>What is the maximum number of non-push opcodes allowed in a single Bitcoin script?</li>
+<li>What value does <code>OP_CHECKSIG</code> push onto the stack when the signature is <em>invalid</em>?</li>
+</ol>
+<h3>Hands-On</h3>
+<ol>
+<li>Write the P2PKH scriptPubKey in opcode notation: <code>OP_DUP OP_HASH160 <20-byte hash> OP_EQUALVERIFY OP_CHECKSIG</code>. Trace the execution of this script with a valid scriptSig of <code><sig> <pubkey></code>.  Show the stack state after each opcode.  (You don't need real hex values—use symbolic names.)</li>
+<li>The Block 170 transaction's scriptSig is 72 bytes: a 1-byte push opcode (<code>0x47</code>) followed by 71 bytes of signature data.  Suppose the signature had been 73 bytes instead of 71.  What push opcode would have been used?  What if the data were 76 bytes?  What about 256 bytes?</li>
+<li>Look up the raw hex of the coinbase transaction from Block 1 on a block explorer.  Identify its scriptPubKey.  Is it P2PK?  What public key does it contain?  (Compare it to the Satoshi key we found in Chapter 1.)</li>
+<li>Using the opcode tables in this chapter, decode the following scriptPubKey byte by byte: <code>76 a9 14 89abcdef89abcdef89abcdef89abcdef89abcdef 88 ac</code>. What type of script is this?  (Hint: this is not P2PK.)</li>
+</ol>
+<h3>Proofs</h3>
+<ol>
+<li><strong>Termination guarantee.</strong>   Prove that any Bitcoin script with <span class="math" title="n">n</span> bytes terminates in at most <span class="math" title="n">n</span> steps.  (Hint: every opcode consumes at least one byte, and data pushes consume <span class="math" title="1 + L">1 + L</span> bytes where <span class="math" title="L">L</span> is the push length.)</li>
+<li><strong>Stack depth bound.</strong>   Show that the maximum stack depth achievable by a script of <span class="math" title="n">n</span> bytes is bounded by <span class="math" title="n">n</span>.  What is a tighter bound?  (Consider that each byte consumed by a data push reduces the number of remaining operations.)</li>
+<li><strong>Separation of concerns.</strong>   Explain why separating scriptSig and scriptPubKey execution (the post-2010 model) prevents a class of attacks that concatenation allows.  Give a concrete example: construct a malicious scriptSig that would bypass a scriptPubKey check under concatenation but fails under separated execution.</li>
+</ol>
+<h3>Connections</h3>
+<ol>
+<li><strong>Turing completeness and covenants.</strong>   Bitcoin Script is not Turing-complete.  Explain why this makes it impossible to create a <em>covenant</em>—a script that restricts <em>where</em> the coins can be sent next—using existing opcodes.  How would re-enabling <code>OP_CAT</code> (BIP 347) change this?  What does the covenant debate tell us about Bitcoin's approach to programmability?</li>
+<li><strong>Ethereum's EVM comparison.</strong>   Ethereum chose a Turing-complete virtual machine (the EVM) with a "gas" mechanism to bound execution.  Compare this to Bitcoin's approach of limiting the instruction set.  What are the security trade-offs?  Can you construct a script that is safe in Bitcoin Script but dangerous in the EVM (or vice versa)?</li>
+</ol>
+<h3>Bridge</h3>
+<ol>
+<li><strong>The SIGHASH question.</strong>   In step 4 of <code>OP_CHECKSIG</code>, the scriptSig is replaced with the scriptPubKey before hashing.  But what if the spender wants to sign only <em>some</em> of the outputs (to allow others to add more)?  What if they want to allow additional inputs?  How many meaningful combinations of "which inputs" and "which outputs" exist?  (Chapter 3 covers the answer: the four SIGHASH flags.)</li>
+<li><strong>From keys to hashes.</strong>   P2PK puts the public key directly in the output.  P2PKH replaces it with a 20-byte hash.  What additional opcodes does the scriptPubKey need to verify that the spender's provided key matches the stored hash?  Sketch the P2PKH scriptPubKey and predict the stack trace.  (Chapter 5 gives the full analysis.)</li>
+</ol>
+<h2 id="solutions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">2.10</span>Solutions</h2>
+<h3>Litmus Solutions</h3>
+<p><strong>L1.</strong>   Two items: the <strong>signature</strong> (bottom) and the <strong>public key</strong> (top).  The scriptSig pushed the signature; the scriptPubKey's first instruction pushed the public key on top.  <code>OP_CHECKSIG</code> pops both—public key first (it's on top), then the signature.</p>
+<p><strong>L2.</strong>   <code>0x47</code> = 71 decimal, so it pushes the next 71 bytes.  The general rule: any opcode in the range <code>0x01</code>–<code>0x4b</code> (1–75) is an implicit push that reads the next <span class="math" title="N">N</span> bytes (where <span class="math" title="N">N</span> is the opcode value) and pushes them as a single stack element.  These opcodes have no names—they are pure data pushes.</p>
+<p><strong>L3.</strong>   False.  Since 2010, the scriptSig and scriptPubKey are executed <em>separately</em>.  The scriptSig runs first, its resulting stack is copied, and the scriptPubKey runs on the copied stack.  They are never concatenated.</p>
+<p><strong>L4.</strong>   201 non-push opcodes.  Data push opcodes (<code>0x00</code>–<code>0x4e</code> and <code>OP_1</code>–<code>OP_16</code>) are not counted toward this limit.</p>
+<p><strong>L5.</strong>   <code>OP_CHECKSIG</code> pushes an empty byte array (which evaluates to <code>FALSE</code>/zero) when the signature is invalid.</p>
+<h3>Hands-On Solutions</h3>
+<p><strong>H1.</strong>   P2PKH scriptSig: <code><sig> <pubkey></code>.  P2PKH scriptPubKey: <code>OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG</code>.</p>
+<p>Execution trace:</p>
+<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Stack (top <span class="math" title=""></span> right)</strong></p>
+<p>0 | — | (empty)</p>
+<p>1 | Push <code><sig></code> | [sig]</p>
+<p>2 | Push <code><pubkey></code> | [sig, pubkey]</p>
+<p>3 | <code>OP_DUP</code> | [sig, pubkey, pubkey]</p>
+<p>4 | <code>OP_HASH160</code> | [sig, pubkey, hash(pubkey)]</p>
+<p>5 | Push <code><hash></code> | [sig, pubkey, hash(pubkey), hash]</p>
+<p>6 | <code>OP_EQUALVERIFY</code> | [sig, pubkey]  (fails if hashes differ)</p>
+<p>7 | <code>OP_CHECKSIG</code> | [TRUE]</p>
+<p>Steps 1–2 are the scriptSig; steps 3–7 are the scriptPubKey.  The key insight is step 6: OP_EQUALVERIFY checks that the hash of the <em>provided</em> public key matches the hash stored in the output.  Only then does OP_CHECKSIG check the signature against that key.</p>
+<p><strong>H2.</strong></p>
+<ul>
+<li>73 bytes: push opcode <code>0x49</code> (= 73).  Still in the direct-push range <code>0x01</code>–<code>0x4b</code>.</li>
+<li>76 bytes: push opcode <code>0x4c</code> (= 76) <em>would</em> work as a direct push, but 76 is exactly the boundary.  Direct push goes up to <code>0x4b</code> (= 75).  So 76 bytes requires <code>OP_PUSHDATA1</code> (<code>0x4c</code>) followed by the length byte <code>0x4c</code> (= 76), then the 76 data bytes.  Total: <span class="math" title="1 + 1 + 76 = 78">1 + 1 + 76 = 78</span> bytes.</li>
+<li>256 bytes: <code>OP_PUSHDATA1</code> (<code>0x4c</code>) can handle lengths up to 255.  For 256 bytes, you need <code>OP_PUSHDATA2</code> (<code>0x4d</code>) followed by a 2-byte little-endian length <code>00 01</code> (= 256), then the 256 data bytes.  Total: <span class="math" title="1 + 2 + 256 = 259">1 + 2 + 256 = 259</span> bytes.</li>
+</ul>
+<p><strong>H3.</strong>   The Block 1 coinbase transaction has a single output with scriptPubKey:</p>
+<p style="text-align:center"><code>41 04...pubkey...ac</code></p>
+<p>Yes, it is P2PK—the same <code><65-byte pubkey> OP_CHECKSIG</code> pattern. The public key (<code>0496b538...</code>) is different from Block 9's coinbase key (<code>0411db93...</code>) and from Hal Finney's key.  However, Patoshi pattern analysis suggests both Block 1 and Block 9 were mined by the same entity (Satoshi), using different key pairs.</p>
+<p><strong>H4.</strong>   Byte-by-byte decode:</p>
+<ul>
+<li><code>76</code>: <code>OP_DUP</code> (duplicate top of stack)</li>
+<li><code>a9</code>: <code>OP_HASH160</code> (pop, push RIPEMD160(SHA256(top)))</li>
+<li><code>14</code>: Push next 20 bytes (<code>0x14</code> = 20)</li>
+<li><code>89abcdef...89abcdef</code>: 20-byte hash value</li>
+<li><code>88</code>: <code>OP_EQUALVERIFY</code> (check equality, fail if not equal)</li>
+<li><code>ac</code>: <code>OP_CHECKSIG</code> (verify signature)</li>
+</ul>
+<p>This is a <strong>P2PKH</strong> (Pay-to-Public-Key-Hash) script.  The telltale pattern is <code>76 a9 14 <20 bytes> 88 ac</code>—we will dissect this in Chapter 5.</p>
+<h3>Proofs Solutions</h3>
+<p><strong>P1.</strong>   The script is a finite byte sequence of length <span class="math" title="n">n</span>.  Execution proceeds by reading opcodes from left to right, advancing a program counter.  Each opcode consumes at least 1 byte: a non-push opcode consumes exactly 1 byte, while a push opcode <code>0x01</code>–<code>0x4b</code> consumes <span class="math" title="1 + L">1 + L</span> bytes (1 opcode byte + <span class="math" title="L">L</span> data bytes), and <code>OP_PUSHDATA1</code>/2/4 consume <span class="math" title="2 + L">2 + L</span>, <span class="math" title="3 + L">3 + L</span>, or <span class="math" title="5 + L">5 + L</span> bytes respectively.  Since each step advances the program counter by at least 1 byte, and the script is <span class="math" title="n">n</span> bytes long, execution terminates in at most <span class="math" title="n">n</span> steps.  (In practice, the 201 non-push opcode limit tightens this further, but the byte-length argument suffices for termination.)</p>
+<p><strong>P2.</strong>   Each step either pushes at most one item (push opcode, <code>OP_DUP</code>) or pops items (<code>OP_DROP</code>, <code>OP_CHECKSIG</code>).  Since there are at most <span class="math" title="n">n</span> steps (by P1), the stack can grow by at most 1 per step, giving a bound of <span class="math" title="n">n</span>.</p>
+<p>A tighter bound: push opcodes that push <span class="math" title="L">L</span> bytes consume <span class="math" title="1+L">1+L</span> bytes of script, but add only 1 stack element.  So a script of <span class="math" title="n">n</span> bytes can contain at most <span class="math" title=" n/2 "> n/2 </span> push operations (each consuming <span class="math" title="≥ 2">≥ 2</span> bytes: 1 opcode + <span class="math" title="≥ 1">≥ 1</span> data byte), giving a stack depth bound of <span class="math" title=" n/2 "> n/2 </span>.  The even tighter bound accounts for <code>OP_DUP</code>: a single-byte opcode that increases stack depth by 1, so alternating <code>OP_0 OP_DUP OP_0 OP_DUP ...</code> gives a depth of <span class="math" title="n">n</span> again.  In practice, the 1,000-element stack limit is the binding constraint, not the script length.</p>
+<p><strong>P3.</strong>   Under concatenation, the combined script is <code>scriptSig | scriptPubKey</code>, executed as a single program.  The scriptSig can include <em>opcodes</em>, not just data, which lets it interfere with the scriptPubKey's logic.</p>
+<p><strong>Concrete attack.</strong>   Consider a scriptPubKey that checks a hash preimage:</p>
+<p style="text-align:center"><code>OP_HASH160 <expected_hash> OP_EQUAL</code></p>
+<p>The intended scriptSig is <code><preimage></code>—only someone who knows the secret can spend.</p>
+<p>Under <em>concatenation</em>, a malicious scriptSig can bypass this:</p>
+<p style="text-align:center"><code>OP_DROP OP_1</code></p>
+<p>The combined program becomes: <code>OP_DROP OP_1 OP_HASH160 <hash> OP_EQUAL</code>.  Execution:</p>
+<ol>
+<li>The script engine sees no initial data, so the stack is empty.  But wait—there's nothing to <code>OP_DROP</code>.  This specific attack fails on an empty stack.</li>
+</ol>
+<p>A subtler attack: a scriptSig that pushes extra items to manipulate the final stack.  Consider scriptSig = <code><wrong_preimage> OP_HASH160 <expected_hash> OP_EQUAL</code>.  Under concatenation, this executes:</p>
+<ol>
+<li>Push <code><wrong_preimage></code> <span class="math" title=""></span> stack: [<em>wrong</em>]</li>
+<li><code>OP_HASH160</code> <span class="math" title=""></span> stack: [<em>hash(wrong)</em>]</li>
+<li>Push <code><expected_hash></code> <span class="math" title=""></span> stack: [<em>hash(wrong)</em>, <em>expected</em>]</li>
+<li><code>OP_EQUAL</code> <span class="math" title=""></span> stack: [FALSE]</li>
+</ol>
+<p>This still fails—the attacker recomputed the same check.  But now the scriptPubKey runs on a stack that already has FALSE on it, and the scriptPubKey's own <code>OP_HASH160</code> operates on FALSE.  The result is unpredictable and depends on the specific scriptPubKey logic.</p>
+<p>The real vulnerability is simpler: without a clean-stack rule, a scriptSig of <code><garbage> OP_1</code> under concatenation pushes [garbage, 1] onto the stack.  If the scriptPubKey's execution path doesn't consume that extra element, the script finishes with [garbage, ..., result].  If the top element happens to be truthy, the transaction is valid—even though the scriptPubKey's actual check might have pushed its result <em>beneath</em> the attacker's leftover items.</p>
+<p><strong>Under separated execution:</strong>   The scriptSig runs alone.  It can push data, but it cannot run opcodes that "set up" the stack in ways that bypass the scriptPubKey.  When the scriptPubKey runs on the copied stack, it sees exactly the data items the scriptSig left—nothing more.  A scriptSig of <code>OP_1</code> leaves [1] on the stack.  The scriptPubKey's <code>OP_HASH160</code> then hashes <code>1</code>, compares it to the expected hash, and fails.  The attacker has no way to influence the scriptPubKey's control flow because the two execution phases are completely isolated.</p>
+<h3>Connections Solutions</h3>
+<p><strong>C1.</strong>   A covenant restricts how the <em>output</em> of a future spending</p>
+<p>transaction is structured—the scriptPubKey would need to inspect the spending transaction's outputs and enforce conditions on them.  Bitcoin Script cannot do this because no opcode lets a script read the spending transaction's fields.  <code>OP_CHECKSIG</code> hashes the transaction internally, but the script only sees the Boolean result (valid/invalid), not the serialized bytes.</p>
+<p><code>OP_CAT</code> would allow scripts to construct byte strings on the stack.</p>
+<p>Combined with <code>OP_CHECKSIG</code> and the existing hash opcodes, a script could reconstruct the expected sighash preimage, enforce that specific outputs are present, and verify a signature over the constructed data.  This is the core of the covenant proposal: use <code>OP_CAT</code> to build the signed message on-stack and verify it matches what <code>OP_CHECKSIG</code> expects.</p>
+<p>The debate reflects Bitcoin's philosophical tension: maximizing programmability (enabling vaults, payment pools, trustless bridges) vs.\ minimizing attack surface (every new opcode is a potential vulnerability). Bitcoin's history suggests it will move slowly if at all.</p>
+<p><strong>C2.</strong>   Bitcoin limits the <em>instruction set</em>: no loops, no unbounded computation, maximum opcode count of 201.  This makes analysis trivial—any script can be validated in bounded time.  Ethereum limits the <em>execution cost</em>: any program can run, but each operation costs gas, and a transaction includes a gas limit.  If gas runs out, execution reverts.</p>
+<p>Security trade-offs: Bitcoin's approach makes it impossible to write a denial-of-service script—the worst-case cost is fixed.  Ethereum's approach enables more complex contracts but creates a gas-estimation problem (underestimate and the transaction fails, overestimate and you overpay) and has produced many reentrancy attacks (the DAO hack of June 2016<sup class="footnote-ref" title="The DAO was exploited on June 17, 2016, draining approximately 3.6 million ETH (<span class="math" title="sim">sim</span>$50M at the time).  The resulting hard fork created the Ethereum/Ethereum Classic split.">†</sup>) that are structurally impossible in Bitcoin Script because there are no external calls.</p>
+<p>An example safe in Bitcoin but dangerous in EVM: a simple payment.  In Bitcoin, <code><sig> <pubkey> | OP_CHECKSIG</code> executes in 3 steps, always.  In Solidity, a <code>transfer()</code> call can trigger arbitrary code in the recipient contract, which can call back into the sender (reentrancy).</p>
+<p>An example possible in EVM but impossible in Bitcoin: an on-chain automatic market maker (AMM) that maintains state, performs multiplication and division on token amounts, and updates balances across multiple calls.  Bitcoin Script has no state, no multiplication (OP_MUL disabled), and no loops.</p>
+<h3>Bridge Solutions</h3>
+<p><strong>B1.</strong>   Four SIGHASH types control what the signature commits to:</p>
+<ul>
+<li><strong>SIGHASH_ALL</strong> (0x01): sign all inputs, all outputs.  Default behavior.</li>
+<li><strong>SIGHASH_NONE</strong> (0x02): sign all inputs, <em>no</em> outputs.  Anyone can redirect the payment.</li>
+<li><strong>SIGHASH_SINGLE</strong> (0x03): sign all inputs, only the output at the same index as this input.</li>
+<li><strong>ANYONECANPAY modifier</strong> (0x80): can be combined with any of the above.  When set, the signature commits to <em>only this input</em>, not all inputs.  Others can add more inputs (contribute funds).</li>
+</ul>
+<p>This gives <span class="math" title="3 × 2 = 6">3 × 2 = 6</span> meaningful combinations.  SIGHASH_ALL handles standard payments; ANYONECANPAY|ALL enables crowdfunding; NONE creates blank checks; SINGLE supports token-like constructions.</p>
+<p><strong>B2.</strong>   P2PKH needs to verify that the spender's public key matches the hash stored in the output.  The scriptPubKey becomes:</p>
+<p style="text-align:center"><code>OP_DUP OP_HASH160 <20-byte hash> OP_EQUALVERIFY OP_CHECKSIG</code></p>
+<p><code>OP_DUP</code> duplicates the public key (so one copy survives the hash check).  <code>OP_HASH160</code> hashes it.  The 20-byte expected hash is pushed.  <code>OP_EQUALVERIFY</code> checks they match.  Finally, <code>OP_CHECKSIG</code> verifies the signature against the original public key.  Predicted stack trace: [sig, pk] <span class="math" title=""></span> [sig, pk, pk] <span class="math" title=""></span> [sig, pk, hash(pk)] <span class="math" title=""></span> [sig, pk, hash(pk), expected] <span class="math" title=""></span> [sig, pk] <span class="math" title=""></span> [TRUE].</p>
+  <div class="chapter-nav">
+    <a href="ch01.html">← Ch. 1</a>
+    <a href="ch03.html">Ch. 3 →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+</body>
+</html>

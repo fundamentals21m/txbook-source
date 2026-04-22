@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transaction Dissector</title>
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --txid-cyan: #0096b4; --vout-brown: #a06428; --seq-slate: #646482;
+  --marker-flag: #b40078; --field-bg: #fafaf5; --warm-gray: #807669;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6; --danger: #dc3545;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+
+.container{max-width:1100px;margin:0 auto;padding:1.5rem}
+
+/* Input area */
+.input-area{margin-bottom:1.5rem}
+.input-area label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.input-area textarea{width:100%;height:80px;font-family:'Courier New',monospace;font-size:0.82rem;padding:0.8rem;border:2px solid var(--border);border-radius:6px;resize:vertical;background:var(--field-bg)}
+.input-area textarea:focus{outline:none;border-color:var(--midnight)}
+.btn-row{display:flex;gap:0.5rem;margin-top:0.5rem;flex-wrap:wrap}
+.btn{padding:0.45rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+.btn-specimen{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border)}
+.btn-specimen:hover{background:var(--midnight);color:#fff}
+.btn-specimen.active{background:var(--bitcoin);color:#fff;border-color:var(--bitcoin)}
+
+/* Results area */
+.results{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+@media(max-width:800px){.results{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.75rem}
+.panel-body{padding:1rem;overflow-x:auto}
+.full-width{grid-column:1/-1}
+
+/* Hex view */
+.hex-view{font-family:'Courier New',monospace;font-size:0.78rem;line-height:2;word-break:break-all}
+.hex-view .byte{display:inline;cursor:pointer;padding:1px 0;border-radius:2px;transition:background 0.15s}
+.hex-view .byte:hover{background:rgba(0,0,0,0.08)}
+.hex-view .byte.selected{outline:2px solid var(--bitcoin);outline-offset:1px}
+.hex-view .byte.hl{background:rgba(247,147,26,0.22)!important;border-radius:1px}
+.hex-view .sep{color:var(--border);user-select:none}
+
+/* Explanation panel */
+.field-explain{position:sticky;top:0;background:var(--midnight);color:#fff;padding:0.6rem 1rem;border-radius:0 0 6px 6px;font-size:0.8rem;min-height:2.4rem;display:flex;align-items:center;gap:0.8rem;transition:opacity 0.15s}
+.field-explain .fe-label{font-weight:700;white-space:nowrap}
+.field-explain .fe-note{opacity:0.85}
+.field-explain .fe-bytes{font-family:'Courier New',monospace;font-size:0.72rem;opacity:0.6;margin-left:auto;white-space:nowrap}
+.field-explain.empty{background:var(--field-bg);color:var(--warm-gray)}
+
+/* Field colors */
+.f-version{color:var(--version-blue);font-weight:700}
+.f-varint{color:var(--varint-teal);font-weight:700}
+.f-txid{color:var(--txid-cyan)}
+.f-vout{color:var(--vout-brown)}
+.f-scriptsig{color:var(--scriptsig-orange)}
+.f-seq{color:var(--seq-slate)}
+.f-value{color:var(--value-gold)}
+.f-spk{color:var(--spk-lime)}
+.f-locktime{color:var(--locktime-gray)}
+.f-marker{color:var(--marker-flag);font-weight:700}
+.f-witness{color:var(--witness-violet)}
+.f-sighash{color:var(--danger);font-weight:900;background:rgba(220,53,69,0.1);padding:0 2px;border-radius:2px}
+
+/* Structure tree */
+.tree{font-size:0.82rem}
+.tree-node{padding:0.25rem 0;border-bottom:1px solid rgba(0,0,0,0.04)}
+.tree-node:hover{background:rgba(25,25,112,0.03)}
+.tree-label{font-weight:600;color:var(--midnight);min-width:160px;display:inline-block}
+.tree-value{font-family:'Courier New',monospace;font-size:0.8rem;word-break:break-all}
+.tree-note{color:var(--warm-gray);font-size:0.78rem;margin-left:0.5rem}
+.tree-group{margin:0.6rem 0 0.3rem;font-weight:700;font-size:0.85rem;padding:0.3rem 0.5rem;border-radius:4px}
+.tree-group.input{background:rgba(220,50,50,0.06);color:var(--input-red)}
+.tree-group.output{background:rgba(0,150,70,0.06);color:var(--output-green)}
+.tree-group.witness-g{background:rgba(128,0,200,0.06);color:var(--witness-violet)}
+.tree-indent{padding-left:1.2rem}
+
+/* Summary bar */
+.summary-bar{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem;padding:0.8rem 1rem;background:#fff;border:1px solid var(--border);border-radius:8px}
+.summary-item{text-align:center}
+.summary-item .label{font-size:0.7rem;color:var(--warm-gray);text-transform:uppercase;letter-spacing:0.05em}
+.summary-item .val{font-size:1.1rem;font-weight:700;font-family:'Courier New',monospace}
+
+/* Error */
+.error{background:rgba(220,53,69,0.08);color:var(--danger);padding:0.8rem 1rem;border-radius:6px;font-size:0.85rem;margin:1rem 0}
+
+/* Tooltip */
+.tooltip{position:fixed;background:var(--midnight);color:#fff;padding:0.4rem 0.7rem;border-radius:4px;font-size:0.75rem;pointer-events:none;z-index:999;max-width:300px;box-shadow:0 2px 8px rgba(0,0,0,0.2);display:none}
+
+.legend{display:flex;flex-wrap:wrap;gap:0.8rem;padding:0.6rem 1rem;background:#fff;border:1px solid var(--border);border-radius:8px;margin-bottom:1.5rem;font-size:0.72rem}
+.legend-item{display:flex;align-items:center;gap:0.25rem}
+.legend-sw{width:10px;height:10px;border-radius:2px}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>Transaction <span class="accent">Dissector</span></h1>
+</div>
+
+<div class="container">
+  <div class="input-area">
+    <label>Paste raw transaction hex</label>
+    <textarea id="hex-input" placeholder="01000000 02 f6044c0a d485f633 ..."></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="parse()">Dissect</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen('block170')">Block 170 (P2PK)</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen('anyonecanpay')">Block 207,733 (0x81)</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen('segwit')">Block 600,000 (P2WPKH)</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen('taproot')">Block 709,635 (P2TR)</button>
+      <button class="btn btn-specimen" onclick="loadSpecimen('coinbase')">Block 840,000 (Coinbase)</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-sw" style="background:var(--version-blue)"></div>Version</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--varint-teal)"></div>VarInt</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--marker-flag)"></div>Marker/Flag</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--txid-cyan)"></div>Prev TxID</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--vout-brown)"></div>Vout</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--scriptsig-orange)"></div>ScriptSig</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--danger)"></div>Sighash</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--seq-slate)"></div>Sequence</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--value-gold)"></div>Value</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--spk-lime)"></div>ScriptPubKey</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--witness-violet)"></div>Witness</div>
+    <div class="legend-item"><div class="legend-sw" style="background:var(--locktime-gray)"></div>Locktime</div>
+  </div>
+
+  <div id="summary-bar" class="summary-bar" style="display:none"></div>
+  <div id="error" class="error" style="display:none"></div>
+  <div class="results" id="results" style="display:none"></div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ── Specimens ────────────────────────────────────────────
+const SPECIMENS = {
+  block170: '0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd370400000000484730440220 4e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d09 01ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee00000000434104 11db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000',
+  anyonecanpay: '0100000002f6044c0ad485f633b41f97d0d793eb2837ae40f738ff6d5f50fdfd10528c1d76010000006b48304502205853c7f1395785bfabb03c57e962eb076ff24d8e4e573b04db13b45ed3ed6ee20221009dc82ae43be9d4b1fe2847754e1d36dad48ba801817d485dc529afc516c2ddb481210305584980367b321fad7f1c1f4d5d723d0ac80c1d80c8ba12343965b48364537affffffff9c6af0df6669bcded19e317e25bebc8c78e48df8ae1fe02a7f030818e71ecd40010000006c4930460221008269c9d7ba0a7e730dd16f4082d29e3684fb7463ba064fd093afc170ad6e0388022100bc6d76373916a3ff6ee41b2c752001fda3c9e048bcff0d81d05b39ff0f4217b2812103aae303d825421545c5bc7ccd5ac87dd5add3bcc3a432ba7aa2f2661699f9f659ffffffff01e0930400000000001976a9145c11f917883b927eef77dc57707aeb853f6d389488ac00000000',
+  segwit: '01000000000101a5e4d7c4062cc03d0dd70a3a8e546db3f084c4c299e3ee44d521f3d11eb2fc3701000000000000000002c8fc000000000000160014d119a2734a711d62bd5fc08e39fd1df3ee0d8a94e460000000000000160014b3c1d2e5f2d50e7b25ca5ecf95461e0df2b3b2c202473044022041e1ba40ffeb20ee2c96a4b7eb4fcce61a68a7668e77e3d0aaa4e8ba1f0e4a3402207414416b29f6b854a95a0832f2e8e9c0f68bfab3ad9ca6c25639a1bba3d3e0630121023bed33afb11a2db5a01ce5d0a5e81d0af96e61c4545cf7e3543f9d3b8b67e25800000000',
+  taproot: '010000000001017bb65b7fc1b6861c289e41bdd72d9f1403c2c02c8d91e67da6c02df5a20c91e50000000000fdffffff020000000000000000276a254920 6c696b65205363686e6f727220736967 7320616e64204920 63616e6e6f74206c69652e2040626974627567343200be060100000000002251 20a37801d73e2858bcc1af1339b94093bcf05b0f5df07e0d62f3dcf01a6ac1c73903406ea060383f71bac0ec919b1d7dbc3eb72dd56e7aa99583615564f9f99b8ae4e837b758773a5b2e4c51348854c8389f008e05029db7f464a5ff2e01d5e6e626174affd90a00',
+  coinbase: '010000000001010000000000000000000000000000000000000000000000000000000000000000ffffffff60 0340d10c1b2f5669614254432f4d696e656420627920 62757a7a3132302f10e2c9ec7700000000000000000000 0e0c2eb73f7669614254432f48522f0000000000000000 000000000000000000000000000000000000000000000000 00000000000000ffffffff0300c817a804000000 1976a914 56f48f9e45e2aeb0d0dbbc3ef9fb80e tried a0888ac 0000000000000000266a24aa21a9ede2f61c3f71d1defd3fa999dfa36953755c690689799962b48bebd836974e8cf900000000000000002b6a2952534b424c4f434b3a3797cdff33e4bb2dd3e2d2bda43034417fbdf7fb0000acc30000000000000000 0120000000000000000000000000000000000000000000000000000000000000000000000000',
+};
+
+// Clean hex input
+function clean(hex) { return hex.replace(/[\s\n\r]/g, '').toLowerCase(); }
+
+// Hex helpers
+function hexToBytes(hex) {
+  hex = clean(hex);
+  const bytes = [];
+  for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+  return bytes;
+}
+function readU32LE(bytes, pos) { return bytes[pos] | (bytes[pos+1]<<8) | (bytes[pos+2]<<16) | (bytes[pos+3]<<24) >>> 0; }
+function readU64LE(bytes, pos) {
+  const lo = readU32LE(bytes, pos), hi = readU32LE(bytes, pos+4);
+  return hi * 0x100000000 + lo;
+}
+function readVarint(bytes, pos) {
+  const first = bytes[pos];
+  if (first < 0xfd) return { value: first, size: 1 };
+  if (first === 0xfd) return { value: bytes[pos+1] | (bytes[pos+2]<<8), size: 3 };
+  if (first === 0xfe) return { value: readU32LE(bytes, pos+1), size: 5 };
+  return { value: Number(BigInt(readU32LE(bytes,pos+1)) | (BigInt(readU32LE(bytes,pos+5))<<32n)), size: 9 };
+}
+function bytesToHex(bytes, start, len) { return bytes.slice(start, start+len).map(b => b.toString(16).padStart(2,'0')).join(''); }
+function reverseHex(hex) { return hex.match(/.{2}/g).reverse().join(''); }
+function satsToBTC(sats) { return (sats / 1e8).toFixed(8); }
+
+function identifySighash(byte) {
+  const map = {0x01:'ALL',0x02:'NONE',0x03:'SINGLE',0x81:'ALL|ANYONECANPAY',0x82:'NONE|ANYONECANPAY',0x83:'SINGLE|ANYONECANPAY'};
+  return map[byte] || `UNKNOWN(0x${byte.toString(16)})`;
+}
+function identifyScriptType(spk) {
+  if (spk.length===50 && spk.startsWith('76a914') && spk.endsWith('88ac')) return 'P2PKH';
+  if (spk.length===46 && spk.startsWith('a914') && spk.endsWith('87')) return 'P2SH';
+  if (spk.length===44 && spk.startsWith('0014')) return 'P2WPKH';
+  if (spk.length===68 && spk.startsWith('0020')) return 'P2WSH';
+  if (spk.length===68 && spk.startsWith('5120')) return 'P2TR';
+  if (spk.startsWith('6a')) return 'OP_RETURN';
+  if (spk.endsWith('ac') && (spk.startsWith('41') || spk.startsWith('21'))) return 'P2PK';
+  return 'Unknown';
+}
+
+// ── Parse ────────────────────────────────────────────────
+function parseTx(hex) {
+  const bytes = hexToBytes(hex);
+  const fields = []; // {start, len, cls, label, value, note}
+  let pos = 0;
+  const tx = {};
+
+  // Version
+  tx.version = readU32LE(bytes, pos);
+  fields.push({start:pos, len:4, cls:'f-version', label:'Version', value:bytesToHex(bytes,pos,4), note:`Version ${tx.version}`});
+  pos += 4;
+
+  // Check for SegWit marker
+  tx.isSegwit = false;
+  if (bytes[pos] === 0x00 && bytes[pos+1] === 0x01) {
+    tx.isSegwit = true;
+    fields.push({start:pos, len:1, cls:'f-marker', label:'Marker', value:'00', note:'SegWit marker'});
+    fields.push({start:pos+1, len:1, cls:'f-marker', label:'Flag', value:'01', note:'SegWit flag'});
+    pos += 2;
+  }
+
+  // Input count
+  const ic = readVarint(bytes, pos);
+  tx.inputCount = ic.value;
+  fields.push({start:pos, len:ic.size, cls:'f-varint', label:'Input count', value:bytesToHex(bytes,pos,ic.size), note:`${ic.value} input${ic.value!==1?'s':''}`});
+  pos += ic.size;
+
+  // Inputs
+  tx.inputs = [];
+  for (let i = 0; i < tx.inputCount; i++) {
+    const inp = {};
+    const txidHex = bytesToHex(bytes, pos, 32);
+    inp.prevTxid = reverseHex(txidHex);
+    fields.push({start:pos, len:32, cls:'f-txid', label:`Input ${i} prev txid`, value:txidHex, note:inp.prevTxid.substr(0,16)+'...'});
+    pos += 32;
+
+    inp.prevVout = readU32LE(bytes, pos);
+    fields.push({start:pos, len:4, cls:'f-vout', label:`Input ${i} prev vout`, value:bytesToHex(bytes,pos,4), note:`Index ${inp.prevVout}`});
+    pos += 4;
+
+    const sl = readVarint(bytes, pos);
+    inp.scriptSigLen = sl.value;
+    fields.push({start:pos, len:sl.size, cls:'f-varint', label:`Input ${i} scriptSig len`, value:bytesToHex(bytes,pos,sl.size), note:`${sl.value} bytes`});
+    pos += sl.size;
+
+    inp.scriptSigHex = bytesToHex(bytes, pos, sl.value);
+    if (sl.value > 0) {
+      // Try to identify sighash byte from DER signature
+      const sigPush = bytes[pos];
+      if (sigPush >= 0x47 && sigPush <= 0x49 && bytes[pos+1] === 0x30) {
+        const sighashPos = pos + sigPush;
+        const sighashByte = bytes[sighashPos];
+        // Signature portion (before sighash)
+        fields.push({start:pos, len:sigPush, cls:'f-scriptsig', label:`Input ${i} DER sig`, value:bytesToHex(bytes,pos,sigPush), note:`${sigPush} bytes`});
+        fields.push({start:sighashPos, len:1, cls:'f-sighash', label:`Input ${i} sighash`, value:bytesToHex(bytes,sighashPos,1), note:identifySighash(sighashByte)});
+        inp.sighash = sighashByte;
+        const remaining = sl.value - sigPush - 1;
+        if (remaining > 0) {
+          fields.push({start:sighashPos+1, len:remaining, cls:'f-scriptsig', label:`Input ${i} pubkey`, value:bytesToHex(bytes,sighashPos+1,remaining), note:`${remaining} bytes`});
+        }
+      } else {
+        fields.push({start:pos, len:sl.value, cls:'f-scriptsig', label:`Input ${i} scriptSig`, value:inp.scriptSigHex, note:`${sl.value} bytes`});
+      }
+    }
+    pos += sl.value;
+
+    inp.sequence = readU32LE(bytes, pos);
+    fields.push({start:pos, len:4, cls:'f-seq', label:`Input ${i} sequence`, value:bytesToHex(bytes,pos,4), note:`0x${inp.sequence.toString(16).padStart(8,'0')}`});
+    pos += 4;
+
+    tx.inputs.push(inp);
+  }
+
+  // Output count
+  const oc = readVarint(bytes, pos);
+  tx.outputCount = oc.value;
+  fields.push({start:pos, len:oc.size, cls:'f-varint', label:'Output count', value:bytesToHex(bytes,pos,oc.size), note:`${oc.value} output${oc.value!==1?'s':''}`});
+  pos += oc.size;
+
+  // Outputs
+  tx.outputs = [];
+  for (let i = 0; i < tx.outputCount; i++) {
+    const out = {};
+    out.value = readU64LE(bytes, pos);
+    fields.push({start:pos, len:8, cls:'f-value', label:`Output ${i} value`, value:bytesToHex(bytes,pos,8), note:`${out.value.toLocaleString()} sats (${satsToBTC(out.value)} BTC)`});
+    pos += 8;
+
+    const pl = readVarint(bytes, pos);
+    out.spkLen = pl.value;
+    fields.push({start:pos, len:pl.size, cls:'f-varint', label:`Output ${i} spk len`, value:bytesToHex(bytes,pos,pl.size), note:`${pl.value} bytes`});
+    pos += pl.size;
+
+    out.spkHex = bytesToHex(bytes, pos, pl.value);
+    out.type = identifyScriptType(out.spkHex);
+    fields.push({start:pos, len:pl.value, cls:'f-spk', label:`Output ${i} scriptPubKey`, value:out.spkHex, note:out.type});
+    pos += pl.value;
+
+    tx.outputs.push(out);
+  }
+
+  // Witness (if SegWit)
+  tx.witnesses = [];
+  if (tx.isSegwit) {
+    for (let i = 0; i < tx.inputCount; i++) {
+      const wc = readVarint(bytes, pos);
+      fields.push({start:pos, len:wc.size, cls:'f-witness', label:`Witness ${i} stack items`, value:bytesToHex(bytes,pos,wc.size), note:`${wc.value} items`});
+      pos += wc.size;
+      const items = [];
+      for (let j = 0; j < wc.value; j++) {
+        const wl = readVarint(bytes, pos);
+        pos += wl.size;
+        const witData = bytesToHex(bytes, pos, wl.value);
+        // Check for sighash in witness sig
+        if (j === 0 && wl.value >= 64) {
+          if (wl.value === 64) {
+            // Schnorr sig (no sighash byte = default SIGHASH_ALL)
+            fields.push({start:pos, len:wl.value, cls:'f-witness', label:`Witness ${i}[${j}]`, value:witData, note:`Schnorr sig (64 bytes, default ALL)`});
+          } else if (wl.value === 65) {
+            fields.push({start:pos, len:64, cls:'f-witness', label:`Witness ${i}[${j}] sig`, value:bytesToHex(bytes,pos,64), note:'Schnorr sig'});
+            fields.push({start:pos+64, len:1, cls:'f-sighash', label:`Witness ${i}[${j}] sighash`, value:bytesToHex(bytes,pos+64,1), note:identifySighash(bytes[pos+64])});
+          } else {
+            // DER sig in witness
+            const lastByte = bytes[pos + wl.value - 1];
+            fields.push({start:pos, len:wl.value-1, cls:'f-witness', label:`Witness ${i}[${j}] DER sig`, value:bytesToHex(bytes,pos,wl.value-1), note:`${wl.value-1} bytes`});
+            fields.push({start:pos+wl.value-1, len:1, cls:'f-sighash', label:`Witness ${i}[${j}] sighash`, value:bytesToHex(bytes,pos+wl.value-1,1), note:identifySighash(lastByte)});
+          }
+        } else {
+          fields.push({start:pos, len:wl.value, cls:'f-witness', label:`Witness ${i}[${j}]`, value:witData, note:`${wl.value} bytes`});
+        }
+        items.push(witData);
+        pos += wl.value;
+      }
+      tx.witnesses.push(items);
+    }
+  }
+
+  // Locktime
+  tx.locktime = readU32LE(bytes, pos);
+  const ltNote = tx.locktime === 0 ? 'No lock' : tx.locktime < 500000000 ? `Block ${tx.locktime.toLocaleString()}` : `Timestamp ${new Date(tx.locktime*1000).toISOString()}`;
+  fields.push({start:pos, len:4, cls:'f-locktime', label:'Locktime', value:bytesToHex(bytes,pos,4), note:ltNote});
+  pos += 4;
+
+  tx.size = bytes.length;
+  // Weight calculation
+  if (tx.isSegwit) {
+    // Find where witness starts: after outputs
+    // base = non-witness bytes, total = all bytes
+    // weight = base*3 + total
+    // Approximate: strip marker(1) + flag(1) + all witness data
+    // For simplicity, compute from fields
+    const witnessFields = fields.filter(f => f.cls === 'f-witness' || (f.cls === 'f-marker') || (f.cls === 'f-sighash' && f.label.includes('Witness')));
+    const witnessBytes = witnessFields.reduce((s,f) => s + f.len, 0);
+    tx.witnessSize = witnessBytes;
+    tx.baseSize = tx.size - witnessBytes;
+    tx.weight = tx.baseSize * 3 + tx.size;
+    tx.vsize = Math.ceil(tx.weight / 4);
+  } else {
+    tx.weight = tx.size * 4;
+    tx.vsize = tx.size;
+  }
+
+  return { tx, fields, bytes };
+}
+
+// ── Render ───────────────────────────────────────────────
+let _currentFields = []; // store for hover handler
+
+function renderHex(fields, bytes) {
+  _currentFields = fields;
+  
+  // Create a map: byte position → field index
+  const byteMap = new Array(bytes.length).fill(-1);
+  for (let fi = 0; fi < fields.length; fi++) {
+    const f = fields[fi];
+    for (let i = f.start; i < f.start + f.len && i < bytes.length; i++) {
+      byteMap[i] = fi;
+    }
+  }
+
+  let html = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const fi = byteMap[i];
+    const f = fi >= 0 ? fields[fi] : null;
+    const cls = f ? f.cls : '';
+    const hex = bytes[i].toString(16).padStart(2, '0');
+    html += `<span class="byte ${cls}" data-fi="${fi}" data-pos="${i}">${hex}</span>`;
+    if ((i + 1) % 16 === 0) html += '\n';
+    else if ((i + 1) % 4 === 0) html += '<span class="sep"> </span>';
+  }
+  return html;
+}
+
+function setupHexHover() {
+  const hexView = document.querySelector('.hex-view');
+  if (!hexView) return;
+  
+  let currentFi = -1;
+  
+  hexView.addEventListener('mouseover', (e) => {
+    const span = e.target.closest('.byte');
+    if (!span) return;
+    const fi = parseInt(span.dataset.fi);
+    if (fi === currentFi || fi < 0) return;
+    currentFi = fi;
+    
+    // Remove previous highlights
+    hexView.querySelectorAll('.byte.hl').forEach(el => el.classList.remove('hl'));
+    
+    // Highlight all bytes in this field
+    hexView.querySelectorAll(`[data-fi="${fi}"]`).forEach(el => el.classList.add('hl'));
+    
+    // Update explanation panel
+    const f = _currentFields[fi];
+    if (f) {
+      const explainEl = document.getElementById('field-explain');
+      const bytesStr = `${f.len} byte${f.len !== 1 ? 's' : ''} at offset ${f.start}`;
+      explainEl.className = 'field-explain';
+      explainEl.innerHTML = `<span class="fe-label">${f.label}</span><span class="fe-note">${f.note}</span><span class="fe-bytes">${bytesStr}</span>`;
+    }
+  });
+  
+  hexView.addEventListener('mouseleave', () => {
+    currentFi = -1;
+    hexView.querySelectorAll('.byte.hl').forEach(el => el.classList.remove('hl'));
+    const explainEl = document.getElementById('field-explain');
+    explainEl.className = 'field-explain empty';
+    explainEl.innerHTML = '<span class="fe-note">Hover over any byte to see what it means</span>';
+  });
+}
+
+function renderTree(tx, fields) {
+  let html = '';
+  const node = (label, value, note) => `<div class="tree-node"><span class="tree-label">${label}</span> <span class="tree-value">${value}</span>${note ? `<span class="tree-note">${note}</span>` : ''}</div>`;
+
+  html += node('Version', tx.version, '');
+  if (tx.isSegwit) html += node('Format', 'SegWit', 'Marker 0x00, Flag 0x01');
+  html += node('Inputs', tx.inputCount, '');
+
+  for (let i = 0; i < tx.inputs.length; i++) {
+    const inp = tx.inputs[i];
+    const isCoinbase = inp.prevTxid === '0'.repeat(64);
+    html += `<div class="tree-group input">Input ${i}${isCoinbase ? ' (Coinbase)' : ''}</div>`;
+    html += '<div class="tree-indent">';
+    html += node('Prev txid', `<a href="https://mempool.space/tx/${inp.prevTxid}" target="_blank">${inp.prevTxid.substr(0,24)}…</a>`, '');
+    html += node('Prev vout', inp.prevVout, '');
+    html += node('ScriptSig', `${inp.scriptSigLen} bytes`, inp.scriptSigLen === 0 ? 'Empty (SegWit/Taproot)' : '');
+    if (inp.sighash !== undefined) html += node('Sighash', `0x${inp.sighash.toString(16).padStart(2,'0')}`, `<strong>${identifySighash(inp.sighash)}</strong>`);
+    html += node('Sequence', `0x${inp.sequence.toString(16).padStart(8,'0')}`, inp.sequence === 0xffffffff ? 'Final' : inp.sequence < 0xfffffffe ? 'RBF signaling' : '');
+    html += '</div>';
+  }
+
+  html += node('Outputs', tx.outputCount, '');
+  let totalOut = 0;
+  for (let i = 0; i < tx.outputs.length; i++) {
+    const out = tx.outputs[i];
+    totalOut += out.value;
+    html += `<div class="tree-group output">Output ${i}</div>`;
+    html += '<div class="tree-indent">';
+    html += node('Value', `${out.value.toLocaleString()} sats`, satsToBTC(out.value) + ' BTC');
+    html += node('Type', out.type, '');
+    html += node('ScriptPubKey', `${out.spkLen} bytes`, '');
+    html += '</div>';
+  }
+
+  if (tx.isSegwit && tx.witnesses.length > 0) {
+    for (let i = 0; i < tx.witnesses.length; i++) {
+      if (tx.witnesses[i].length > 0) {
+        html += `<div class="tree-group witness-g">Witness ${i}</div>`;
+        html += '<div class="tree-indent">';
+        for (let j = 0; j < tx.witnesses[i].length; j++) {
+          const w = tx.witnesses[i][j];
+          html += node(`Item ${j}`, `${w.length/2} bytes`, w.length <= 80 ? w : w.substr(0,40)+'…');
+        }
+        html += '</div>';
+      }
+    }
+  }
+
+  html += node('Locktime', tx.locktime, tx.locktime === 0 ? 'No lock' : tx.locktime < 500000000 ? `Block ${tx.locktime.toLocaleString()}` : '');
+
+  return html;
+}
+
+function renderSummary(tx) {
+  const items = [
+    {label:'Size', val:`${tx.size} bytes`},
+    {label:'Weight', val:`${tx.weight} WU`},
+    {label:'vSize', val:`${tx.vsize} vB`},
+    {label:'Inputs', val:tx.inputCount},
+    {label:'Outputs', val:tx.outputCount},
+    {label:'SegWit', val:tx.isSegwit ? 'Yes' : 'No'},
+    {label:'Version', val:tx.version},
+    {label:'Locktime', val:tx.locktime},
+  ];
+  return items.map(i => `<div class="summary-item"><div class="label">${i.label}</div><div class="val">${i.val}</div></div>`).join('');
+}
+
+// ── Main ─────────────────────────────────────────────────
+function parse() {
+  const hex = clean(document.getElementById('hex-input').value);
+  const errorEl = document.getElementById('error');
+  const resultsEl = document.getElementById('results');
+  const summaryEl = document.getElementById('summary-bar');
+  errorEl.style.display = 'none';
+  resultsEl.style.display = 'none';
+  summaryEl.style.display = 'none';
+
+  if (!hex || hex.length < 20) {
+    errorEl.textContent = 'Paste a raw transaction hex to dissect.';
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  try {
+    const { tx, fields, bytes } = parseTx(hex);
+
+    summaryEl.innerHTML = renderSummary(tx);
+    summaryEl.style.display = 'flex';
+
+    resultsEl.innerHTML = `
+      <div class="panel full-width">
+        <div class="panel-hdr">Color-Coded Hex <span class="meta">${tx.size} bytes · hover any byte to highlight its field</span></div>
+        <div id="field-explain" class="field-explain empty"><span class="fe-note">Hover over any byte to see what it means</span></div>
+        <div class="panel-body"><div class="hex-view">${renderHex(fields, bytes)}</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hdr">Parsed Structure</div>
+        <div class="panel-body"><div class="tree">${renderTree(tx, fields)}</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hdr">Field Breakdown</div>
+        <div class="panel-body"><div class="tree">${fields.map(f =>
+          `<div class="tree-node"><span class="tree-label ${f.cls}" style="min-width:200px">${f.label}</span> <span class="tree-value">${f.value.length > 40 ? f.value.substr(0,40)+'…' : f.value}</span><span class="tree-note">${f.note}</span></div>`
+        ).join('')}</div></div>
+      </div>
+    `;
+    resultsEl.style.display = 'grid';
+    setupHexHover();
+  } catch (e) {
+    errorEl.textContent = `Parse error: ${e.message}. Check the hex is valid.`;
+    errorEl.style.display = 'block';
+  }
+}
+
+function loadSpecimen(name) {
+  const hex = SPECIMENS[name];
+  if (!hex) return;
+  document.getElementById('hex-input').value = hex;
+  document.querySelectorAll('.btn-specimen').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  parse();
+}
+
+// Auto-parse on load if there's a hash parameter
+if (window.location.hash) {
+  const specimen = window.location.hash.substr(1);
+  if (SPECIMENS[specimen]) {
+    document.getElementById('hex-input').value = SPECIMENS[specimen];
+    setTimeout(parse, 100);
+  }
+}
+</script>
+</body>
+</html>

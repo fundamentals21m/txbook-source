@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 20: Complete Opcode Reference — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Appendices</span>
+  <h1>Complete Opcode Reference</h1>
+<div class="epigraph">Script is a stack-based language deliberately designed to be stateless and not Turing-complete.<span class="source">—Satoshi Nakamoto</span></div>
+<p class="lettrine">This appendix catalogues every opcode recognized by Bitcoin's Script interpreter, organized by functional category.  The <strong>Hex</strong> column gives the single-byte opcode value; the <strong>Dec</strong> column gives its decimal equivalent.  Opcodes marked <strong>disabled</strong> will cause the script to fail immediately if encountered, even inside an unexecuted <code>OP_IF</code> branch.  Opcodes marked <strong>reserved</strong> fail only when executed.</p>
+<h2 id="constants"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.1</span>Constants</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x00</code> | 0 | <code>OP_0</code> / <code>OP_FALSE</code> | Push empty byte array (falsy)</p>
+<p><code>0x01</code>–<code>0x4b</code> | 1–75 | (data push) | Push next <span class="math" title="N">N</span> bytes onto stack</p>
+<p><code>0x4c</code> | 76 | <code>OP_PUSHDATA1</code> | Next byte = length; push that many bytes</p>
+<p><code>0x4d</code> | 77 | <code>OP_PUSHDATA2</code> | Next 2 bytes (LE) = length; push</p>
+<p><code>0x4e</code> | 78 | <code>OP_PUSHDATA4</code> | Next 4 bytes (LE) = length; push</p>
+<p><code>0x4f</code> | 79 | <code>OP_1NEGATE</code> | Push <span class="math" title="-1">-1</span></p>
+<p><code>0x50</code> | 80 | <code>OP_RESERVED</code> | Reserved; fails if executed</p>
+<p><code>0x51</code>–<code>0x60</code> | 81–96 | <code>OP_1</code>–<code>OP_16</code> | Push value 1–16</p>
+<h2 id="flow-control"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.2</span>Flow Control</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x61</code> | 97 | <code>OP_NOP</code> | Does nothing</p>
+<p><code>0x62</code> | 98 | <code>OP_VER</code> | Reserved; fails if executed</p>
+<p><code>0x63</code> | 99 | <code>OP_IF</code> | Execute next block if top is truthy</p>
+<p><code>0x64</code> | 100 | <code>OP_NOTIF</code> | Execute next block if top is falsy</p>
+<p><code>0x65</code> | 101 | <code>OP_VERIF</code> | <strong>Disabled</strong> — always fails</p>
+<p><code>0x66</code> | 102 | <code>OP_VERNOTIF</code> | <strong>Disabled</strong> — always fails</p>
+<p><code>0x67</code> | 103 | <code>OP_ELSE</code> | Execute if preceding <code>IF</code>/<code>NOTIF</code> was false</p>
+<p><code>0x68</code> | 104 | <code>OP_ENDIF</code> | End conditional block</p>
+<p><code>0x69</code> | 105 | <code>OP_VERIFY</code> | Fail if top is falsy; otherwise pop</p>
+<p><code>0x6a</code> | 106 | <code>OP_RETURN</code> | Mark output as provably unspendable</p>
+<h2 id="stack-operations"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.3</span>Stack Operations</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x6b</code> | 107 | <code>OP_TOALTSTACK</code> | Move top item to alt stack</p>
+<p><code>0x6c</code> | 108 | <code>OP_FROMALTSTACK</code> | Move top of alt stack to main stack</p>
+<p><code>0x6d</code> | 109 | <code>OP_2DROP</code> | Remove top 2 items</p>
+<p><code>0x6e</code> | 110 | <code>OP_2DUP</code> | Duplicate top 2 items</p>
+<p><code>0x6f</code> | 111 | <code>OP_3DUP</code> | Duplicate top 3 items</p>
+<p><code>0x70</code> | 112 | <code>OP_2OVER</code> | Copy items 3–4 to top</p>
+<p><code>0x71</code> | 113 | <code>OP_2ROT</code> | Move items 5–6 to top</p>
+<p><code>0x72</code> | 114 | <code>OP_2SWAP</code> | Swap top two pairs</p>
+<p><code>0x73</code> | 115 | <code>OP_IFDUP</code> | Duplicate top if truthy</p>
+<p><code>0x74</code> | 116 | <code>OP_DEPTH</code> | Push stack depth</p>
+<p><code>0x75</code> | 117 | <code>OP_DROP</code> | Remove top item</p>
+<p><code>0x76</code> | 118 | <code>OP_DUP</code> | Duplicate top item</p>
+<p><code>0x77</code> | 119 | <code>OP_NIP</code> | Remove second item</p>
+<p><code>0x78</code> | 120 | <code>OP_OVER</code> | Copy second item to top</p>
+<p><code>0x79</code> | 121 | <code>OP_PICK</code> | Copy <span class="math" title="n">n</span>th item to top</p>
+<p><code>0x7a</code> | 122 | <code>OP_ROLL</code> | Move <span class="math" title="n">n</span>th item to top</p>
+<p><code>0x7b</code> | 123 | <code>OP_ROT</code> | Rotate top 3 items</p>
+<p><code>0x7c</code> | 124 | <code>OP_SWAP</code> | Swap top 2 items</p>
+<p><code>0x7d</code> | 125 | <code>OP_TUCK</code> | Copy top behind second</p>
+<h2 id="splice-operations"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.4</span>Splice Operations</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x7e</code> | 126 | <code>OP_CAT</code> | <strong>Disabled</strong> — concatenate two strings</p>
+<p><code>0x7f</code> | 127 | <code>OP_SUBSTR</code> | <strong>Disabled</strong> — return substring</p>
+<p><code>0x80</code> | 128 | <code>OP_LEFT</code> | <strong>Disabled</strong> — keep left <span class="math" title="n">n</span> bytes</p>
+<p><code>0x81</code> | 129 | <code>OP_RIGHT</code> | <strong>Disabled</strong> — keep right <span class="math" title="n">n</span> bytes</p>
+<p><code>0x82</code> | 130 | <code>OP_SIZE</code> | Push byte length of top item (without popping)</p>
+<h2 id="bitwise-logic"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.5</span>Bitwise Logic</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x83</code> | 131 | <code>OP_INVERT</code> | <strong>Disabled</strong> — flip all bits</p>
+<p><code>0x84</code> | 132 | <code>OP_AND</code> | <strong>Disabled</strong> — bitwise AND</p>
+<p><code>0x85</code> | 133 | <code>OP_OR</code> | <strong>Disabled</strong> — bitwise OR</p>
+<p><code>0x86</code> | 134 | <code>OP_XOR</code> | <strong>Disabled</strong> — bitwise XOR</p>
+<p><code>0x87</code> | 135 | <code>OP_EQUAL</code> | Push 1 if top two are byte-identical</p>
+<p><code>0x88</code> | 136 | <code>OP_EQUALVERIFY</code> | <code>OP_EQUAL</code> then <code>OP_VERIFY</code></p>
+<p><code>0x89</code> | 137 | <code>OP_RESERVED1</code> | Reserved; fails if executed</p>
+<p><code>0x8a</code> | 138 | <code>OP_RESERVED2</code> | Reserved; fails if executed</p>
+<h2 id="arithmetic"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.6</span>Arithmetic</h2>
+<p>All arithmetic inputs are interpreted as little-endian signed integers limited to 4 bytes (range <span class="math" title="-2^31+1">-2^31+1</span> to <span class="math" title="2^31-1">2^31-1</span>).  Results that overflow this range cause the script to fail.</p>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0x8b</code> | 139 | <code>OP_1ADD</code> | Add 1 to top</p>
+<p><code>0x8c</code> | 140 | <code>OP_1SUB</code> | Subtract 1 from top</p>
+<p><code>0x8d</code> | 141 | <code>OP_2MUL</code> | <strong>Disabled</strong> — multiply by 2</p>
+<p><code>0x8e</code> | 142 | <code>OP_2DIV</code> | <strong>Disabled</strong> — divide by 2</p>
+<p><code>0x8f</code> | 143 | <code>OP_NEGATE</code> | Flip sign</p>
+<p><code>0x90</code> | 144 | <code>OP_ABS</code> | Absolute value</p>
+<p><code>0x91</code> | 145 | <code>OP_NOT</code> | Push 1 if top is 0; else push 0</p>
+<p><code>0x92</code> | 146 | <code>OP_0NOTEQUAL</code> | Push 0 if top is 0; else push 1</p>
+<p><code>0x93</code> | 147 | <code>OP_ADD</code> | <span class="math" title="a + b">a + b</span></p>
+<p><code>0x94</code> | 148 | <code>OP_SUB</code> | <span class="math" title="a - b">a - b</span></p>
+<p><code>0x95</code> | 149 | <code>OP_MUL</code> | <strong>Disabled</strong> — <span class="math" title="a × b">a × b</span></p>
+<p><code>0x96</code> | 150 | <code>OP_DIV</code> | <strong>Disabled</strong> — <span class="math" title="a  b">a  b</span></p>
+<p><code>0x97</code> | 151 | <code>OP_MOD</code> | <strong>Disabled</strong> — <span class="math" title="a mod b">a mod b</span></p>
+<p><code>0x98</code> | 152 | <code>OP_LSHIFT</code> | <strong>Disabled</strong> — left shift</p>
+<p><code>0x99</code> | 153 | <code>OP_RSHIFT</code> | <strong>Disabled</strong> — right shift</p>
+<p><code>0x9a</code> | 154 | <code>OP_BOOLAND</code> | Push 1 if both non-zero</p>
+<p><code>0x9b</code> | 155 | <code>OP_BOOLOR</code> | Push 1 if either non-zero</p>
+<p><code>0x9c</code> | 156 | <code>OP_NUMEQUAL</code> | Push 1 if numerically equal</p>
+<p><code>0x9d</code> | 157 | <code>OP_NUMEQUALVERIFY</code> | <code>NUMEQUAL</code> then <code>VERIFY</code></p>
+<p><code>0x9e</code> | 158 | <code>OP_NUMNOTEQUAL</code> | Push 1 if not equal</p>
+<p><code>0x9f</code> | 159 | <code>OP_LESSTHAN</code> | Push 1 if <span class="math" title="a < b">a < b</span></p>
+<p><code>0xa0</code> | 160 | <code>OP_GREATERTHAN</code> | Push 1 if <span class="math" title="a > b">a > b</span></p>
+<p><code>0xa1</code> | 161 | <code>OP_LESSTHANOREQUAL</code> | Push 1 if <span class="math" title="a  b">a  b</span></p>
+<p><code>0xa2</code> | 162 | <code>OP_GREATERTHANOREQUAL</code> | Push 1 if <span class="math" title="a  b">a  b</span></p>
+<p><code>0xa3</code> | 163 | <code>OP_MIN</code> | Push lesser of two</p>
+<p><code>0xa4</code> | 164 | <code>OP_MAX</code> | Push greater of two</p>
+<p><code>0xa5</code> | 165 | <code>OP_WITHIN</code> | Push 1 if <span class="math" title="  x < ">  x < </span></p>
+<h2 id="cryptographic-operations"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.7</span>Cryptographic Operations</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0xa6</code> | 166 | <code>OP_RIPEMD160</code> | RIPEMD-160 hash of top item</p>
+<p><code>0xa7</code> | 167 | <code>OP_SHA1</code> | SHA-1 hash of top item</p>
+<p><code>0xa8</code> | 168 | <code>OP_SHA256</code> | SHA-256 hash of top item</p>
+<p><code>0xa9</code> | 169 | <code>OP_HASH160</code> | SHA-256 then RIPEMD-160</p>
+<p><code>0xaa</code> | 170 | <code>OP_HASH256</code> | Double SHA-256</p>
+<p><code>0xab</code> | 171 | <code>OP_CODESEPARATOR</code> | Mark script position for signature hashing</p>
+<p><code>0xac</code> | 172 | <code>OP_CHECKSIG</code> | Verify ECDSA/Schnorr signature</p>
+<p><code>0xad</code> | 173 | <code>OP_CHECKSIGVERIFY</code> | <code>CHECKSIG</code> then <code>VERIFY</code></p>
+<p><code>0xae</code> | 174 | <code>OP_CHECKMULTISIG</code> | Verify <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> ECDSA signatures</p>
+<p><code>0xaf</code> | 175 | <code>OP_CHECKMULTISIGVERIFY</code> | <code>CHECKMULTISIG</code> then <code>VERIFY</code></p>
+<h2 id="locktime-operations"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.8</span>Locktime Operations</h2>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0xb0</code> | 176 | <code>OP_NOP1</code> | No-op (reserved for future soft forks)</p>
+<p><code>0xb1</code> | 177 | <code>OP_CHECKLOCKTIMEVERIFY</code> | Fail unless <code>nLockTime</code> <span class="math" title=""></span> top (BIP 65)</p>
+<p><code>0xb2</code> | 178 | <code>OP_CHECKSEQUENCEVERIFY</code> | Fail unless relative time elapsed (BIP 112)</p>
+<p><code>0xb3</code>–<code>0xb9</code> | 179–185 | <code>OP_NOP4</code>–<code>OP_NOP10</code> | No-ops (reserved for future soft forks)</p>
+<h2 id="tapscript-extensions-bip-342"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">20.9</span>Tapscript Extensions (BIP 342)</h2>
+<p>These opcodes redefine behavior within Tapscript execution contexts only.</p>
+<p><strong>Hex</strong> | <strong>Dec</strong> | <strong>Name</strong> | <strong>Description</strong></p>
+<p><code>0xac</code> | 172 | <code>OP_CHECKSIG</code> | Schnorr signature verification (redefined)</p>
+<p><code>0xad</code> | 173 | <code>OP_CHECKSIGVERIFY</code> | Schnorr verify + <code>VERIFY</code> (redefined)</p>
+<p><code>0xba</code> | 186 | <code>OP_CHECKSIGADD</code> | Schnorr batch: increment counter if valid</p>
+<p><code>0xae</code> | 174 | <code>OP_CHECKMULTISIG</code> | <strong>Disabled</strong> in Tapscript</p>
+<p><code>0xaf</code> | 175 | <code>OP_CHECKMULTISIGVERIFY</code> | <strong>Disabled</strong> in Tapscript</p>
+<p><code>0xbb</code>–<code>0xfe</code> | 187–254 | <code>OP_SUCCESS187</code>–<code>OP_SUCCESS254</code> | Success opcodes (future soft forks)</p>
+<div class="box insight">
+<div class="box-title">Cross-Reference</div>
+<p><code>OP_CHECKSIGADD</code> replaces the <span class="math" title="O(n^2)">O(n^2)</span> <code>OP_CHECKMULTISIG</code> for threshold signatures in Tapscript (Chapter 13, :checksigadd).  The <code>OP_SUCCESS</code> opcodes provide upgrade hooks—any script containing an unrecognized <code>OP_SUCCESS</code> opcode passes unconditionally, enabling future soft-fork redefinition.</p>
+</div>
+  <div class="chapter-nav">
+    <a href="ch19.html">← Ch. 19</a>
+    <a href="appB.html">Next →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+</body>
+</html>

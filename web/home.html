@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Every Byte Tells a Story — A Complete Guide to Bitcoin Transaction Anatomy</title>
+<meta name="description" content="Interactive guide to Bitcoin transaction anatomy. Parse real blockchain transactions byte by byte with hoverable hex, Script VM, and 10 interactive tools.">
+<meta property="og:title" content="Every Byte Tells a Story — Bitcoin Transaction Anatomy">
+<meta property="og:description" content="Interactive web book: parse real Bitcoin transactions byte by byte. 19 chapters, 13 real blockchain specimens, 10 interactive tools.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://txbook.magicinternetmath.com">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story">
+<meta name="twitter:description" content="Interactive Bitcoin transaction anatomy guide with real blockchain specimens">
+<link rel="canonical" href="https://txbook.magicinternetmath.com/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .hero {
+    background: var(--midnight);
+    color: white;
+    padding: 4rem 2rem 3rem;
+    text-align: center;
+  }
+  .hero h1 {
+    font-family: 'Cinzel', 'EB Garamond', serif;
+    font-size: 2.8rem;
+    color: white;
+    border: none;
+    margin: 0;
+    padding: 0;
+    line-height: 1.2;
+  }
+  .hero .subtitle {
+    font-size: 1.2rem;
+    opacity: 0.8;
+    margin-top: 0.5rem;
+    font-style: italic;
+  }
+  .hero .author {
+    margin-top: 1.5rem;
+    font-size: 1rem;
+    opacity: 0.7;
+  }
+  .hero .badge {
+    display: inline-block;
+    margin-top: 1rem;
+    padding: 0.3rem 1rem;
+    border: 1px solid rgba(247,147,26,0.5);
+    border-radius: 20px;
+    font-size: 0.8rem;
+    color: var(--bitcoin);
+    font-family: 'Inter', sans-serif;
+  }
+
+  .toc {
+    max-width: 700px;
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+  }
+  .toc-part {
+    margin: 2rem 0 0.5rem;
+    font-family: 'Cinzel', serif;
+    font-size: 1.1rem;
+    color: var(--midnight);
+    font-weight: 600;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 0.3rem;
+  }
+  .toc-chapter {
+    display: flex;
+    align-items: baseline;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid rgba(0,0,0,0.04);
+    transition: background 0.15s;
+  }
+  .toc-chapter:hover { background: var(--midnight-10); margin: 0 -0.5rem; padding: 0.4rem 0.5rem; border-radius: 4px; }
+  .toc-num {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.8rem;
+    color: var(--warm-gray);
+    min-width: 2.5rem;
+  }
+  .toc-title a {
+    color: var(--text);
+    text-decoration: none;
+    font-size: 1.05rem;
+  }
+  .toc-title a:hover { color: var(--midnight); }
+  .toc-desc {
+    font-size: 0.82rem;
+    color: var(--warm-gray);
+    margin-left: 2.5rem;
+    margin-top: -0.2rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .tools-section {
+    max-width: 700px;
+    margin: 3rem auto;
+    padding: 0 1.5rem;
+  }
+  .tool-card {
+    display: flex;
+    gap: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 0.8rem 0;
+    transition: all 0.2s;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .tool-card:hover {
+    border-color: var(--bitcoin);
+    box-shadow: 0 2px 8px rgba(247,147,26,0.12);
+    transform: translateY(-1px);
+  }
+  .tool-icon { font-size: 2rem; }
+  .tool-info h3 { font-size: 1rem; color: var(--midnight); margin-bottom: 0.2rem; }
+  .tool-info p { font-size: 0.85rem; color: var(--warm-gray); margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Every Byte Tells a Story</h1>
+  <div class="subtitle">A Complete Guide to Bitcoin Transaction Anatomy</div>
+  <div class="author">Imagined by Brian Hirschfield</div>
+  <div class="author">Magic Internet Math Academy · 2026</div>
+  <div class="badge">Web Edition — Interactive</div>
+</div>
+
+<div class="toc">
+
+  <div class="toc-part">Part I — Foundations</div>
+  <div class="toc-chapter"><span class="toc-num">1</span><span class="toc-title"><a href="ch01.html">The Raw Transaction</a></span></div>
+  <div class="toc-desc">Satoshi → Hal Finney, 275 bytes parsed byte by byte. Version, inputs, outputs, locktime.</div>
+  <div class="toc-chapter"><span class="toc-num">2</span><span class="toc-title"><a href="ch02.html">The Script Machine</a></span></div>
+  <div class="toc-desc">Bitcoin's stack-based VM. Opcodes, evaluation model, Script as predicate.</div>
+  <div class="toc-chapter"><span class="toc-num">3</span><span class="toc-title"><a href="index.html">Hashing and Signing</a></span></div>
+  <div class="toc-desc">SHA-256d, sighash preimages, ECDSA, DER encoding, SIGHASH flags, ANYONECANPAY.</div>
+
+  <div class="toc-part">Part II — The Classic Era (2009–2017)</div>
+  <div class="toc-chapter"><span class="toc-num">4</span><span class="toc-title"><a href="ch04.html">Pay to Public Key (P2PK)</a></span></div>
+  <div class="toc-desc">The original output type. Exposed keys, quantum implications, Genesis Block.</div>
+  <div class="toc-chapter"><span class="toc-num">5</span><span class="toc-title"><a href="ch05.html">Pay to Public Key Hash (P2PKH)</a></span></div>
+  <div class="toc-desc">The "1-address" revolution. Hash160, Base58Check, the quantum firewall.</div>
+  <div class="toc-chapter"><span class="toc-num">6</span><span class="toc-title"><a href="ch06.html">Pay to Script Hash (P2SH)</a></span></div>
+  <div class="toc-desc">BIP 16, "3-addresses," redeem scripts, two-phase evaluation.</div>
+  <div class="toc-chapter"><span class="toc-num">7</span><span class="toc-title"><a href="ch07.html">Multisig</a></span></div>
+  <div class="toc-desc">OP_CHECKMULTISIG, the off-by-one bug, m-of-n combinations.</div>
+
+  <div class="toc-part">Part III — The SegWit Revolution (2017–2021)</div>
+  <div class="toc-chapter"><span class="toc-num">8</span><span class="toc-title"><a href="ch08.html">Segregated Witness</a></span></div>
+  <div class="toc-desc">Malleability, marker/flag bytes, weight vs size vs vsize.</div>
+  <div class="toc-chapter"><span class="toc-num">9</span><span class="toc-title"><a href="ch09.html">P2WPKH: Native SegWit</a></span></div>
+  <div class="toc-desc">bc1q addresses, empty scriptSig, Bech32 encoding.</div>
+  <div class="toc-chapter"><span class="toc-num">10</span><span class="toc-title"><a href="ch10.html">P2WSH: SegWit Script Hash</a></span></div>
+  <div class="toc-desc">Witness scripts, P2WSH multisig, the witness stack.</div>
+
+  <div class="toc-part">Part IV — The Taproot Era (2021–present)</div>
+  <div class="toc-chapter"><span class="toc-num">11</span><span class="toc-title"><a href="ch11.html">Taproot: P2TR and Schnorr Signatures</a></span></div>
+  <div class="toc-desc">BIP 340/341/342, 64-byte Schnorr sigs, x-only keys, key path spending.</div>
+  <div class="toc-chapter"><span class="toc-num">12</span><span class="toc-title"><a href="ch12.html">Tapscript: The Script Path</a></span></div>
+  <div class="toc-desc">Merkle tree of scripts, control blocks, TapLeaf and TapBranch.</div>
+
+  <div class="toc-part">Part V — Special Transactions</div>
+  <div class="toc-chapter"><span class="toc-num">13</span><span class="toc-title"><a href="ch13.html">The Coinbase Transaction</a></span></div>
+  <div class="toc-desc">Null input, block height, witness commitment, mining pool tags.</div>
+  <div class="toc-chapter"><span class="toc-num">14</span><span class="toc-title"><a href="ch14.html">OP_RETURN: Data on the Blockchain</a></span></div>
+  <div class="toc-desc">Provably unspendable outputs, 80-byte data limit.</div>
+  <div class="toc-chapter"><span class="toc-num">15</span><span class="toc-title"><a href="ch15.html">Timelocks: Programming in Time</a></span></div>
+  <div class="toc-desc">nLockTime, CLTV, CSV, relative timelocks, HTLCs.</div>
+  <div class="toc-chapter"><span class="toc-num">16</span><span class="toc-title"><a href="ch16.html">RBF and CPFP: Fee Market</a></span></div>
+  <div class="toc-desc">Replace-by-fee, child-pays-for-parent, TRUC transactions, package relay.</div>
+
+  <div class="toc-part">Part VI — Protocol Layer Transactions</div>
+  <div class="toc-chapter"><span class="toc-num">17</span><span class="toc-title"><a href="ch17.html">Lightning Network</a></span></div>
+  <div class="toc-desc">Funding, commitment, HTLC, cooperative close, force close, penalty.</div>
+  <div class="toc-chapter"><span class="toc-num">18</span><span class="toc-title"><a href="ch18.html">Ordinals and Inscriptions</a></span></div>
+  <div class="toc-desc">Ordinal theory, the envelope protocol, commit/reveal, inscription #0.</div>
+  <div class="toc-chapter"><span class="toc-num">19</span><span class="toc-title"><a href="ch19.html">Runes: Fungible Tokens</a></span></div>
+  <div class="toc-desc">Runestones, LEB128, etching, minting, edicts, cenotaphs.</div>
+</div>
+
+<div class="tools-section">
+  <h2 style="text-align:center;margin-bottom:1rem">Interactive Tools</h2>
+
+  <a class="tool-card" href="tools/dissector.html">
+    <div class="tool-icon">🔬</div>
+    <div class="tool-info">
+      <h3>Transaction Dissector</h3>
+      <p>Paste any raw transaction hex — get instant color-coded byte-by-byte parsing with structure tree.</p>
+    </div>
+  </a>
+
+  <a class="tool-card" href="tools/script-vm.html">
+    <div class="tool-icon">⚙️</div>
+    <div class="tool-info">
+      <h3>Script VM</h3>
+      <p>Step through Bitcoin Script execution with animated stack. P2PK, P2PKH, P2SH multisig, P2WPKH.</p>
+    </div>
+  </a>
+
+  <a class="tool-card" href="../anyonecanpay-demo/index.html">
+    <div class="tool-icon">⚡</div>
+    <div class="tool-info">
+      <h3>ANYONECANPAY Demo</h3>
+      <p>Walk through the real Block 207,733 assurance contract — the first 0x81 transaction on mainnet.</p>
+    </div>
+  </a>
+</div>
+
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026<br>
+  <a href="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16" target="_blank" style="font-size:0.75rem">Block 170 — where it all began ↗</a>
+</footer>
+
+</body>
+</html>

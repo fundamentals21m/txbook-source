@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ch. 19: Runes — Every Byte Tells a Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes" class="active">19</a></nav>
+</header>
+<div class="content-wrap">
+  <span class="chapter-label">Part VI · Protocol Layer</span>
+  <h1>Runes: Fungible Tokens on Bitcoin</h1>
+<div class="epigraph">"Runes allow Bitcoin transactions to etch, mint, and transfer Bitcoin-native digital commodities."<span class="source">—Ordinal Theory Handbook, Runes</span></div>
+<p class="lettrine">Chapter 19 showed how inscriptions create <strong>non-fungible</strong> digital artifacts—one inscription per sat, each unique.  <strong>Runes</strong> take the opposite approach: they create <strong>fungible</strong> tokens on Bitcoin, where every unit of a given rune is identical and interchangeable.<sup class="footnote-ref"><a href="https://docs.ordinals.com/runes.html" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Casey Rodarmor, &quot;Runes,&quot; Ordinal Theory Handbook, https://docs.ordinals.com/runes.html.  The ord reference implementation is the normative specification.">†</a></sup></p>
+<p>Where inscriptions live in the witness (Taproot script-path envelopes), runes live in <code>OP_RETURN</code> outputs.  Where inscriptions exploit the witness discount for cheap storage, runes exploit <code>OP_RETURN</code>'s compactness for efficient protocol messages.  The two protocols coexist cleanly: a single transaction can contain both an inscription (in the witness) and a runestone (in an <code>OP_RETURN</code> output) without conflict.</p>
+<p>The Runes protocol activated at block 840,000—the same block as Bitcoin's fourth halving (April 20, 2024).</p>
+<h2 id="the-runestone"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1</span>The Runestone</h2>
+<p>A rune protocol message is called a <strong>runestone</strong>.  It is stored in a transaction output whose scriptPubKey begins with:</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Runestone Decoder</div><iframe src="tools/runestone-decoder.html" title="Runestone Decoder" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
+<div class="box parsebox">
+<div class="box-title">Runestone Output Prefix</div>
+<p><code>OP_RETURN</code>  <code>OP_13</code></p>
+</div>
+<p>The <code>OP_13</code> opcode (<code>0x5d</code>) identifies the output as a runestone, distinguishing it from other <code>OP_RETURN</code> protocols.  The remaining data pushes in the scriptPubKey are concatenated into a <strong>payload buffer</strong>, which is decoded as a sequence of 128-bit LEB128 integers and parsed into the runestone's fields.</p>
+<div class="box insight">
+<div class="box-title">OP_RETURN, Not Witness</div>
+<p>Unlike inscriptions (which use the witness discount via Taproot script-path spends), runestones are <code>OP_RETURN</code> outputs—non-witness data at 4 WU/byte.  This is acceptable because runestone payloads are <strong>small</strong> (typically <span class="math" title="<"><</span>80 bytes), so the absolute weight cost is modest.  The <code>OP_RETURN</code> approach has a key advantage: the runestone is visible in the transaction's output list without parsing witness data.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.1</span>LEB128 Encoding</h3>
+<p>The payload is a sequence of <strong>LEB128</strong> (Little-Endian Base 128) variable-length integers, each up to 128 bits.  Each byte uses bit 7 as a continuation flag: if set, more bytes follow.</p>
+<p><strong>Value</strong> | <strong>LEB128 Encoding</strong></p>
+<p>7 | <code>07</code></p>
+<p>127 | <code>7f</code></p>
+<p>128 | <code>80 01</code></p>
+<p>300 | <code>ac 02</code></p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.2</span>Tag/Value Pairs</h3>
+<p>The decoded integers are interpreted as a sequence of <strong>tag/value pairs</strong>.  Each tag identifies a field:</p>
+<p><strong>Tag</strong> | <strong>Field</strong> | <strong>Parity</strong></p>
+<p>0 | Body (edicts follow) | even</p>
+<p>1 | Divisibility | odd</p>
+<p>2 | Flags | even</p>
+<p>3 | Spacers | odd</p>
+<p>4 | Rune (name) | even</p>
+<p>5 | Symbol | odd</p>
+<p>6 | Premine | even</p>
+<p>8 | Cap | even</p>
+<p>10 | Amount | even</p>
+<p>12 | HeightStart | even</p>
+<p>14 | HeightEnd | even</p>
+<p>20 | Mint | even</p>
+<p>22 | Pointer | even</p>
+<p>126 | Cenotaph | even</p>
+<p>Unrecognized <strong>odd</strong> tags are safely ignored.  Unrecognized <strong>even</strong> tags produce a <strong>cenotaph</strong> (malformed runestone)—an upgrade mechanism that ensures old clients do not misinterpret new features.</p>
+<h2 id="etching-creating-a-rune"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2</span>Etching: Creating a Rune</h2>
+<p>A rune is <strong>etched</strong> (created) by a transaction whose runestone has the Etching flag set (bit 0 of the Flags field).  Etching defines the rune's immutable properties:</p>
+<p><strong>Property</strong> | <strong>Description</strong></p>
+<p>Name | 1–26 letters (A–Z), encoded as modified base-26 integer</p>
+<p>Symbol | Unicode codepoint displayed after amounts (e.g., $, <code>U+16A0</code>)</p>
+<p>Divisibility | Decimal places (0 = indivisible, 2 = 0.01 precision)</p>
+<p>Spacers | Bullet characters (•) between letters for readability</p>
+<p>Premine | Units allocated to the etcher at creation</p>
+<p>Terms | Open-mint parameters: cap, amount, height/offset limits</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2.1</span>Rune Names</h3>
+<p>Names are encoded as <strong>modified base-26</strong> integers: A = 0, B = 1, …, Z = 25, AA = 26, AB = 27, and so on.  Names are between 1 and 26 letters long.  To prevent front-running, etching a non-reserved name requires a <strong>commitment</strong>: a data push of the name in an input's tapscript, where the committed output has at least six confirmations.</p>
+<p>Initially, only names of 13+ characters are unlocked.  Shorter names unlock progressively: every 17,500 blocks (<span class="math" title=""></span>4 months), the next shorter length becomes available.  One-character names will unlock between blocks 1,032,500 and 1,050,000 (<span class="math" title=""></span>2028).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2.2</span>Rune IDs</h3>
+<p>Each rune is identified by its <strong>block height</strong> and <strong>transaction index</strong> within that block, written as <code>BLOCK:TX</code>.  For example, the rune etched in the 2nd transaction of block 840,000 has ID <code>840000:1</code>.</p>
+<h2 id="minting"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.3</span>Minting</h2>
+<p>If an etching includes the Terms flag (bit 1), it creates an <strong>open mint</strong>.  Anyone can mint units of that rune by including a Mint field (tag 20) with the rune's ID in their runestone.  Minting is subject to the etcher's terms:</p>
+<ul>
+<li><strong>Amount:</strong> Fixed number of units per mint transaction.</li>
+<li><strong>Cap:</strong> Maximum number of mint transactions allowed.</li>
+<li><strong>Height/Offset:</strong> Starting and ending block heights (absolute or relative to etching).</li>
+</ul>
+<p>A mint is <strong>open</strong> when all terms are satisfied and <strong>closed</strong> when any term is violated.</p>
+<h2 id="transferring-edicts"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.4</span>Transferring: Edicts</h2>
+<p>Runes are transferred by <strong>edicts</strong>—instructions within the runestone that assign rune balances to specific outputs.  Each edict contains:</p>
+<p><strong>Field</strong> | <strong>Description</strong></p>
+<p>Rune ID | Block height + transaction index (delta-encoded)</p>
+<p>Amount | Number of units to transfer</p>
+<p>Output | Index of the destination output</p>
+<p>Edicts appear after tag 0 (Body) in the integer sequence and are encoded in groups of four integers: block delta, tx delta, amount, output.  The <strong>delta encoding</strong> compresses rune IDs: sorted by rune ID, each edict stores only the difference from the previous one.</p>
+<p>After all edicts are processed, any <strong>unallocated</strong> runes transfer to the first non-<code>OP_RETURN</code> output (or the output designated by the optional Pointer field).</p>
+<h2 id="specimen-block-840"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5</span>Specimen: Block 840,</h2>
+<div class="specimen-hex" data-specimen="runes_840k"></div>
+
+<p>The Runes protocol activated alongside Bitcoin's fourth halving at block 840,000 (April 20, 2024).  The competition to etch the first runes was fierce: transactions paid extraordinary fees to secure inclusion in this historic block.</p>
+<p>0.5em</p>
+<p><strong>Field</strong> | <strong>Value</strong></p>
+<p>txid | <code>2bb85f4b… c69e</code></p>
+<p>Block | 840,000 (April 20, 2024 00:09 UTC)</p>
+<p>Version | 2</p>
+<p>nLockTime | 0</p>
+<p>Input | 1 (P2TR, 2,471,128,002 sats)</p>
+<p>Output 0 | P2TR, 1,797,928,002 sats</p>
+<p>Output 1 | OP_RETURN (runestone), 0 sats</p>
+<p>Fee | 673,200,000 sats (6.732 BTC)</p>
+<p>Size / Weight / vsize | 330 B / 747 WU / 187 vB</p>
+<p>Feerate | <span class="math" title=""></span>3,600,000 sat/vB</p>
+<div class="box warning">
+<p>A fee of <strong>6.732 BTC</strong> (<span class="math" title=""></span>3.6 million sat/vB) reflects the extreme competition for inclusion in the runes activation block.  Block 840,000 collected over 37.6 BTC in total fees—more than the 3.125 BTC subsidy by a factor of twelve.  This was a one-time event; typical rune transactions pay normal market feerates.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.1</span>The Runestone Output</h3>
+<p>Output 1's scriptPubKey in hex:</p>
+<div class="box parsebox">
+<p><code>6a</code> OP_RETURN<br></p>
+<p><code>5d</code> OP_13 (Runes protocol tag)<br></p>
+<p><code>21</code> OP_PUSHBYTES_33<br></p>
+<p><code>02 07 04 b5 e1 d8 e1 c8 ee b7 88 a3 07 05 a0 2d</code><br></p>
+<p><code>03 9f 3e 01 02 06 80 dc 9a fd 28 08 c7 e8 43 0a 64</code> 33-byte payload</p>
+</div>
+<p>The 33-byte payload decodes as LEB128 tag/value pairs:</p>
+<p><strong>Tag</strong> | <strong>Field</strong> | <strong>Value</strong> | <strong>Meaning</strong></p>
+<p>2 | Flags | 7 | Etching + Terms + Turbo</p>
+<p>4 | Rune | (128-bit int) | Rune name (modified base-26)</p>
+<p>5 | Symbol | 5,792 | Runic letter <span style="font-variant:small-caps">fehu</span> (U+16A0)</p>
+<p>3 | Spacers | 7,967 | Bullet placement bitmap</p>
+<p>1 | Divisibility | 2 | Two decimal places</p>
+<p>6 | Premine | 11,000,000,000 | 110,000,000.00 units (div. 2)</p>
+<p>8 | Cap | 1,111,111 | Max 1,111,111 mints</p>
+<p>10 | Amount | 100 | 1.00 unit per mint (div. 2)</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.2</span>Dual Protocol: Inscription + Rune</h3>
+<p>This transaction also contains an inscription in its witness—the "ord" envelope with a delegate field (tag <code>0x0b</code>).  The two protocols coexist without conflict:</p>
+<ul>
+<li>The <strong>inscription</strong> lives in the <strong>witness</strong> (Taproot script-path spend, 1 WU/byte).</li>
+<li>The <strong>runestone</strong> lives in the <strong>OP_RETURN output</strong> (non-witness, 4 WU/byte).</li>
+</ul>
+<p>This separation is by design: inscriptions and runes occupy different parts of the transaction, enabling a single transaction to perform both operations simultaneously.</p>
+<h2 id="cenotaphs-burn-on-error"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6</span>Cenotaphs: Burn on Error</h2>
+<p>A malformed runestone is called a <strong>cenotaph</strong> (an empty tomb).  A cenotaph is produced when the runestone contains:</p>
+<ul>
+<li>An unrecognized <strong>even</strong> tag (potential new protocol semantics).</li>
+<li>An edict with an output index exceeding the transaction's output count.</li>
+<li>A truncated varint, overflowing LEB128, or non-data-push opcode.</li>
+<li>An unrecognized flag in the Flags field.</li>
+</ul>
+<p>The consequences are severe:</p>
+<ol>
+<li>All rune balances entering the transaction are <strong>burned</strong> (permanently destroyed).</li>
+<li>Any etching in the cenotaph creates an <strong>unmintable</strong> rune with zero supply.</li>
+<li>Mints in a cenotaph count toward the mint cap, but the minted runes are burned.</li>
+</ol>
+<div class="box insight">
+<div class="box-title">Cenotaphs as an Upgrade Mechanism</div>
+<p>The burn-on-error design is intentional.  When the protocol evolves (new tags, new flags), old clients cannot correctly interpret the new semantics.  Rather than silently misrouting runes, old clients treat the unknown fields as a cenotaph and burn everything.  This ensures users are never misled about where their runes are: either the client understands the transaction fully, or all runes are visibly destroyed.  It is a strong incentive to keep software updated.</p>
+</div>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.7</span>What We Learned</h2>
+<ul>
+<li><strong>Runes</strong> are fungible tokens on Bitcoin, stored in <code>OP_RETURN</code> outputs prefixed with <code>OP_13</code>.</li>
+<li>Protocol messages (<strong>runestones</strong>) are encoded as LEB128 128-bit integers, parsed as tag/value pairs.</li>
+<li>Runes are <strong>etched</strong> (created) with immutable properties: name, symbol, divisibility, mint terms.</li>
+<li><strong>Open mints</strong> allow anyone to create units subject to the etcher's terms (cap, amount, height limits).</li>
+<li>Runes are <strong>transferred</strong> via edicts (rune ID, amount, output), with delta-encoded IDs for compression.</li>
+<li>Malformed runestones (<strong>cenotaphs</strong>) burn all rune balances—a deliberate upgrade mechanism.</li>
+<li>The Runes protocol activated at block 840,000 (April 20, 2024), the same block as Bitcoin's fourth halving.</li>
+</ul>
+<p>*Exercises</p>
+<h3>Litmus (L)</h3>
+<ol>
+<li>How is a runestone output identified in a transaction?</li>
+<li>What encoding is used for integers in the runestone payload?</li>
+<li>What is a cenotaph, and what happens to runes entering a transaction with one?</li>
+<li>How are rune names encoded?</li>
+<li>What block activated the Runes protocol?</li>
+</ol>
+<h3>Hands-On (H)</h3>
+<ol>
+<li>Encode the integer 300 in LEB128 format.  Show your work.</li>
+<li>A rune has divisibility 3, symbol #, and an amount of 12,345 atomic units.  How is this displayed to the user?</li>
+<li>In the specimen transaction, the fee is 673,200,000 sats for 187 vB.  Compare this to the feerate of Inscription #0 (Chapter 19: 322 sats for 322 vB).  What accounts for the difference?</li>
+</ol>
+<h3>Proofs and Reasoning (P)</h3>
+<ol>
+<li>Explain why the Runes protocol uses <code>OP_RETURN</code> instead of witness data for its protocol messages.  What are the tradeoffs compared to the inscription approach?</li>
+<li>Why does the Runes protocol burn all runes on cenotaph rather than falling back to a default behavior (e.g., returning runes to the sender)?  Analyze the game-theoretic implications.</li>
+<li>Why does etching a non-reserved rune name require a commitment in a tapscript with six confirmations?  What attack does this prevent?</li>
+</ol>
+<h3>Connections (C)</h3>
+<ol>
+<li><strong>OP_RETURN evolution.</strong>   Compare the <code>OP_RETURN</code> usage in Runes (Chapter 20) with the simple data embedding in Chapter 15.  How does adding <code>OP_13</code> and LEB128 encoding transform <code>OP_RETURN</code> from a raw data field into a structured protocol layer?</li>
+<li><strong>Weight comparison.</strong>   A rune mint transaction has a 40-byte runestone in an <code>OP_RETURN</code> output plus a standard P2TR input and output.  Estimate its weight.  Compare to a minimal inscription (Ch. 19) with 40 bytes of content.</li>
+</ol>
+<h3>Bridge (B)</h3>
+<ol>
+<li>The Runes protocol and the Lightning Network (Chapter 18) both build complex functionality from Bitcoin's existing transaction primitives—without any consensus changes.  Compare their approaches: what parts of the transaction anatomy does each protocol exploit?</li>
+<li>If Bitcoin's <code>OP_RETURN</code> size limit were reduced to 40 bytes (as some proposals have suggested), how would this affect the Runes protocol?  Could runestones still function?</li>
+</ol>
+<p>*Solutions</p>
+<p><strong>L1.</strong>   A runestone output is identified by a scriptPubKey beginning with <code>OP_RETURN OP_13</code> (bytes <code>6a 5d</code>).  The <code>OP_13</code> distinguishes it from other <code>OP_RETURN</code> protocols.</p>
+<p><strong>L2.</strong>   <strong>LEB128</strong> (Little-Endian Base 128).  Each byte uses 7 bits for data and bit 7 as a continuation flag.  Values up to 128 bits (the width of rune amounts) can be encoded.</p>
+<p><strong>L3.</strong>   A cenotaph is a <strong>malformed runestone</strong>—one containing unrecognized even tags, invalid varints, out-of-range outputs, or other errors.  All runes entering the transaction are <strong>burned</strong> (permanently destroyed).  This ensures old clients never silently misroute runes when the protocol evolves.</p>
+<p><strong>L4.</strong>   As <strong>modified base-26 integers</strong>: A = 0, B = 1, …, Z = 25, AA = 26, AB = 27, and so on.  The 128-bit encoding allows names up to 26 characters.</p>
+<p><strong>L5.</strong>   Block <strong>840,</strong>000 (April 20, 2024)—the same block as Bitcoin's fourth halving.</p>
+<p><strong>H1.</strong>   <span class="math" title="300 = 256 + 44 = 2 × 128 + 44">300 = 256 + 44 = 2 × 128 + 44</span>.</p>
+<p>LEB128 encoding: take 7 bits at a time from the least significant end.</p>
+<ul>
+<li><span class="math" title="300  128 = 44">300  128 = 44</span> (binary: <code>0101100</code>). More bytes follow, so set bit 7: <span class="math" title="44 + 128 = 172 = <code>0xac</code>">44 + 128 = 172 = <code>0xac</code></span>.</li>
+<li><span class="math" title="300  128 = 2">300  128 = 2</span> (binary: <code>0000010</code>). Last byte, so bit 7 stays clear: <span class="math" title="2 = <code>0x02</code>">2 = <code>0x02</code></span>.</li>
+</ul>
+<p>Result: <code>ac 02</code>.</p>
+<p><strong>H2.</strong>   Divisibility 3 means three decimal places.  <span class="math" title="12,345">12,345</span> atomic units <span class="math" title="= 12,345 / 10^3 = 12.345">= 12,345 / 10^3 = 12.345</span>.  With symbol #: displayed as <strong>12.345 #</strong>.</p>
+<p><strong>H3.</strong>   Inscription #0 paid <span class="math" title=""></span>1 sat/vB (322 sats for 322 vB, block 767,430, December 2022).  The rune specimen paid <span class="math" title=""></span>3,600,000 sat/vB (6.732 BTC for 187 vB, block 840,000, April 2024).  The difference is <strong>not</strong> a protocol cost—it reflects the extreme competition for inclusion in block 840,000, which simultaneously activated the Runes protocol and the fourth halving.  Both events attracted massive demand for block space.  Normal rune transactions pay market feerates comparable to any other Bitcoin transaction.</p>
+<p>=800 <strong>P1.</strong>   Runestone payloads are small (<span class="math" title="<"><</span>80 bytes for typical operations), so the 4<span class="math" title="×">×</span> weight penalty of non-witness data is modest in absolute terms (<span class="math" title="<"><</span>320 WU).  Using <code>OP_RETURN</code> makes the protocol message visible in the transaction's output list without parsing witness data—simpler for indexers and light clients.  Inscriptions use the witness because their payloads are <em>large</em> (images, media), where the 4<span class="math" title="×">×</span> discount matters enormously.  Runes are optimized for <em>compact protocol messages</em>; inscriptions are optimized for <em>bulk data storage</em>.</p>
+<p><strong>P2.</strong>   "Returning to sender" requires knowing which input owns which runes—a complex, potentially ambiguous operation.  A default fallback would create situations where old clients <em>think</em> runes went to one place while new clients know they went to another, breaking consensus on rune state.  Burning is <strong>unambiguous</strong>: all parties agree the runes are destroyed.  This creates a strong incentive for users to keep software updated (protecting their runes) while ensuring the protocol can safely evolve by adding new even tags.  The harshness of the penalty is the mechanism's strength—it eliminates ambiguity entirely.</p>
+<p><strong>P3.</strong>   Without a commitment requirement, an attacker could observe a pending etching transaction in the mempool, extract the desired rune name, and submit a competing etching at higher feerate to claim the name first (front-running).  The six-confirmation tapscript commitment means the name must be committed to a confirmed UTXO <em>before</em> the etching transaction appears.  Six confirmations (<span class="math" title=""></span>60 minutes) make it impractical to front-run because the commitment must be buried deep enough that reorganizing it out would require significant hashrate.</p>
+<p><strong>C1.</strong>   Chapter 15's <code>OP_RETURN</code> is raw data embedding—arbitrary bytes with no structure beyond what the application imposes.  Runes adds the <code>OP_13</code> prefix as a protocol discriminator, LEB128 encoding for compact 128-bit integer representation, and a defined tag/value schema that gives the data <em>semantics</em> (etching, minting, transferring).  This transforms <code>OP_RETURN</code> from a "write arbitrary bytes" mechanism into a <em>structured protocol layer</em> with versioning (even/odd tag parity) and error handling (cenotaphs).</p>
+<p><strong>C2.</strong>   Rune mint (P2TR 1-in-2-out with 40-byte runestone):</p>
+<ul>
+<li>Non-witness (stripped): version(4) + vin(1) + txid(32) + vout(4) + scriptsig(1) + nseq(4) + vout(1) + out0[value(8)+spk(34)] + out1[value(8)+scriptPubKey(44)] + locktime(4) <span class="math" title="= 146">= 146</span> B.</li>
+<li>Witness + overhead: marker/flag(2) + item_count(1) + varint(1) + sig(64) <span class="math" title="= 68">= 68</span> B.  Total <span class="math" title="= 214">= 214</span> B.</li>
+<li>Weight: <span class="math" title="146 × 3 + 214 = 438 + 214 = 652">146 × 3 + 214 = 438 + 214 = 652</span> WU (<span class="math" title="≈">≈</span>163 vB).</li>
+</ul>
+<p>Minimal inscription with 40 bytes of content:</p>
+<ul>
+<li>Non-witness: <span class="math" title=""></span>82 bytes (same as Chapter 19 specimen structure).</li>
+<li>Witness: sig(64) + tapscript(<span class="math" title=""></span>90 bytes: pubkey + checksig + envelope with 40 bytes) + control(33) + overhead <span class="math" title="≈">≈</span> 191 bytes.</li>
+<li>Weight: <span class="math" title="82 × 4 + (82 + 191 + 2) = 328 + 275 = 603">82 × 4 + (82 + 191 + 2) = 328 + 275 = 603</span> WU (<span class="math" title="≈">≈</span>151 vB).</li>
+</ul>
+<p>The inscription is slightly lighter (<span class="math" title=""></span>151 vB vs.\ <span class="math" title=""></span>163 vB) because the 40-byte payload benefits from the witness discount.  For small payloads, the difference is modest.  As payload size grows, the witness discount favors inscriptions increasingly.</p>
+<p><strong>B1.</strong>   Lightning exploits <strong>P2WSH</strong> (funding output), <strong>multisig</strong> (2-of-2 control), <strong>timelocks</strong> (CSV, CLTV for revocation and HTLC timeouts), and <strong>SegWit</strong> (malleability fix for the commitment chain).  Runes exploit <strong>OP_RETURN</strong> (protocol messages), <strong>Taproot script commitments</strong> (name front-running protection), and the <strong>output ordering</strong> rules of standard transactions.  Lightning builds a persistent off-chain state machine; Runes builds a token ledger.  Both are purely interpretive—no consensus changes required—but they interpret different transaction fields for different purposes.</p>
+<p>=600 <strong>B2.</strong>   Most runestone payloads are <span class="math" title="<"><</span>40 bytes for simple mints and transfers, so a 40-byte limit would still accommodate basic operations.  However, complex etchings with multiple fields (name, symbol, divisibility, terms, premine) can exceed 40 bytes, and transactions with many edicts certainly would.  The protocol could adapt by splitting operations across multiple transactions, but this would increase complexity and cost.  More critically, the 40-byte limit would constrain future protocol evolution by limiting the number of tag/value pairs per runestone.</p>
+  <div class="chapter-nav">
+    <a href="ch18.html">← Ch. 18</a>
+    <a href="appA.html">Appendix A →</a>
+  </div>
+</div>
+<footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
+  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+</footer>
+<script src="tools/specimen-hex.js"></script>
+</body>
+</html>
