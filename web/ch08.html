@@ -4,70 +4,96 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ch. 8: Segregated Witness — Every Byte Tells a Story</title>
+<meta name="description" content="SegWit separates signatures from the txid, fixing malleability and enabling the witness discount. <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>/143/144 explained.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 8: Segregated Witness">
+<meta property="og:description" content="SegWit separates signatures from the txid, fixing malleability and enabling the witness discount. <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>/143/144 explained.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch08.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 8: Segregated Witness">
+<meta name="twitter:description" content="SegWit separates signatures from the txid, fixing malleability and enabling the witness discount. <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>/143/144 explained.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit" class="active">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit" class="active">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part III · The SegWit Revolution</span>
-  <h1>Segregated Witness</h1>
-<div class="epigraph">"This BIP defines a new structure called a )
-    text = text.replace("'", witness' that is committed to blocks separately from the transaction merkle tree."<span class="source">—BIP 141, Eric Lombrozo, Johnson Lau, Pieter Wuille</span></div>
-<p class="lettrine">On August 24, 2017, at 01:57 UTC, Bitcoin miner BTCC Pool mined block 481,824—the block at which Segregated Witness activated.  Among its transactions was one that carried, in an OP_RETURN output, a message for posterity:</p>
-<p style="text-align:center"><code>BIP141  o/ Hello SegWit :-) keep it strong! LLAP Bitcoin</code></p>
-<p>That transaction—our specimen for this chapter—was the first SegWit transaction ever confirmed on the Bitcoin network.  It marked the most significant upgrade to Bitcoin's transaction format since the genesis block: the separation of witness data from the transaction structure that the witness authenticates.</p>
+ <span class="chapter-label">Part III · The SegWit Revolution</span>
+ <span class="chapter-number">Chapter 8</span>
+ <h1>Segregated Witness</h1>
+<div class="epigraph">"This BIP defines a new structure called a 'witness' that is committed to blocks separately from the transaction merkle tree."<span class="source">—<a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>, Segregated Witness</span></div>
+<p class="lettrine">On August 24, 2017, at 01:57 UTC, Bitcoin miner BTCC Pool mined block 481,824—the block at which Segregated Witness activated. Among its transactions was one that carried, in an OP_RETURN output, a message for posterity:</p>
+<p style="text-align:center"><code>BIP141 o/ Hello SegWit :-) keep it strong! LLAP Bitcoin</code></p>
+<p>That transaction—our specimen for this chapter—was the first SegWit transaction ever confirmed on the Bitcoin network. It marked the most significant upgrade to Bitcoin's transaction format since the genesis block: the separation of witness data from the transaction structure that the witness authenticates.</p>
 <h2 id="the-malleability-problem"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.1</span>The Malleability Problem</h2>
 <p>To understand why SegWit was necessary, we must understand what it fixed.</p>
-<p>In pre-SegWit transactions, the scriptSig (unlocking script) is part of the serialized transaction data that gets hashed to produce the txid.  But the scriptSig contains the <em>signature</em>—and ECDSA signatures have a property that makes this dangerous: for any valid signature <span class="math" title="(r, s)">(r, s)</span>, the pair <span class="math" title="(r, n - s)">(r, n - s)</span> is also valid (where <span class="math" title="n">n</span> is the curve order).  A DER-encoded signature can also be padded or reformatted in ways that change the bytes without changing the mathematical validity.</p>
+<p>In pre-SegWit transactions, the scriptSig (unlocking script) is part of the serialized transaction data that gets hashed to produce the txid. But the scriptSig contains the <em>signature</em>—and ECDSA signatures have a property that makes this dangerous: for any valid signature \((r, s)\), the pair \((r, n - s)\) is also valid (where \(n\) is the curve order). A DER-encoded signature can also be padded or reformatted in ways that change the bytes without changing the mathematical validity.</p>
 <p>This means a third party—a miner, a relay node, anyone who sees the transaction before it is confirmed—can modify the scriptSig, producing a valid transaction with a <em>different txid</em>.</p>
 <div class="box warning">
 <div class="box-title">Third-Party Transaction Malleability</div>
-<p>Pre-SegWit, anyone could take a valid unconfirmed transaction, modify its scriptSig encoding (without invalidating the signature), recompute the txid, and rebroadcast it.  Both the original and the mutated version are valid—only one can be confirmed, but the sender cannot predict which one.  The sender's expected txid may never appear in the blockchain, even though the payment went through.</p>
+<p>Pre-SegWit, anyone could take a valid unconfirmed transaction, modify its scriptSig encoding (without invalidating the signature), recompute the txid, and rebroadcast it. Both the original and the mutated version are valid—only one can be confirmed, but the sender cannot predict which one. The sender's expected txid may never appear in the blockchain, even though the payment went through.</p>
 </div>
-<p>This was not merely a theoretical concern.  Transaction malleability:</p>
+<p>This was not merely a theoretical concern. Transaction malleability:</p>
 <ul>
 <li>Broke <strong>transaction chains</strong>: if transaction B spends from transaction A by referencing A's txid, and A's txid changes, B becomes invalid.</li>
 <li>Made <strong>payment channels</strong> unreliable: Lightning Network requires chains of pre-signed transactions with stable txids.</li>
 <li>Complicated <strong>wallet accounting</strong>: software that tracked payments by txid could not reconcile with the blockchain.</li>
 </ul>
 <div class="box history">
-<div class="box-title">Mt.\ Gox and Malleability</div>
-<p>In February 2014, the Mt.\ Gox exchange cited transaction malleability as a factor in the loss of approximately 850,000 BTC.  The precise role of malleability in the collapse remains debated—internal fraud appears to have been the primary cause—but the incident focused the Bitcoin community's attention on the malleability problem and accelerated the search for a solution.</p>
+<div class="box-title">Mt. Gox and Malleability</div>
+<p>In February 2014, the Mt. Gox exchange cited transaction malleability as a factor in the loss of approximately 850,000 BTC. The precise role of malleability in the collapse remains debated—internal fraud appears to have been the primary cause—but the incident focused the Bitcoin community's attention on the malleability problem and accelerated the search for a solution.</p>
 </div>
 <h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.2</span>The Specimen</h2>
-<p>Our specimen is the first SegWit transaction ever confirmed on Bitcoin, from block 481,824 (August 24, 2017).  It is a P2SH-P2WPKH transaction—a SegWit spend wrapped in a P2SH shell for backward compatibility (explored in Chapter 11).</p>
+<p>Our specimen is the first SegWit transaction ever confirmed on Bitcoin, from block 481,824 (August 24, 2017). It is a P2SH-P2WPKH transaction—a SegWit spend wrapped in a P2SH shell for backward compatibility (explored in Chapter 11).</p>
 <div class="specimen-hex" data-specimen="segwit_481k"></div>
 <p>Txid:</p>
 <p><code>8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c</code><sup class="footnote-ref"><a href="https://mempool.space/tx/8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c.">†</a></sup></p>
-<p>This 302-byte transaction introduced a new element to Bitcoin's serialization: the two bytes <code class="hex-inline"><code>00 01</code></code> between the version and the input count—the <strong>marker</strong> and <strong>flag</strong>—and the violet witness data between the outputs and the locktime.  These are the hallmarks of a SegWit transaction.</p>
+<p>This 302-byte transaction introduced a new element to Bitcoin's serialization: the two bytes <code class="hex-inline"><code>00 01</code></code> between the version and the input count—the <strong>marker</strong> and <strong>flag</strong>—and the violet witness data between the outputs and the locktime. These are the hallmarks of a SegWit transaction.</p>
 <h2 id="the-new-serialization-format"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.3</span>The New Serialization Format</h2>
 <p>Pre-SegWit, a transaction was serialized as:</p>
-<p>\[</p>
 <p><code>[version][inputs][outputs][locktime]</code></p>
-<p>\]</p>
 <p>SegWit transactions add three new elements:</p>
-<p>\[</p>
 <p><code>[version]</code> <code class="hex-inline"><code>[marker][flag]</code></code> <code>[inputs][outputs]</code> <code class="hex-inline"><code>[witness]</code></code> <code>[locktime]</code></p>
-<p>\]</p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.3.1</span>Marker and Flag</h3>
-<p>The <strong>marker</strong> byte (<code>0x00</code>) and <strong>flag</strong> byte (<code>0x01</code>) appear immediately after the version field.  Together they signal that this transaction contains witness data.</p>
+<p>The <strong>marker</strong> byte (<code>0x00</code>) and <strong>flag</strong> byte (<code>0x01</code>) appear immediately after the version field. Together they signal that this transaction contains witness data.</p>
 <div class="box insight">
-<p>In a pre-SegWit transaction, the byte after the version is the input count (a varint).  A zero input count (<code>0x00</code>) is invalid in legacy transactions—no transaction can have zero inputs.  SegWit exploits this: when a parser encounters <code>0x00</code> as the "input count," it recognizes this as the SegWit marker and reads the next byte as the flag.  This design ensures that SegWit transactions are unambiguously distinguishable from legacy ones without any protocol negotiation.</p>
+<p>In a pre-SegWit transaction, the byte after the version is the input count (a varint). A zero input count (<code>0x00</code>) is invalid in legacy transactions—no transaction can have zero inputs. SegWit exploits this: when a parser encounters <code>0x00</code> as the "input count," it recognizes this as the SegWit marker and reads the next byte as the flag. This design ensures that SegWit transactions are unambiguously distinguishable from legacy ones without any protocol negotiation.</p>
 </div>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.3.2</span>The Stripped Transaction</h3>
-<p>Old nodes that do not understand SegWit receive a <strong>stripped</strong> version of the transaction: the marker, flag, and witness fields are removed.  What remains is a valid legacy transaction:</p>
-<p>\[</p>
+<p>Old nodes that do not understand SegWit receive a <strong>stripped</strong> version of the transaction: the marker, flag, and witness fields are removed. What remains is a valid legacy transaction:</p>
 <p><code>[version][inputs][outputs][locktime]</code></p>
-<p>\]</p>
-<p>The stripped transaction has the same txid as the full SegWit transaction—because the txid is computed from the stripped form.  This backward compatibility was the key design insight that allowed SegWit to be deployed as a <em>soft fork</em>: old nodes accept SegWit transactions without understanding the witness.</p>
+<p>The stripped transaction has the same txid as the full SegWit transaction—because the txid is computed from the stripped form. This backward compatibility was the key design insight that allowed SegWit to be deployed as a <em>soft fork</em>: old nodes accept SegWit transactions without understanding the witness.</p>
 <h2 id="parsing-the-witness"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.4</span>Parsing the Witness</h2>
-<p>The witness field sits between the last output and the locktime.  It contains one <strong>witness stack</strong> per input, in the same order as the inputs.</p>
+<p>The witness field sits between the last output and the locktime. It contains one <strong>witness stack</strong> per input, in the same order as the inputs.</p>
 <p>For our specimen (one input), the witness structure is:</p>
 <div class="box parsebox">
 <div class="box-title">Witness Data — Input 0 (108 bytes)</div>
@@ -80,76 +106,80 @@
 <tr><td><code>021e… c74fb</code></td><td>Compressed public key</td><td>33 bytes</td></tr>
 </table>
 </div>
-<p>Total witness: <span class="math" title="1 + 1 + 72 + 1 + 33 = 108">1 + 1 + 72 + 1 + 33 = 108</span> bytes.  In a pre-SegWit P2PKH transaction, these 105 bytes of signature and public key would sit inside the scriptSig.  SegWit moves them to the witness, <em>outside</em> the data that determines the txid.</p>
+<p>Total witness: \(1 + 1 + 72 + 1 + 33 = 108\) bytes. In a pre-SegWit P2PKH transaction, these 105 bytes of signature and public key would sit inside the scriptSig. SegWit moves them to the witness, <em>outside</em> the data that determines the txid.</p>
 <div class="box insight">
 <div class="box-title">Per-Input Witness Stacks</div>
-<p>Every input in a SegWit transaction has its own witness stack, even if it is empty.  A transaction with three inputs has three witness stacks.  A legacy (non-SegWit) input has a witness stack with zero items: just the byte <code>00</code>.  This structure ensures that the witness field is always parseable regardless of input types.</p>
+<p>Every input in a SegWit transaction has its own witness stack, even if it is empty. A transaction with three inputs has three witness stacks. A legacy (non-SegWit) input has a witness stack with zero items: just the byte <code>00</code>. This structure ensures that the witness field is always parseable regardless of input types.</p>
 </div>
 <h2 id="txid-vs-wtxid"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.5</span>txid vs wtxid</h2>
 <p>SegWit introduced a second transaction identifier:</p>
-<p><strong>Identifier</strong> | <strong>Computed From</strong> | <strong>Purpose</strong></p>
-<p><strong>txid</strong> | Stripped transaction (no marker, flag, witness) | Backward-compatible identifier</p>
-<p><strong>wtxid</strong> | Full serialized transaction (including witness) | Witness commitment in blocks</p>
-<p>The <strong>txid</strong> is computed by double-SHA-256 hashing the stripped transaction—the same data that old nodes see.  Modifying the witness (e.g., re-encoding a signature) does not change the txid.  This is the malleability fix: the signature is no longer part of the txid preimage.</p>
-<p>The <strong>wtxid</strong> hashes the full serialized transaction, including witness data.  It is used in the <em>witness commitment</em>—a hash tree embedded in the coinbase transaction of each block—ensuring that miners commit to the exact witness data.</p>
+<table>
+<tr><th>Identifier</th><th>Computed From</th><th>Purpose</th></tr>
+<tr><td><strong>txid</strong></td><td>Stripped transaction (no marker, flag, witness)</td><td>Backward-compatible identifier</td></tr>
+<tr><td><strong>wtxid</strong></td><td>Full serialized transaction (including witness)</td><td>Witness commitment in blocks</td></tr>
+</table>
+<p>The <strong>txid</strong> is computed by double-SHA-256 hashing the stripped transaction—the same data that old nodes see. Modifying the witness (e.g., re-encoding a signature) does not change the txid. This is the malleability fix: the signature is no longer part of the txid preimage.</p>
+<p>The <strong>wtxid</strong> hashes the full serialized transaction, including witness data. It is used in the <em>witness commitment</em>—a hash tree embedded in the coinbase transaction of each block—ensuring that miners commit to the exact witness data.</p>
 <div class="box warning">
 <div class="box-title">Malleability Is Not Eliminated</div>
-<p>SegWit eliminates <em>third-party</em> malleability—an observer cannot change the txid by modifying the witness.  But the transaction's <em>creator</em> can still produce a different signature (and therefore a different wtxid) before broadcasting.  SegWit does not, and cannot, prevent the signer from changing their own signature.</p>
+<p>SegWit eliminates <em>third-party</em> malleability—an observer cannot change the txid by modifying the witness. But the transaction's <em>creator</em> can still produce a different signature (and therefore a different wtxid) before broadcasting. SegWit does not, and cannot, prevent the signer from changing their own signature.</p>
 </div>
 <h2 id="weight-and-virtual-size"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.6</span>Weight and Virtual Size</h2>
 <p>SegWit replaced the simple "transaction size in bytes" with a more nuanced metric: <strong>weight</strong>.</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Weight Lab</div><iframe src="tools/weight-lab.html" title="Weight Lab" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.6.1</span>The Weight Formula</h3>
-<p>weight = stripped_size × 3 + total_size eq:weight</p>
+<p>weight = stripped_size × 3 + total_size</p>
 <p>where:</p>
 <ul>
 <li><code>stripped_size</code> = serialized size without marker, flag, and witness (in bytes)</li>
 <li><code>total_size</code> = full serialized size including all fields (in bytes)</li>
 </ul>
-<p>Equivalently, non-witness bytes count 4 weight units (WU) each, while witness bytes count 1 WU each.  The maximum block weight is 4,000,000 WU (replacing the old 1,000,000-byte block size limit).</p>
+<p>Equivalently, non-witness bytes count 4 weight units (WU) each, while witness bytes count 1 WU each. The maximum block weight is 4,000,000 WU (replacing the old 1,000,000-byte block size limit).</p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.6.2</span>Our Specimen's Weight</h3>
-<p><strong>Component</strong> | <strong>Value</strong></p>
-<p>Total size | 302 bytes</p>
-<p>Marker + flag | 2 bytes</p>
-<p>Witness data | 108 bytes</p>
-<p>Stripped size | <span class="math" title="302 - 2 - 108 = 192">302 - 2 - 108 = 192</span> bytes</p>
-<p>Weight | <span class="math" title="192 × 3 + 302 = 576 + 302 = 878">192 × 3 + 302 = 576 + 302 = 878</span> WU</p>
-<p>Virtual size (vsize) | <span class="math" title=" 878 / 4  = 220"> 878 / 4  = 220</span> vbytes</p>
+<table>
+<tr><th>Component</th><th>Value</th></tr>
+<tr><td>Total size</td><td>302 bytes</td></tr>
+<tr><td>Marker + flag</td><td>2 bytes</td></tr>
+<tr><td>Witness data</td><td>108 bytes</td></tr>
+<tr><td>Stripped size</td><td>\(302 - 2 - 108 = 192\) bytes</td></tr>
+<tr><td>Weight</td><td>\(192 \times 3 + 302 = 576 + 302 = 878\) WU</td></tr>
+<tr><td>Virtual size (vsize)</td><td>\(\lceil 878/4 \rceil = 220\) vbytes</td></tr>
+</table>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.6.3</span>Virtual Size</h3>
 <p><strong>Virtual size</strong> (vsize) converts weight back to a byte-like unit for fee estimation:</p>
-<p>\[</p>
-<p>vsize =  weight4</p>
-<p>\]</p>
-<p>Fee rates are quoted in sat/vbyte.  Our specimen paid <span class="math" title="189,000  220 ≈ 859">189,000  220 ≈ 859</span> sat/vbyte—an extraordinarily high fee rate, befitting the first SegWit transaction in history.</p>
+<p>\[ \text{vsize} = \left\lceil \frac{\text{weight}}{4} \right\rceil \]</p>
+<p>Fee rates are quoted in sat/vbyte. Our specimen paid \(189{,}000 \div 220 \approx 859\) sat/vbyte—an extraordinarily high fee rate, befitting the first SegWit transaction in history.</p>
 <h2 id="the-witness-discount"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.7</span>The Witness Discount</h2>
-<p>The 4:1 ratio between non-witness and witness weight units is not arbitrary.  It reflects a deliberate economic design.</p>
+<p>The 4:1 ratio between non-witness and witness weight units is not arbitrary. It reflects a deliberate economic design.</p>
 <div class="box insight">
 <div class="box-title">Why Discount the Witness?</div>
-<p>The UTXO set—the set of all unspent transaction outputs—must be held in memory by every full node.  It is the most expensive data structure in Bitcoin.  Non-witness data (outputs, scriptPubKeys) contributes to the UTXO set.  Witness data (signatures, public keys) does <em>not</em>—it is validated once and can be pruned.</p>
-<p>By making witness data 4<span class="math" title="×">×</span> cheaper in weight, SegWit incentivizes transaction structures that minimize UTXO-set growth.  Signatures, which are large and can be discarded after validation, cost less.  Outputs, which persist in every node's memory, cost more.</p>
+<p>The UTXO set—the set of all unspent transaction outputs—must be held in memory by every full node. It is the most expensive data structure in Bitcoin. Non-witness data (outputs, scriptPubKeys) contributes to the UTXO set. Witness data (signatures, public keys) does <em>not</em>—it is validated once and can be pruned.</p>
+<p>By making witness data 4\(\times\) cheaper in weight, SegWit incentivizes transaction structures that minimize UTXO-set growth. Signatures, which are large and can be discarded after validation, cost less. Outputs, which persist in every node's memory, cost more.</p>
 </div>
-<p>The practical impact is significant.  A P2PKH transaction's scriptSig contains approximately 107 bytes: a push opcode and 72-byte DER signature, plus a push opcode and 33-byte compressed public key.  A P2WPKH transaction moves the signature and public key to the witness, where they cost <span class="math" title="14">14</span> the weight.  For a standard 1-input, 2-output payment, this produces a fee savings of roughly 38%—the vsize drops from 226 to approximately 141 vbytes.</p>
-<h2 id="bip-141-143-and-144"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.8</span>BIP 141, 143, and 144</h2>
-<p>SegWit was specified across three BIPs,<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141, &quot;Segregated Witness (Consensus layer)&quot;; BIP 143, &quot;Transaction Signature Verification for Version 0 Witness Program&quot;; BIP 144, &quot;Segregated Witness (Peer Services).&quot;  All at https://github.com/bitcoin/bips/blob/master/.">†</a></sup> each addressing a different layer:</p>
-<p><strong>BIP</strong> | <strong>Layer</strong> | <strong>Purpose</strong></p>
-<p>141 | Consensus | Defines witness structure, weight formula, witness programs, and validation rules.  The core of SegWit.</p>
-<p>143 | Consensus | Defines a new transaction digest algorithm for signature verification.  Fixes quadratic hashing and enables efficient signing.</p>
-<p>144 | Peer Services | Defines how SegWit transactions are serialized on the network, including the marker/flag bytes and witness field.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.8.1</span>BIP 143: The New Digest</h3>
-<p>BIP 143 deserves special attention because it solved a second problem beyond malleability: <strong>quadratic hashing</strong>.  In pre-SegWit transactions, computing the signature hash required serializing the entire transaction for <em>each</em> input.  For a transaction with <span class="math" title="n">n</span> inputs, this produced <span class="math" title="O(n^2)">O(n^2)</span> hashing work—a denial-of-service vector for large transactions.</p>
-<p>BIP 143 introduced a new digest algorithm where each input's signature hash can be computed in <span class="math" title="O(n)">O(n)</span> time by precomputing shared components (hash of all prevouts, hash of all sequences, hash of all outputs).  These precomputed hashes are reused across inputs, eliminating the quadratic blowup.</p>
+<p>The practical impact is significant. A P2PKH transaction's scriptSig contains approximately 107 bytes: a push opcode and 72-byte DER signature, plus a push opcode and 33-byte compressed public key. A P2WPKH transaction moves the signature and public key to the witness, where they cost \(\frac{1}{4}\) the weight. For a standard 1-input, 2-output payment, this produces a fee savings of roughly 38%—the vsize drops from 226 to approximately 141 vbytes.</p>
+<h2 id="bip-141-143-and-144"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.8</span><a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>, 143, and 144</h2>
+<p>SegWit was specified across three BIPs,<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141, &quot;Segregated Witness (Consensus layer)&quot;; BIP 143, &quot;Transaction Signature Verification for Version 0 Witness Program&quot;; BIP 144, &quot;Segregated Witness (Peer Services).&quot; All at https://github.com/bitcoin/bips/blob/master/.">†</a></sup> each addressing a different layer:</p>
+<table>
+<tr><th>BIP</th><th>Layer</th><th>Purpose</th></tr>
+<tr><td>141</td><td>Consensus</td><td>Defines witness structure, weight formula, witness programs, and validation rules. The core of SegWit.</td></tr>
+<tr><td>143</td><td>Consensus</td><td>Defines a new transaction digest algorithm for signature verification. Fixes quadratic hashing and enables efficient signing.</td></tr>
+<tr><td>144</td><td>Peer Services</td><td>Defines how SegWit transactions are serialized on the network, including the marker/flag bytes and witness field.</td></tr>
+</table>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.8.1</span><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a>: The New Digest</h3>
+<p><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> deserves special attention because it solved a second problem beyond malleability: <strong>quadratic hashing</strong>. In pre-SegWit transactions, computing the signature hash required serializing the entire transaction for <em>each</em> input. For a transaction with \(n\) inputs, this produced \(O(n^2)\) hashing work—a denial-of-service vector for large transactions.</p>
+<p><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> introduced a new digest algorithm where each input's signature hash can be computed in \(O(n)\) time by precomputing shared components (hash of all prevouts, hash of all sequences, hash of all outputs). These precomputed hashes are reused across inputs, eliminating the quadratic blowup.</p>
 <h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.9</span>What We Learned</h2>
 <ul>
-<li><strong>Transaction malleability</strong> allowed third parties to change a transaction's txid by modifying the scriptSig encoding.  This broke transaction chains, payment channels, and wallet tracking.</li>
+<li><strong>Transaction malleability</strong> allowed third parties to change a transaction's txid by modifying the scriptSig encoding. This broke transaction chains, payment channels, and wallet tracking.</li>
 <li>SegWit fixes malleability by moving signatures to the <strong>witness field</strong>, which is excluded from the txid computation.</li>
-<li>The <strong>marker</strong> (<code>0x00</code>) and <strong>flag</strong> (<code>0x01</code>) bytes signal SegWit serialization.  Old nodes receive a <strong>stripped</strong> transaction without these fields.</li>
-<li><strong>Weight</strong> replaces raw size: non-witness bytes cost 4 WU, witness bytes cost 1 WU.  The block weight limit is 4,000,000 WU.</li>
-<li><strong>Virtual size</strong> (vsize <span class="math" title="= ">= </span>weight<span class="math" title="/4">/4</span>) normalizes weight for fee estimation.</li>
+<li>The <strong>marker</strong> (<code>0x00</code>) and <strong>flag</strong> (<code>0x01</code>) bytes signal SegWit serialization. Old nodes receive a <strong>stripped</strong> transaction without these fields.</li>
+<li><strong>Weight</strong> replaces raw size: non-witness bytes cost 4 WU, witness bytes cost 1 WU. The block weight limit is 4,000,000 WU.</li>
+<li><strong>Virtual size</strong> (vsize \(=\)weight\(/4\)) normalizes weight for fee estimation.</li>
 <li><strong>txid</strong> is computed from the stripped transaction (malleability-resistant); <strong>wtxid</strong> includes the witness and is committed in each block's coinbase.</li>
-<li>BIP 143 introduced a new signature digest that fixes <strong>quadratic hashing</strong>, reducing signature computation from <span class="math" title="O(n^2)">O(n^2)</span> to <span class="math" title="O(n)">O(n)</span>.</li>
+<li><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> introduced a new signature digest that fixes <strong>quadratic hashing</strong>, reducing signature computation from \(O(n^2)\) to \(O(n)\).</li>
 </ul>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">8.9.1</span>Looking Ahead</h3>
-<p>This chapter introduced SegWit's format and economics.  The next three chapters examine the transaction types it enables.  Chapter 9 covers P2WPKH—native SegWit for single-key payments, with empty scriptSigs and bech32 addresses.  Chapter 10 presents P2WSH—SegWit's replacement for P2SH, with larger script limits and witness-discounted multisig.  Chapter 11 explores the backward-compatible wrappers (P2SH-P2WPKH and P2SH-P2WSH) that our specimen uses—the bridge between the legacy and SegWit worlds.</p>
-<p>*Exercises</p>
+<p>This chapter introduced SegWit's format and economics. The next three chapters examine the transaction types it enables. Chapter 9 covers P2WPKH—native SegWit for single-key payments, with empty scriptSigs and bech32 addresses. Chapter 10 presents P2WSH—SegWit's replacement for P2SH, with larger script limits and witness-discounted multisig. Chapter 11 explores the backward-compatible wrappers (P2SH-P2WPKH and P2SH-P2WSH) that our specimen uses—the bridge between the legacy and SegWit worlds.</p>
+<p>Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
 <li>What two bytes immediately follow the version in a SegWit transaction?</li>
@@ -160,89 +190,89 @@
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>From our specimen's hex, compute the stripped size by identifying and removing the marker, flag, and witness bytes.  Verify the weight matches 878 WU.</li>
-<li>Decode the OP_RETURN message in Output 1.  What does "LLAP" stand for?</li>
-<li>A legacy P2PKH transaction (1 input, 2 P2PKH outputs) is 226 bytes.  Compute its weight and vsize.  Then compute the same for a P2WPKH transaction of the same payment (1 input, 2 P2WPKH outputs): 223 bytes total, 113 bytes stripped.  What is the fee savings?</li>
+<li>From our specimen's hex, compute the stripped size by identifying and removing the marker, flag, and witness bytes. Verify the weight matches 878 WU.</li>
+<li>Decode the OP_RETURN message in Output 1. What does "LLAP" stand for?</li>
+<li>A legacy P2PKH transaction (1 input, 2 P2PKH outputs) is 226 bytes. Compute its weight and vsize. Then compute the same for a P2WPKH transaction of the same payment (1 input, 2 P2WPKH outputs): 223 bytes total, 113 bytes stripped. What is the fee savings?</li>
 <li>Compute the fee rate of our specimen in sat/vbyte.</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why SegWit is a soft fork, not a hard fork.  What do old nodes see when they encounter a SegWit transaction?</li>
-<li>Why does BIP 143's new digest algorithm reduce signature computation from <span class="math" title="O(n^2)">O(n^2)</span> to <span class="math" title="O(n)">O(n)</span>?  What component is precomputed and shared across inputs?</li>
+<li>Explain why SegWit is a soft fork, not a hard fork. What do old nodes see when they encounter a SegWit transaction?</li>
+<li>Why does <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a>'s new digest algorithm reduce signature computation from \(O(n^2)\) to \(O(n)\)? What component is precomputed and shared across inputs?</li>
 <li>Prove that modifying the witness data of a confirmed transaction cannot change the txid.</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li>Lightning Network payment channels require stable txids for pre-signed commitment transactions.  Explain how SegWit enables trustless payment channels.</li>
+<li>Lightning Network payment channels require stable txids for pre-signed commitment transactions. Explain how SegWit enables trustless payment channels.</li>
 <li>Compare the weight of a 2-of-3 P2SH multisig spend (from Chapter 7's table: 254-byte scriptSig) with a hypothetical P2WSH equivalent where the signatures move to the witness.</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>Our specimen uses P2SH-P2WPKH (Chapter 11).  How would the transaction differ if it used native P2WPKH (Chapter 9)?</li>
-<li>Taproot (Chapter 12) replaces the witness version from 0 to 1.  What new capabilities does witness version 1 enable?</li>
+<li>Our specimen uses P2SH-P2WPKH (Chapter 11). How would the transaction differ if it used native P2WPKH (Chapter 9)?</li>
+<li>Taproot (Chapter 12) replaces the witness version from 0 to 1. What new capabilities does witness version 1 enable?</li>
 </ol>
-<p>*Solutions</p>
-<p><strong>L1.</strong>   The marker byte <code>0x00</code> and the flag byte <code>0x01</code>.</p>
-<p><strong>L2.</strong>   Because <code>0x00</code> as an input count is invalid in legacy transactions (no transaction can have zero inputs).  When a parser encounters <code>0x00</code> after the version, it unambiguously identifies the transaction as SegWit, without protocol negotiation.</p>
-<p><strong>L3.</strong>   4 WU.  Witness bytes cost 1 WU.</p>
-<p><strong>L4.</strong>   4,000,000 WU.  This replaced the legacy 1,000,000-byte block size limit.</p>
-<p><strong>L5.</strong>   The witness data (marker, flag, and per-input witness stacks).  The txid is computed from the stripped transaction (without these fields).</p>
-<p><strong>H1.</strong>   From the 302-byte hex:</p>
+<p>Solutions</p>
+<p><strong>L1.</strong> The marker byte <code>0x00</code> and the flag byte <code>0x01</code>.</p>
+<p><strong>L2.</strong> Because <code>0x00</code> as an input count is invalid in legacy transactions (no transaction can have zero inputs). When a parser encounters <code>0x00</code> after the version, it unambiguously identifies the transaction as SegWit, without protocol negotiation.</p>
+<p><strong>L3.</strong> 4 WU. Witness bytes cost 1 WU.</p>
+<p><strong>L4.</strong> 4,000,000 WU. This replaced the legacy 1,000,000-byte block size limit.</p>
+<p><strong>L5.</strong> The witness data (marker, flag, and per-input witness stacks). The txid is computed from the stripped transaction (without these fields).</p>
+<p><strong>H1.</strong> From the 302-byte hex:</p>
 <ul>
 <li>Marker + flag: 2 bytes (<code>00 01</code>).</li>
-<li>Witness: item count (<code>02</code>) + push 72 (<code>48</code>) + 72-byte sig + push 33 (<code>21</code>) + 33-byte pubkey <span class="math" title="= 1+1+72+1+33 = 108">= 1+1+72+1+33 = 108</span> bytes.</li>
-<li>Stripped: <span class="math" title="302 - 2 - 108 = 192">302 - 2 - 108 = 192</span> bytes.</li>
-<li>Weight: <span class="math" title="192 × 3 + 302 = 576 + 302 = 878">192 × 3 + 302 = 576 + 302 = 878</span> WU. <span class="math" title=""></span></li>
+<li>Witness: item count (<code>02</code>) + push 72 (<code>48</code>) + 72-byte sig + push 33 (<code>21</code>) + 33-byte pubkey \(= 1+1+72+1+33 = 108\) bytes.</li>
+<li>Stripped: \(302 - 2 - 108 = 192\) bytes.</li>
+<li>Weight: \(192 \times 3 + 302 = 576 + 302 = 878\) WU. </li>
 </ul>
-<p><strong>H2.</strong>   The OP_RETURN payload (<code>424950313431…</code>) decodes to ASCII:</p>
-<p><code>BIP141  o/ Hello SegWit :-) keep it strong! LLAP Bitcoin twitter.com/khs9ne</code></p>
+<p><strong>H2.</strong> The OP_RETURN payload (<code>424950313431…</code>) decodes to ASCII:</p>
+<p><code>BIP141 o/ Hello SegWit :-) keep it strong! LLAP Bitcoin twitter.com/khs9ne</code></p>
 <p>"LLAP" stands for <em>Live Long and Prosper</em>—the Vulcan salutation from Star Trek, popularized by Leonard Nimoy.</p>
-<p><strong>H3.</strong>   Legacy P2PKH (226 bytes, no witness):</p>
+<p><strong>H3.</strong> Legacy P2PKH (226 bytes, no witness):</p>
 <ul>
 <li>Stripped size = total size = 226 bytes (no witness).</li>
-<li>Weight: <span class="math" title="226 × 3 + 226 = 678 + 226 = 904">226 × 3 + 226 = 678 + 226 = 904</span> WU.  (Equivalently, <span class="math" title="226 × 4 = 904">226 × 4 = 904</span>.)</li>
-<li>vsize: <span class="math" title=" 904/4  = 226"> 904/4  = 226</span> vbytes.</li>
+<li>Weight: \(226 \times 3 + 226 = 678 + 226 = 904\) WU. (Equivalently, \(226 \times 4 = 904\).)</li>
+<li>vsize: \(\lceil 904/4 \rceil = 226\) vbytes.</li>
 </ul>
 <p>P2WPKH (223 bytes total, 113 bytes stripped):</p>
 <ul>
-<li>Stripped = total <span class="math" title="-">-</span> marker/flag <span class="math" title="-">-</span> witness <span class="math" title="= 223 - 2 - 108 = 113">= 223 - 2 - 108 = 113</span> bytes.</li>
-<li>Weight: <span class="math" title="113 × 3 + 223 = 339 + 223 = 562">113 × 3 + 223 = 339 + 223 = 562</span> WU.</li>
-<li>vsize: <span class="math" title=" 562/4  = 141"> 562/4  = 141</span> vbytes.</li>
+<li>Stripped = total \(-\) marker/flag \(-\) witness \(= 223 - 2 - 108 = 113\) bytes.</li>
+<li>Weight: \(113 \times 3 + 223 = 339 + 223 = 562\) WU.</li>
+<li>vsize: \(\lceil 562/4 \rceil = 141\) vbytes.</li>
 </ul>
-<p>Savings: <span class="math" title="226 - 141 = 85">226 - 141 = 85</span> vbytes, a <strong>37.6%</strong> reduction.  At the same sat/vbyte fee rate, P2WPKH costs roughly 38% less.</p>
-<p><strong>H4.</strong>   Fee: 189,000 sats.  vsize: 220 vbytes.  Fee rate: <span class="math" title="189,000  220 ≈ 859">189,000  220 ≈ 859</span> sat/vbyte.</p>
-<p><strong>P1.</strong>   SegWit is a soft fork because old nodes can validate SegWit transactions without understanding the witness.  A SegWit output's scriptPubKey (e.g., <code>OP_0 <20 bytes></code>) is valid under old rules as an "anyone-can-spend" script—it evaluates to TRUE because the version byte (<code>OP_0</code>) pushes a value and the witness program is a data push, leaving a truthy value on the stack.  Old nodes accept these transactions.  New nodes apply additional validation rules (checking the witness).  Since old nodes accept everything new nodes accept, no chain split occurs.  This is a soft fork: a tightening of the rules, not a loosening.</p>
-<p><strong>P2.</strong>   Pre-SegWit, signing input <span class="math" title="i">i</span> required serializing the <em>entire</em> transaction (all inputs and outputs) with modifications for input <span class="math" title="i">i</span>.  For <span class="math" title="n">n</span> inputs, this required <span class="math" title="n">n</span> full serializations, each <span class="math" title="O(n)">O(n)</span> in size, for a total of <span class="math" title="O(n^2)">O(n^2)</span> hashing work.</p>
-<p>BIP 143 precomputes three hashes that are <em>shared</em> across all inputs:</p>
+<p>Savings: \(226 - 141 = 85\) vbytes, a <strong>37.6%</strong> reduction. At the same sat/vbyte fee rate, P2WPKH costs roughly 38% less.</p>
+<p><strong>H4.</strong> Fee: 189,000 sats. vsize: 220 vbytes. Fee rate: \(189{,}000 \div 220 \approx 859\) sat/vbyte.</p>
+<p><strong>P1.</strong> SegWit is a soft fork because old nodes can validate SegWit transactions without understanding the witness. A SegWit output's scriptPubKey (e.g., <code>OP_0 <20 bytes></code>) is valid under old rules as an "anyone-can-spend" script—it evaluates to TRUE because the version byte (<code>OP_0</code>) pushes a value and the witness program is a data push, leaving a truthy value on the stack. Old nodes accept these transactions. New nodes apply additional validation rules (checking the witness). Since old nodes accept everything new nodes accept, no chain split occurs. This is a soft fork: a tightening of the rules, not a loosening.</p>
+<p><strong>P2.</strong> Pre-SegWit, signing input \(i\) required serializing the <em>entire</em> transaction (all inputs and outputs) with modifications for input \(i\). For \(n\) inputs, this required \(n\) full serializations, each \(O(n)\) in size, for a total of \(O(n^2)\) hashing work.</p>
+<p><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> precomputes three hashes that are <em>shared</em> across all inputs:</p>
 <ol>
 <li><code>hashPrevouts</code>: double-SHA-256 of all input outpoints (txid + vout).</li>
 <li><code>hashSequence</code>: double-SHA-256 of all input sequence numbers.</li>
 <li><code>hashOutputs</code>: double-SHA-256 of all outputs (value + scriptPubKey).</li>
 </ol>
-<p>These three hashes are computed once (each <span class="math" title="O(n)">O(n)</span>) and reused for every input.  Each input's signature hash then requires only <span class="math" title="O(1)">O(1)</span> additional work (combining the precomputed hashes with input-specific data).  Total: <span class="math" title="O(n) + n × O(1) = O(n)">O(n) + n × O(1) = O(n)</span>.</p>
-<p><strong>P3.</strong>   The txid is defined as the double-SHA-256 hash of the <em>stripped</em> transaction: version, inputs, outputs, and locktime.  The witness data is not part of this serialization.  Any modification to the witness (different signature encoding, different public key format) changes the witness bytes but not the stripped transaction.  Since SHA-256 is deterministic, the same stripped bytes always produce the same hash.  The txid is invariant under witness modifications. <span class="math" title=""></span></p>
-<p><strong>C1.</strong>   A Lightning payment channel is built on a 2-of-2 multisig funding transaction.  Before SegWit, the funding txid could be malleated by a third party, invalidating all pre-signed commitment transactions (which reference the funding txid).  With SegWit, the funding transaction's txid is immune to third-party modification (signatures are in the witness, excluded from the txid).  Commitment transactions that reference this txid remain valid regardless of witness modifications.  This stability is what makes trustless, pre-signed transaction chains possible.</p>
-<p><strong>C2.</strong>   P2SH 2-of-3 multisig (from Chapter 7):</p>
+<p>These three hashes are computed once (each \(O(n)\)) and reused for every input. Each input's signature hash then requires only \(O(1)\) additional work (combining the precomputed hashes with input-specific data). Total: \(O(n) + n \times O(1) = O(n)\).</p>
+<p><strong>P3.</strong> The txid is defined as the double-SHA-256 hash of the <em>stripped</em> transaction: version, inputs, outputs, and locktime. The witness data is not part of this serialization. Any modification to the witness (different signature encoding, different public key format) changes the witness bytes but not the stripped transaction. Since SHA-256 is deterministic, the same stripped bytes always produce the same hash. The txid is invariant under witness modifications. </p>
+<p><strong>C1.</strong> A Lightning payment channel is built on a 2-of-2 multisig funding transaction. Before SegWit, the funding txid could be malleated by a third party, invalidating all pre-signed commitment transactions (which reference the funding txid). With SegWit, the funding transaction's txid is immune to third-party modification (signatures are in the witness, excluded from the txid). Commitment transactions that reference this txid remain valid regardless of witness modifications. This stability is what makes trustless, pre-signed transaction chains possible.</p>
+<p><strong>C2.</strong> P2SH 2-of-3 multisig (from Chapter 7):</p>
 <ul>
-<li>scriptSig: 254 bytes (non-witness, costs 4 WU each) <span class="math" title="= 254 × 4 = 1,016">= 254 × 4 = 1,016</span> WU.</li>
-<li>scriptPubKey: 23 bytes <span class="math" title="× 4 = 92">× 4 = 92</span> WU.</li>
+<li>scriptSig: 254 bytes (non-witness, costs 4 WU each) \(= 254 \times 4 = 1,016\) WU.</li>
+<li>scriptPubKey: 23 bytes \(\times 4 = 92\) WU.</li>
 </ul>
 <p>P2WSH 2-of-3 equivalent:</p>
 <ul>
 <li>scriptSig: 0 bytes (empty in native SegWit).</li>
-<li>Witness: same 254 bytes of sigs + redeem script, but at 1 WU each <span class="math" title="= 254">= 254</span> WU.</li>
-<li>scriptPubKey: 34 bytes <span class="math" title="× 4 = 136">× 4 = 136</span> WU.</li>
+<li>Witness: same 254 bytes of sigs + redeem script, but at 1 WU each \(= 254\) WU.</li>
+<li>scriptPubKey: 34 bytes \(\times 4 = 136\) WU.</li>
 </ul>
-<p>The witness data alone saves <span class="math" title="1,016 - 254 = 762">1,016 - 254 = 762</span> WU, a <strong>75%</strong> reduction in the signature/script weight.</p>
-<p><strong>B1.</strong>   In native P2WPKH: (a) the scriptSig would be <em>empty</em> (0 bytes) instead of containing the 23-byte witness program push; (b) the prevout scriptPubKey would be <code>OP_0 <20-byte key hash></code> (22 bytes) instead of a P2SH script (<code>OP_HASH160 <20-byte script hash> OP_EQUAL</code>, 23 bytes); (c) the address would start with <code>bc1q</code> (bech32) instead of <code>3</code> (Base58Check).  The witness data (signature + pubkey) would be identical.</p>
-<p><strong>B2.</strong>   Witness version 1 (Taproot, BIP 341<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 341, &quot;Taproot: SegWit version 1 spending rules,&quot; https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki.">†</a></sup>) enables: (a) Schnorr signatures (64 bytes, no DER encoding, batch-verifiable); (b) x-only public keys (32 bytes, saving 1 byte per key); (c) key-path spending (a single signature validates against the output key, with no script revealed); (d) script-path spending via a Merkle tree of TapScripts, revealing only the executed script leaf.  Together, these allow complex spending conditions (multisig, timelocks, hash-locks) to be hidden behind a single public key that, in the common case, looks indistinguishable from a simple single-signature spend.</p>
-  <div class="chapter-nav">
-    <a href="ch07.html">← Ch. 7</a>
-    <a href="ch09.html">Ch. 9 →</a>
-  </div>
+<p>The witness data alone saves \(1,016 - 254 = 762\) WU, a <strong>75%</strong> reduction in the signature/script weight.</p>
+<p><strong>B1.</strong> In native P2WPKH: (a) the scriptSig would be <em>empty</em> (0 bytes) instead of containing the 23-byte witness program push; (b) the prevout scriptPubKey would be <code>OP_0 <20-byte key hash></code> (22 bytes) instead of a P2SH script (<code>OP_HASH160 <20-byte script hash> OP_EQUAL</code>, 23 bytes); (c) the address would start with <code>bc1q</code> (bech32) instead of <code>3</code> (Base58Check). The witness data (signature + pubkey) would be identical.</p>
+<p><strong>B2.</strong> Witness version 1 (Taproot, <a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 341, &quot;Taproot: SegWit version 1 spending rules,&quot; https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki.">†</a></sup>) enables: (a) Schnorr signatures (64 bytes, no DER encoding, batch-verifiable); (b) x-only public keys (32 bytes, saving 1 byte per key); (c) key-path spending (a single signature validates against the output key, with no script revealed); (d) script-path spending via a Merkle tree of TapScripts, revealing only the executed script leaf. Together, these allow complex spending conditions (multisig, timelocks, hash-locks) to be hidden behind a single public key that, in the common case, looks indistinguishable from a simple single-signature spend.</p>
+ <div class="chapter-nav">
+ <a href="ch07.html">← Ch. 7</a>
+ <a href="ch09.html">Ch. 9 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 <script src="tools/specimen-hex.js"></script>
 </body>

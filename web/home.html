@@ -6,7 +6,7 @@
 <title>Every Byte Tells a Story — A Complete Guide to Bitcoin Transaction Anatomy</title>
 <meta name="description" content="Interactive guide to Bitcoin transaction anatomy. Parse real blockchain transactions byte by byte with hoverable hex, Script VM, and 10 interactive tools.">
 <meta property="og:title" content="Every Byte Tells a Story — Bitcoin Transaction Anatomy">
-<meta property="og:description" content="Interactive web book: parse real Bitcoin transactions byte by byte. 19 chapters, 13 real blockchain specimens, 10 interactive tools.">
+<meta property="og:description" content="Interactive web book: parse real Bitcoin transactions byte by byte. 20 chapters, 13 real blockchain specimens, 10 interactive tools.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://txbook.magicinternetmath.com">
 <meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
@@ -141,7 +141,7 @@
   <div class="toc-desc">Satoshi → Hal Finney, 275 bytes parsed byte by byte. Version, inputs, outputs, locktime.</div>
   <div class="toc-chapter"><span class="toc-num">2</span><span class="toc-title"><a href="ch02.html">The Script Machine</a></span></div>
   <div class="toc-desc">Bitcoin's stack-based VM. Opcodes, evaluation model, Script as predicate.</div>
-  <div class="toc-chapter"><span class="toc-num">3</span><span class="toc-title"><a href="index.html">Hashing and Signing</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">3</span><span class="toc-title"><a href="ch03.html">Hashing and Signing</a></span></div>
   <div class="toc-desc">SHA-256d, sighash preimages, ECDSA, DER encoding, SIGHASH flags, ANYONECANPAY.</div>
 
   <div class="toc-part">Part II — The Classic Era (2009–2017)</div>
@@ -161,29 +161,31 @@
   <div class="toc-desc">bc1q addresses, empty scriptSig, Bech32 encoding.</div>
   <div class="toc-chapter"><span class="toc-num">10</span><span class="toc-title"><a href="ch10.html">P2WSH: SegWit Script Hash</a></span></div>
   <div class="toc-desc">Witness scripts, P2WSH multisig, the witness stack.</div>
+  <div class="toc-chapter"><span class="toc-num">11</span><span class="toc-title"><a href="ch11.html">Wrapped SegWit: The Backward-Compatible Bridge</a></span></div>
+  <div class="toc-desc">P2SH-P2WPKH and P2SH-P2WSH — backward compatibility for legacy wallets.</div>
 
   <div class="toc-part">Part IV — The Taproot Era (2021–present)</div>
-  <div class="toc-chapter"><span class="toc-num">11</span><span class="toc-title"><a href="ch11.html">Taproot: P2TR and Schnorr Signatures</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">12</span><span class="toc-title"><a href="ch12.html">Taproot: P2TR and Schnorr Signatures</a></span></div>
   <div class="toc-desc">BIP 340/341/342, 64-byte Schnorr sigs, x-only keys, key path spending.</div>
-  <div class="toc-chapter"><span class="toc-num">12</span><span class="toc-title"><a href="ch12.html">Tapscript: The Script Path</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">13</span><span class="toc-title"><a href="ch13.html">Tapscript: The Script Path</a></span></div>
   <div class="toc-desc">Merkle tree of scripts, control blocks, TapLeaf and TapBranch.</div>
 
   <div class="toc-part">Part V — Special Transactions</div>
-  <div class="toc-chapter"><span class="toc-num">13</span><span class="toc-title"><a href="ch13.html">The Coinbase Transaction</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">14</span><span class="toc-title"><a href="ch14.html">The Coinbase Transaction</a></span></div>
   <div class="toc-desc">Null input, block height, witness commitment, mining pool tags.</div>
-  <div class="toc-chapter"><span class="toc-num">14</span><span class="toc-title"><a href="ch14.html">OP_RETURN: Data on the Blockchain</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">15</span><span class="toc-title"><a href="ch15.html">OP_RETURN: Data on the Blockchain</a></span></div>
   <div class="toc-desc">Provably unspendable outputs, 80-byte data limit.</div>
-  <div class="toc-chapter"><span class="toc-num">15</span><span class="toc-title"><a href="ch15.html">Timelocks: Programming in Time</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">16</span><span class="toc-title"><a href="ch16.html">Timelocks: Programming in Time</a></span></div>
   <div class="toc-desc">nLockTime, CLTV, CSV, relative timelocks, HTLCs.</div>
-  <div class="toc-chapter"><span class="toc-num">16</span><span class="toc-title"><a href="ch16.html">RBF and CPFP: Fee Market</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">17</span><span class="toc-title"><a href="ch17.html">RBF and CPFP: Fee Market</a></span></div>
   <div class="toc-desc">Replace-by-fee, child-pays-for-parent, TRUC transactions, package relay.</div>
 
   <div class="toc-part">Part VI — Protocol Layer Transactions</div>
-  <div class="toc-chapter"><span class="toc-num">17</span><span class="toc-title"><a href="ch17.html">Lightning Network</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">18</span><span class="toc-title"><a href="ch18.html">Lightning Network</a></span></div>
   <div class="toc-desc">Funding, commitment, HTLC, cooperative close, force close, penalty.</div>
-  <div class="toc-chapter"><span class="toc-num">18</span><span class="toc-title"><a href="ch18.html">Ordinals and Inscriptions</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">19</span><span class="toc-title"><a href="ch19.html">Ordinals and Inscriptions</a></span></div>
   <div class="toc-desc">Ordinal theory, the envelope protocol, commit/reveal, inscription #0.</div>
-  <div class="toc-chapter"><span class="toc-num">19</span><span class="toc-title"><a href="ch19.html">Runes: Fungible Tokens</a></span></div>
+  <div class="toc-chapter"><span class="toc-num">20</span><span class="toc-title"><a href="ch20.html">Runes: Fungible Tokens</a></span></div>
   <div class="toc-desc">Runestones, LEB128, etching, minting, edicts, cenotaphs.</div>
 </div>
 

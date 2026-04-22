@@ -3,367 +3,679 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 12: Tapscript: The Script Path — Every Byte Tells a Story</title>
+<title>Ch. 12: Taproot: P2TR and Schnorr Signatures — Every Byte Tells a Story</title>
+<meta name="description" content="Taproot's key-path spend — Schnorr signatures, x-only public keys, TapTweaks, and Bech32m addresses.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 12: Taproot — P2TR and Schnorr Signatures">
+<meta property="og:description" content="Taproot's key-path spend — Schnorr signatures, x-only public keys, TapTweaks, and Bech32m addresses.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch12.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 12: Taproot — P2TR and Schnorr Signatures">
+<meta name="twitter:description" content="Taproot's key-path spend — Schnorr signatures, x-only public keys, TapTweaks, and Bech32m addresses.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript" class="active">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot" class="active">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part IV · The Taproot Era</span>
-  <h1>Tapscript: The Script Path</h1>
-<div class="epigraph">"Merkle branches let us only reveal the actually executed part of the script to the blockchain, as opposed to all possible ways a script can be executed."<span class="source">—BIP 341, Design</span></div>
-<p class="lettrine">In Chapter 12, we saw Taproot's elegant key path: a single Schnorr signature, verified against the output key, with no scripts revealed.  But the output key <span class="math" title="Q">Q</span> is more than it appears.  Recall that <span class="math" title="Q = P + tG">Q = P + tG</span>, where <span class="math" title="t = H(<code>"TapTweak"</code>, P_x \| c)">t = H(<code>"TapTweak"</code>, P_x \| c)</span> and <span class="math" title="c">c</span> is the Merkle root of a tree of scripts.  In the key path, that tree remained invisible—a silent promise of alternative spending conditions that were never needed. sloppypar</p>
-<p>This chapter explores what happens when the key path <em>isn't</em> available.  Perhaps one party has lost their key.  Perhaps a timelock has expired.  Perhaps the cooperative case failed and a fallback condition must be exercised.  In these situations, the spender reaches into the script tree and reveals exactly one branch—the <strong>script path</strong>—while every other branch remains hidden.</p>
-<p>Our specimen comes from the same historic block as Chapter 12: block 709,635, just three blocks after Taproot activation.  It contains two inputs spending from the same parent transaction—one via key path, one via script path—making it a perfect side-by-side comparison.  The script path input reveals a simple TapScript, a control block with a Merkle proof, and the internal key that was hidden during key path spending.</p>
-<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.1</span>The Specimen</h2>
-<p>Our specimen is from block 709,635 (November 14, 2021)—the same block as our Chapter 12 specimen.  It spends two P2TR outputs from the same parent transaction, one via key path and one via script path.</p>
-<div class="specimen-hex" data-specimen="tapscript_709k"></div>
-<p>Txid:<sup class="footnote-ref"><a href="https://mempool.space/tx/37777defed8717c581b4c0509329550e344bdc14ac38f71fc050096887e535c8" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/37777defed8717c581b4c0509329550e344bdc14ac38f71fc050096887e535c8.">†</a></sup></p>
-<p><code>37777defed8717c581b4c0509329550e344bdc14ac38f71fc050096887e535c8</code></p>
-<p><strong>Metric</strong> | <strong>Value</strong> | <strong>Notes</strong></p>
-<p>Total size | 358 B | Including witness</p>
-<p>Stripped size | 123 B | Without marker, flag, witness</p>
-<p>Weight | 727 WU | <span class="math" title="123 × 3 + 358">123 × 3 + 358</span></p>
-<p>vsize | 182 vB | <span class="math" title=" 727/4 "> 727/4 </span></p>
-<p>Fee | 18,200 sats | <span class="math" title="491,750 + 491,750 - 965,300">491,750 + 491,750 - 965,300</span></p>
-<p>Fee rate | 100.0 sat/vB | Clean round number</p>
-<div class="box insight">
-<p>Both inputs spend from vanity P2TR addresses whose bech32m encoding begins with <code>bc1ptapr00t</code>—literally spelling "taproot" in the address.  These were bruteforced by grinding key pairs until the bech32m encoding produced the desired prefix.  On Taproot's activation day, these vanity addresses served as a celebration and demonstration of the new address format.</p>
-</div>
-<h2 id="two-inputs-two-spending-paths"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.2</span>Two Inputs, Two Spending Paths</h2>
-<p>This transaction has two inputs, both spending from the same parent transaction but from different outputs (vout 0 and vout 1).  The critical difference is in their witnesses:</p>
-<p> | <strong>Input 0</strong> | <strong>Input 1</strong></p>
-<p>Spending path | Key path | <strong>Script path</strong></p>
-<p>Witness items | 1 | 3</p>
-<p>Witness data | 64-byte Schnorr sig | 64-byte sig + 34-byte TapScript + 65-byte control block</p>
-<p>Witness bytes | 66 | 167</p>
-<p>Input 0 is a key path spend—identical to Chapter 12.  The witness contains a single 64-byte Schnorr signature verified against the output key.  We parsed this pattern thoroughly in the previous chapter.</p>
-<p>Input 1 is a <strong>script path spend</strong>—the subject of this chapter.  Its witness contains <em>three</em> items, and parsing them will reveal the internal key, the Merkle proof, and the actual script being executed.</p>
-<div class="box insight">
-<div class="box-title">How Nodes Distinguish the Paths</div>
-<p>The spending path is determined entirely by the witness structure (BIP 341<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 341, &quot;Taproot: SegWit version 1 spending rules,&quot; https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki.">†</a></sup>):</p>
+ <span class="chapter-label">Part IV · The Taproot Era</span>
+ <span class="chapter-number">Chapter 12</span>
+ <h1>Taproot: P2TR and Schnorr Signatures</h1>
+<div class="epigraph">"This proposal aims to improve privacy, efficiency, and flexibility of Bitcoin's scripting capabilities without adding new security assumptions."<span class="source">—<a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a>, Pieter Wuille, Jonas Nick, Anthony Towns</span></div>
+<p class="lettrine">On November 14, 2021, at 05:15 UTC, F2Pool mined block 709,632—the block at which Taproot activated.<sup class="footnote-ref"><a href="https://mempool.space/block/0000000000000000000687bca986194dc2c1f949318629b44bb54ec0a94d8244" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Block 709,632 timestamp: November 14, 2021, 05:15:27 UTC. Viewable at https://mempool.space/block/0000000000000000000687bca986194dc2c1f949318629b44bb54ec0a94d8244.">†</a></sup> Three blocks later, a user named <code>@bitbug42</code> broadcast a transaction with an OP_RETURN message that captured the moment:</p>
+<p style="text-align:center"><code>I like Schnorr sigs and I cannot lie.</code></p>
+<p>That transaction—our specimen for this chapter—was one of the first Taproot spends ever confirmed. Its witness field contained something no Bitcoin transaction had ever carried before: a <strong>64-byte Schnorr signature</strong>. No DER encoding. No SIGHASH byte. No variable-length anything. Just 64 bytes of pure mathematical elegance: 32 bytes for \(R_x\) (the \(x\)-coordinate of the nonce point) and 32 bytes for \(s\) (the scalar).</p>
+<p>Taproot was specified across three BIPs:<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 340, &quot;Schnorr Signatures for secp256k1&quot;; BIP 341, &quot;Taproot: SegWit version 1 spending rules&quot;; BIP 342, &quot;Validation of Taproot Scripts.&quot; All at https://github.com/bitcoin/bips/blob/master/.">†</a></sup></p>
+<table>
+<tr><th>BIP</th><th>Scope</th><th>Purpose</th></tr>
+<tr><td><a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin);font-weight:700">340</a></td><td>Signatures</td><td>Schnorr signature scheme for secp256k1. Defines signing, verification, batch verification, and the tagged hash construction.</td></tr>
+<tr><td><a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin);font-weight:700">341</a></td><td>Spending rules</td><td>Taproot output structure: the output key, key path spending, script path spending, the control block, and TapTweak.</td></tr>
+<tr><td><a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin);font-weight:700">342</a></td><td>Script rules</td><td>TapScript: the modified Script rules for Taproot script-path execution, including new opcodes (<code>OP_CHECKSIGADD</code>) and revised limits.</td></tr>
+</table>
+<p>Together, they represent the most mathematically sophisticated upgrade in Bitcoin's history — and the most elegant. Where SegWit was engineering (reorganize the data structures), Taproot is cryptography (exploit the algebraic structure of elliptic curves to hide complexity behind simplicity).</p>
+<h2 id="why-taproot"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.1</span>Why Taproot Exists</h2>
+<p>Every output type before Taproot leaked information. A P2PKH output tells the world it's a single-key spend. A P2SH output reveals the full script when spent — multisig, timelock, hash-lock, whatever conditions were inside. A P2WSH output is the same: the witnessScript is exposed in the witness at spending time. Even if the <em>funding</em> output hides the script, the <em>spending</em> transaction reveals everything.</p>
+<p>Taproot asks: <strong>what if most spends didn't reveal anything at all?</strong></p>
+<p>The insight is that most complex scripts have a "happy path" — a condition that all parties agree on. A 2-of-3 multisig is often spent by the same two signers. A timelock contract usually resolves cooperatively before the timeout. A hash-lock contract gets claimed by the intended recipient. In all these cases, the parties could simply <em>agree</em> to sign a transaction together, and the complex script was never needed.</p>
+<p>Taproot encodes this insight into the output structure itself:</p>
 <ul>
-<li><strong>Key path</strong>: witness has exactly 1 element (64 or 65 bytes).  Treat it as a Schnorr signature against the output key.</li>
-<li><strong>Script path</strong>: witness has 2 or more elements.  The last element is the control block, the second-to-last is the TapScript, and all preceding elements are script inputs (e.g., signatures).</li>
+<li><strong>Key path</strong>: if all parties agree, they produce a single Schnorr signature. The transaction looks exactly like a single-signer spend — 64 bytes, one key, one signature. No script is revealed. No multisig is visible. No one can tell it was ever anything but a simple payment.</li>
+<li><strong>Script path</strong>: if the parties disagree or the happy path fails, the full script is revealed and executed — but only the specific branch that was used, not the branches that weren't. (Chapter 13 covers this.)</li>
 </ul>
-<p>No flag byte, no version field—just the element count.</p>
+<p>The key path is the default. The script path is the fallback. On-chain, both look like <code>OP_1 <32-byte key></code>. The complexity is hidden until it's needed — and if it's never needed, it's never revealed.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.1.1</span>Why Schnorr?</h3>
+<p>Taproot's key path requires a signature scheme with a property that ECDSA lacks: <strong>linearity</strong>. Schnorr signatures are linear — you can add public keys together and the resulting aggregate key has a valid aggregate signature:</p>
+<p style="text-align:center">\(\text{sig}(k_1 + k_2, m) = \text{sig}(k_1, m) + \text{sig}(k_2, m)\)</p>
+<p>This means a 2-of-2 multisig can be collapsed into a single key and a single signature (via MuSig2). A 3-of-3 can too. Any <em>n</em>-of-<em>n</em> arrangement produces one 64-byte signature on-chain, indistinguishable from a single signer. ECDSA cannot do this — its verification equation is nonlinear, so key aggregation doesn't work.</p>
+<p>Schnorr also eliminates DER encoding (the source of malleability in Chapter 3), produces fixed-size 64-byte signatures (instead of ECDSA's variable 71–73 bytes), and enables batch verification (validating many signatures faster than checking them individually).</p>
+<div class="box history">
+<div class="box-title">From Patent to Protocol</div>
+<p>Schnorr signatures were patented by Claus-Peter Schnorr in 1989. When Satoshi designed Bitcoin in 2008, the patent was still in force, so Bitcoin used ECDSA — an unpatented alternative. The Schnorr patent expired in 2008, but by then ECDSA was deeply embedded in Bitcoin's consensus rules. It took over a decade of research — Pieter Wuille, Jonas Nick, and Anthony Towns began formal work in 2018 — to design a Schnorr-based upgrade that was backward-compatible, safe against known attacks (like key cancellation in naïve aggregation), and achievable via soft fork. Taproot activated in November 2021, thirteen years after the patent expired.</p>
 </div>
-<h2 id="the-script-path-witness"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.3</span>The Script Path Witness</h2>
-<p>Input 1's witness contains three items:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.1.2</span>How the Three BIPs Fit Together</h3>
+<p>The three BIPs are layered, each building on the one below:</p>
+<ul>
+<li><strong><a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin)">BIP 340</a></strong> (foundation): defines the Schnorr signature scheme — how to sign, how to verify, the x-only public key convention, and the tagged hash construction. This is pure cryptography with no Bitcoin-specific rules.</li>
+<li><strong><a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)">BIP 341</a></strong> (structure): defines the Taproot output — the <code>OP_1 <32-byte key></code> format, the TapTweak that commits a script tree to the output key, the key path (verify a Schnorr signature against the tweaked key), and the script path (reveal the script and a control block to prove it was committed). This is the consensus layer.</li>
+<li><strong><a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)">BIP 342</a></strong> (execution): defines TapScript — the modified Script rules that apply when a Taproot script-path spend is executed. Replaces <code>OP_CHECKMULTISIG</code> with <code>OP_CHECKSIGADD</code>, removes the 10,000-byte script limit, and adds signature validation rules specific to Schnorr. This is Chapter 13.</li>
+</ul>
+<p>This chapter covers <a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin)" title="Study BIP 340 on Magic Internet Math">BIP 340</a> (Schnorr signatures, x-only keys) and <a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a> (key path spending, TapTweak). Chapter 13 covers <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a> (script path spending, TapScript).</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.2</span>The Specimen</h2>
+<p>Our specimen is one of the first Taproot spends ever confirmed, from block 709,635 (November 14, 2021)—just three blocks after activation.</p>
+<div class="specimen-hex" data-specimen="taproot_709k"></div>
+<p>Txid:<sup class="footnote-ref"><a href="https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036.">†</a></sup></p>
+<p><code>33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036</code></p>
+<table>
+<tr><th>Metric</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Total size</td><td>220 B</td><td>Including witness</td></tr>
+<tr><td>Stripped size</td><td>152 B</td><td>Without marker, flag, witness</td></tr>
+<tr><td>Weight</td><td>676 WU</td><td>\(152 \times 3 + 220\)</td></tr>
+<tr><td>vsize</td><td>169 vB</td><td>\(676/4\)</td></tr>
+<tr><td>Fee</td><td>21,250 sats</td><td>\(88,480 - 0 - 67,230\)</td></tr>
+<tr><td>Fee rate</td><td>125.7 sat/vB</td><td>Celebratory premium</td></tr>
+</table>
+<h2 id="parsing-the-transaction"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.3</span>Parsing the Transaction</h2>
+<p>The overall structure is identical to the SegWit transactions of Part III: version, marker, flag, inputs, outputs, witness, locktime. The revolution is in <em>what</em> sits in the witness and <em>how</em> the output is interpreted.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.3.1</span>Header and Input</h3>
 <div class="box parsebox">
-<div class="box-title">Witness for Input 1 (Script Path — 3 items)</div>
-<p><strong>Item count:</strong> <code class="hex-inline">03</code>    (3 items)<br> </p>
-<p><strong>Item 0 — Schnorr signature (64 bytes):</strong><br></p>
-<p><code class="hex-inline">7b 5d 61 4a 46 10 bf 91 96 77 57 91 fc c5 89 59</code><br></p>
-<p><code class="hex-inline">7c a0 66 dc d1 00 48 e0 04 cd 4c 73 41 bb 4b b9</code><br></p>
-<p><code class="hex-inline">0c ee 47 05 19 2f 3f 7d b5 24 e8 06 7a 52 22 c7</code><br></p>
-<p><code class="hex-inline">f0 9b af 29 ef 6b 80 5b 83 27 ec d1 e5 ab 83 ca</code><br> </p>
-<p><strong>Item 1 — TapScript (34 bytes):</strong><br></p>
-<p><code class="hex-inline">20 f5 b0 59 b9 a7 22 98 cc be ff f5 9d 9b 94 3f</code><br></p>
-<p><code class="hex-inline">7e 0f c9 1d 8a 3b 94 4a 95 e7 b6 39 0c c9 9e b5</code><br></p>
-<p><code class="hex-inline">f4 ac</code><br> </p>
-<p><strong>Item 2 — Control block (65 bytes):</strong><br></p>
-<p><code class="hex-inline">c0 d9 df df 0f e3 c8 3e 98 70 09 5d 67 ff f5 9a</code><br></p>
-<p><code class="hex-inline">80 56 da d2 8c 6d fb 94 4b b7 1c f6 4b 90 ac e9</code><br></p>
-<p><code class="hex-inline">a7 77 6b 22 a1 18 5f b2 dc 95 24 f6 b1 78 e2 69</code><br></p>
-<p><code class="hex-inline">31 89 bf 01 65 5d 7f 38 f0 43 92 36 68 dc 5a f4</code><br></p>
-<p><code class="hex-inline">5b</code></p>
+<table>
+<tr><th>Field</th><th>Hex (little-endian)</th><th>Value</th></tr>
+<tr><td>Version</td><td><code class="hex-inline">01000000</code></td><td>1</td></tr>
+<tr><td>Marker</td><td><code class="hex-inline">00</code></td><td>SegWit marker</td></tr>
+<tr><td>Flag</td><td><code class="hex-inline">01</code></td><td>SegWit flag</td></tr>
+<tr><td>Input count</td><td><code class="hex-inline">01</code></td><td>1 input</td></tr>
+<tr><td>Prev txid</td><td><code class="hex-inline">d1f1c1f8…054958</code></td><td>LE; reversed = <code>5849051c…</code></td></tr>
+<tr><td>Prev vout</td><td><code class="hex-inline">01000000</code></td><td>1</td></tr>
+<tr><td>ScriptSig length</td><td><code class="hex-inline">00</code></td><td>0 bytes (empty)</td></tr>
+<tr><td>Sequence</td><td><code class="hex-inline">fdffffff</code></td><td><code>0xfffffffd</code>: RBF-enabled</td></tr>
+</table>
 </div>
-<p>The three items are processed in reverse order during verification:</p>
-<ol>
-<li>The <strong>control block</strong> (last item) provides the internal key and Merkle proof to reconstruct the output key <span class="math" title="Q">Q</span>.</li>
-<li>The <strong>TapScript</strong> (second-to-last) is the script being executed.</li>
-<li>The <strong>signature</strong> (and any other preceding items) are the inputs to that script—pushed onto the stack before execution.</li>
-</ol>
-<h2 id="the-tapscript"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.4</span>The TapScript</h2>
-<p>The 34-byte TapScript is:</p>
+<p>As with all native SegWit spends, the scriptSig is empty. The spending proof lives entirely in the witness.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.3.2</span>Outputs</h3>
 <div class="box parsebox">
+<table>
+<tr><th>Field</th><th>Hex (little-endian)</th><th>Value</th></tr>
+<tr><td>Output count</td><td><code class="hex-inline">02</code></td><td>2 outputs</td></tr>
+<tr><td>Value</td><td><code class="hex-inline">0000000000000000</code></td><td>0 sats</td></tr>
+<tr><td>SPK length</td><td><code class="hex-inline">31</code></td><td>49 bytes</td></tr>
+<tr><td>scriptPubKey</td><td><code class="hex-inline">6a2f49206c…3432</code></td><td><code>OP_RETURN</code> + 47-byte message</td></tr>
+<tr><td>Value</td><td><code class="hex-inline">9e06010000000000</code></td><td>67,230 sats</td></tr>
+<tr><td>SPK length</td><td><code class="hex-inline">22</code></td><td>34 bytes</td></tr>
+<tr><td>scriptPubKey</td><td><code class="hex-inline">5120a37c…28f9</code></td><td>P2TR (<code>OP_1</code> + 32-byte key)</td></tr>
+<tr><td>Locktime</td><td><code class="hex-inline">ffd30a00</code></td><td>709,631 (anti-fee-sniping)</td></tr>
+</table>
+</div>
+<p>Output 0 is an OP_RETURN—a provably unspendable data carrier. The 47-byte payload decodes to ASCII: <code>I like Schnorr sigs and I cannot lie. @bitbug42</code>.</p>
+<p>Output 1 is a P2TR output. Its 34-byte scriptPubKey is the fingerprint we need to examine.</p>
+<h2 id="the-p2tr-scriptpubkey"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.4</span>The P2TR ScriptPubKey</h2>
+<p>Every P2TR scriptPubKey is exactly 34 bytes:</p>
+<div class="box parsebox">
+<div class="box-title">P2TR ScriptPubKey Template</div>
 <table>
 <tr><th><strong>Hex</strong></th><th><strong>Opcode</strong></th><th><strong>Meaning</strong></th></tr>
+<tr><td><code>51</code></td><td><code>OP_1</code></td><td>Witness version 1</td></tr>
 <tr><td><code>20</code></td><td><code>OP_PUSHBYTES_32</code></td><td>Push next 32 bytes</td></tr>
-<tr><td><code>f5b059b9…9eb5f4</code></td><td><em>x-only pubkey</em></td><td>32-byte public key</td></tr>
-<tr><td><code>ac</code></td><td><code>OP_CHECKSIG</code></td><td>Verify Schnorr signature</td></tr>
+<tr><td><code><32 bytes></code></td><td><em>output key</em></td><td>x-only public key \(Q\)</td></tr>
 </table>
 </div>
-<p>This is the simplest possible TapScript: push a public key, check a signature.  It is functionally identical to the P2PK scripts of Chapter 4—but with x-only keys and Schnorr signatures instead of uncompressed keys and ECDSA.</p>
-<p>Execution proceeds as follows: the 64-byte Schnorr signature (witness item 0) is on the stack.  The TapScript pushes the 32-byte public key, then <code>OP_CHECKSIG</code> pops both and verifies the Schnorr signature against the key.  If valid, <code>OP_TRUE</code> is pushed; the script succeeds.</p>
-<div class="box warning">
-<div class="box-title">OP_CHECKSIG in TapScript <span class="math" title="≠">≠</span> OP_CHECKSIG in Legacy</div>
-<p>Although both use the opcode <code>0xac</code>, <code>OP_CHECKSIG</code> behaves differently in TapScript (BIP 342<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 342, &quot;Validation of Taproot Scripts,&quot; https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki.">†</a></sup>):</p>
-<ul>
-<li>It verifies <strong>Schnorr</strong> signatures (BIP 340<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 340, &quot;Schnorr Signatures for secp256k1,&quot; https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki.">†</a></sup>), not ECDSA.</li>
-<li>It expects <strong>x-only</strong> public keys (32 bytes), not compressed (33 bytes).</li>
-<li>It uses the <strong>BIP 341 sighash</strong> algorithm, not legacy or BIP 143<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 143, &quot;Transaction Signature Verification for Version 0 Witness Program,&quot; https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki.">†</a></sup>.</li>
-<li>On failure, it pushes an empty byte array (not <code>OP_FALSE</code>), and a signature of length <span class="math" title="≠ 64">≠ 64</span> or <span class="math" title="65">65</span> is an <strong>immediate script failure</strong>, not a push of false.</li>
-</ul>
-</div>
-<h2 id="the-control-block"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.5</span>The Control Block</h2>
-<p>The 65-byte control block carries everything the verifier needs to reconstruct the output key from the TapScript:</p>
-<p><strong>Field</strong> | <strong>Size</strong> | <strong>Value</strong></p>
-<p>Leaf version + parity | 1 B | <code>c0</code></p>
-<p>Internal key <span class="math" title="P">P</span> | 32 B | <code>d9dfdf0f… ace9a7</code></p>
-<p>Merkle sibling hash | 32 B | <code>776b22a1…5af45b</code></p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.5.1</span>The First Byte: Leaf Version and Parity</h3>
-<p>The first byte <code>c0</code> encodes two pieces of information:</p>
-<ul>
-<li><strong>Leaf version</strong> (bits 1–7): <span class="math" title="<code>c0</code> &amp; <code>fe</code> = <code>c0</code> = 192"><code>c0</code> &amp; <code>fe</code> = <code>c0</code> = 192</span>.  This is the initial TapScript leaf version defined by BIP 342.  Future soft forks can introduce new leaf versions with different script semantics.</li>
-<li><strong>Output key parity</strong> (bit 0): <span class="math" title="<code>c0</code> &amp; <code>01</code> = 0"><code>c0</code> &amp; <code>01</code> = 0</span>.  The output key <span class="math" title="Q">Q</span> has an <strong>even</strong> <span class="math" title="y">y</span>-coordinate.  This bit is needed because the verifier must reconstruct <span class="math" title="Q">Q</span> from the internal key and tweak, and needs to know which square root to select.</li>
-</ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.5.2</span>The Internal Key</h3>
-<p>The next 32 bytes are the <strong>internal key</strong> <span class="math" title="P">P</span> (x-only):</p>
-<p style="text-align:center"><code>d9dfdf0f e3c83e98 70095d67 fff59a80 56dad28c 6dfb944b b71cf64b 90ace9a7</code></p>
-<p>This is the key that was <em>hidden</em> during key path spending.  In a key path spend (Input 0), the internal key is never revealed—only the tweaked output key <span class="math" title="Q">Q</span> appears.  In a script path spend, the internal key must be disclosed so the verifier can recompute the tweak and confirm that <span class="math" title="Q = P + tG">Q = P + tG</span>.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.5.3</span>The Merkle Proof</h3>
-<p>The remaining bytes are the <strong>Merkle proof</strong>: a sequence of 32-byte hashes, one per level of the tree.  Our specimen has exactly one hash:</p>
-<p style="text-align:center"><code>776b22a1 185fb2dc 9524f6b1 78e26931 89bf0165 5d7f38f0 43923668 dc5af45b</code></p>
-<p>This tells us the tree has <strong>two leaves</strong>—the TapScript we are executing and one sibling script.  The sibling script is <em>never revealed</em>.  We know only its hash, which is all we need to reconstruct the Merkle root.</p>
-<div class="box insight">
-<div class="box-title">Control Block Size = Tree Depth</div>
-<p>The control block is always <span class="math" title="33 + 32d">33 + 32d</span> bytes, where <span class="math" title="d">d</span> is the depth of the executed leaf in the Merkle tree.  For our specimen: <span class="math" title="33 + 32 × 1 = 65">33 + 32 × 1 = 65</span> bytes (depth 1, two-leaf tree).  A deeper tree with 8 leaves would have <span class="math" title="d = 3">d = 3</span> and a control block of <span class="math" title="33 + 96 = 129">33 + 96 = 129</span> bytes.  The maximum depth is 128 (BIP 341), giving a theoretical control block of <span class="math" title="33 + 4,096 = 4,129">33 + 4,096 = 4,129</span> bytes—but in practice, trees rarely exceed depth 4 or 5.</p>
-</div>
-<h2 id="building-the-merkle-tree"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6</span>Building the Merkle Tree</h2>
-<p>To verify the script path spend, the node must reconstruct the Merkle root from the TapScript and the Merkle proof, then verify that the output key <span class="math" title="Q">Q</span> commits to that root.  The construction uses two tagged hashes.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6.1</span>Step 1: TapLeaf Hash</h3>
-<p>Each leaf in the tree is hashed with the <code>TapLeaf</code> tag: \[ TapLeaf(s) = tagged_hash(<code>"TapLeaf"</code>,  v  \|  compact_size(|s|)  \|  s) \] where <span class="math" title="v">v</span> is the leaf version byte and <span class="math" title="s">s</span> is the TapScript.</p>
-<p>For our specimen:</p>
-<p>v = <code>c0</code> <br> s = <code>20f5b059… f4ac</code>    (34 bytes) <br> compact_size(34) = <code>22</code> <br> TapLeaf(s) = tagged_hash(<code>"TapLeaf"</code>,  <code>c0</code>  \|  <code>22</code>  \|  s)</p>
-<p>The resulting leaf hash is:</p>
-<p style="text-align:center"><code>36471a88 c27bfaba f3f6ffd3 84fc7981 6b595d23 48f50f82 a08b4dde 15f2933e</code></p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6.2</span>Step 2: TapBranch Hash</h3>
-<p>Internal nodes combine two children using the <code>TapBranch</code> tag.  To ensure a canonical ordering (so the same tree always produces the same root regardless of construction order), the two children are sorted lexicographically: \[ TapBranch(a, b) = tagged_hash(<code>"TapBranch"</code>,  (a, b)  \|  (a, b)) \]</p>
-<p>For our specimen, the two children are:</p>
-<p>a = TapLeaf hash = <code>3647…933e</code> <br> b = sibling hash = <code>776b… f45b</code></p>
-<p>Since <span class="math" title="a < b">a < b</span> lexicographically (both start with <code>3</code> vs <code>7</code>), we concatenate <span class="math" title="a \| b">a \| b</span> and hash:</p>
-<p>Merkle root = TapBranch(a, b) <br></p>
-<p>&= <code>fc547ac3 bb0bc2d6 bfd4c647 e8342ad6 2ed89a15 b005ccc2 dde9efc4 cb8573f0</code></p>
-<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
-<h2 id="verification-from-leaf-to-output-key"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.7</span>Verification: From Leaf to Output Key</h2>
-<p>With the Merkle root in hand, the verifier can now reconstruct the output key and confirm the commitment.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.7.1</span>Step 3: TapTweak</h3>
-<p>\[</p>
-<p>t = tagged_hash(<code>"TapTweak"</code>,  P_x  \|  Merkle root) \]</p>
-<p>Using our internal key <span class="math" title="P_x">P_x</span> = <code>d9dfdf0f… ace9a7</code> and the Merkle root computed above: \[ t = <code>cba3d466 138a3e99 b46db0de 59356ee2 aedbcaa8 b38620984e0d0205 3153b335</code> \]</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.7.2</span>Step 4: Reconstruct the Output Key</h3>
-<p>\[</p>
-<p>Q' = P + t  G \]</p>
-<p>Lifting <span class="math" title="P_x">P_x</span> to a full curve point (even <span class="math" title="y">y</span>) and computing the scalar multiplication: \[ Q'_x = <code>5f4237bd 7f93c694 03a30c6b 641f27cc f5201090 152fcf15 96474221 307831c3</code> \]</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.7.3</span>Step 5: Compare with the Output</h3>
-<p>The prevout scriptPubKey for Input 1 is: \[ <code>51</code>_<code>OP_1</code>  <code>20</code>_push 32  <code>5f4237bd … 307831c3</code>_output key  Q \]</p>
-<p>The output key <span class="math" title="Q">Q</span> from the scriptPubKey matches <span class="math" title="Q'">Q'</span> exactly: \[ Q'_x = Q_x \]</p>
-<p>The script was indeed committed to by the output key.  The verifier now executes the TapScript with the provided witness inputs (the Schnorr signature) and, if the script succeeds, the spend is valid.</p>
-<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
-<h2 id="the-hidden-sibling"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.8</span>The Hidden Sibling</h2>
-<p>Our specimen reveals the executed TapScript (<code><pubkey> OP_CHECKSIG</code>) and one Merkle sibling hash (<code>776b… f45b</code>).  But what is the sibling script?  We have no idea.  The hash is all that was revealed.  It could be:</p>
-<ul>
-<li>A different single-key <code>OP_CHECKSIG</code> (a backup key).</li>
-<li>A 2-of-3 multisig using <code>OP_CHECKSIGADD</code>.</li>
-<li>A timelock-protected spending condition (<code>OP_CHECKLOCKTIMEVERIFY</code>).</li>
-<li>An entirely different script logic.</li>
-</ul>
-<p>This is Taproot's <strong>privacy innovation</strong>: unused branches remain invisible.  Compare with P2SH (Chapter 6) and P2WSH (Chapter 10), where the <em>entire</em> redeem/witness script is revealed when <em>any</em> branch is executed.  A P2WSH 2-of-3 multisig reveals all three public keys, even though only two signed.  A Taproot script tree reveals only the leaf that was used.</p>
-<p><strong>Type</strong> | <strong>What's revealed at spend</strong> | <strong>What remains hidden</strong></p>
-<p>P2SH | Entire redeem script (all keys, all conditions) | Nothing</p>
-<p>P2WSH | Entire witness script (all keys, all conditions) | Nothing</p>
-<p>P2TR key path | Nothing (just a signature) | Internal key, all scripts</p>
-<p>P2TR script path | One script leaf + Merkle proof + internal key | All other script leaves</p>
-<p>For a tree with <span class="math" title="n">n</span> leaves, a script path spend reveals 1 leaf and <span class="math" title=" _2 n "> _2 n </span> hashes.  The remaining <span class="math" title="n - 1">n - 1</span> leaves stay hidden.  An 8-leaf tree reveals 1 script and 3 hashes; the other 7 scripts remain private.</p>
-<h2 id="op-checksigadd-taproot-s-multisig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.9</span>OP_CHECKSIGADD: Taproot's Multisig</h2>
-<p>Our specimen uses a simple single-key TapScript, but Tapscript introduces a new opcode for multi-signature schemes: <code>OP_CHECKSIGADD</code><sup class="footnote-ref" title="BIP 342 defines OP_CHECKSIGADD (opcode 0xba), replacing the legacy OP_CHECKMULTISIG and OP_CHECKMULTISIGVERIFY which are disabled in TapScript.">†</sup> (<code>0xba</code>).</p>
-<p>In legacy and SegWit v0 scripts, <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> multisig used <code>OP_CHECKMULTISIG</code>, which had two problems:</p>
-<ol>
-<li>The off-by-one bug requiring a dummy <code>OP_0</code> (Chapter 7).</li>
-<li><span class="math" title="O(m × n)">O(m × n)</span> signature checking: each of <span class="math" title="m">m</span> signatures is tested against potentially all <span class="math" title="n">n</span> public keys.</li>
-</ol>
-<p><code>OP_CHECKSIGADD</code> takes a different approach.  It pops three items: a public key, a signature, and a running counter.  It verifies the signature against the key; if valid, it increments the counter.  A 2-of-3 multisig TapScript looks like:</p>
-<div class="box parsebox">
-<div class="box-title">2-of-3 TapScript using OP_CHECKSIGADD</div>
+<p>Our specimen's prevout scriptPubKey: <code>51</code> (<code>OP_1</code>) <code>20</code> (push 32) <code>339ce7e1 65e67d93 adb3fef8 8a6d4bee d33f01fa 876f05a2 25242b82 a631abc0</code> (32-byte output key \(Q\))</p>
+<p>Compare this with every previous output type:</p>
 <table>
-<tr><th><code><key_1></code></th><th>Push first public key (32 B x-only)</th></tr>
-<tr><th><code>OP_CHECKSIG</code></th><th>Check sig against key_1; push 1 or 0</th></tr>
-<tr><th><code><key_2></code></th><th>Push second public key</th></tr>
-<tr><th><code>OP_CHECKSIGADD</code></th><th>Check sig against key_2; add result to counter</th></tr>
-<tr><th><code><key_3></code></th><th>Push third public key</th></tr>
-<tr><th><code>OP_CHECKSIGADD</code></th><th>Check sig against key_3; add result to counter</th></tr>
-<tr><th><code>OP_2</code></th><th>Push threshold <span class="math" title="m = 2">m = 2</span></th></tr>
-<tr><th><code>OP_NUMEQUAL</code></th><th>Counter <span class="math" title="?=">?=</span> 2</th></tr>
+<tr><th>Type</th><th>SPK size</th><th>Structure</th></tr>
+<tr><td>P2PK (uncompressed)</td><td>67 B</td><td><code><push65> <65B key> OP_CHECKSIG</code></td></tr>
+<tr><td>P2PKH</td><td>25 B</td><td><code>DUP HASH160 <20B hash> EQUALVERIFY CHECKSIG</code></td></tr>
+<tr><td>P2SH</td><td>23 B</td><td><code>HASH160 <20B hash> EQUAL</code></td></tr>
+<tr><td>P2WPKH</td><td>22 B</td><td><code>OP_0 <20B hash></code></td></tr>
+<tr><td>P2WSH</td><td>34 B</td><td><code>OP_0 <32B hash></code></td></tr>
+<tr><td><strong>P2TR</strong></td><td><strong>34 B</strong></td><td><code>OP_1 <32B key></code></td></tr>
 </table>
-</div>
-<p>Each key is checked independently against its corresponding signature.  Invalid signatures push an empty byte array (which callers must provide explicitly—no implicit skipping).  The counter accumulates the valid signature count, and the final <code>OP_NUMEQUAL</code> checks whether enough signatures were collected.</p>
+<p>P2TR is the same size as P2WSH (34 bytes), but stores a <strong>key</strong>, not a hash. This is a fundamental design choice: the output commits directly to a public key rather than a hash of a script. The key can encode a simple single-signer case <em>or</em> a complex multi-party arrangement—and no observer can tell which until the output is spent.</p>
 <div class="box insight">
-<div class="box-title">Why Not Just MuSig2?</div>
-<p>If all <span class="math" title="n">n</span> parties are available to cooperate, MuSig2 key aggregation (Chapter 12) compresses the <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> case into a single key path spend—no script needed at all.  <code>OP_CHECKSIGADD</code> is for the <span class="math" title="m">m</span>-of-<span class="math" title="n">n</span> case where <span class="math" title="m < n">m < n</span>, or for complex policies where key aggregation isn't applicable (e.g., combining timelocks with multisig).  The script path is the fallback when cooperative key aggregation fails or doesn't apply.</p>
+<div class="box-title">OP_1: The Version Byte</div>
+<p><code>OP_1</code> (<code>0x51</code>) signals witness version 1. Recall that <code>OP_0</code> (<code>0x00</code>) signals version 0 (P2WPKH and P2WSH from Part III). <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 141, &quot;Segregated Witness (Consensus layer),&quot; https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki.">†</a></sup> reserved <code>OP_1</code> through <code>OP_16</code> for future witness versions, enabling upgrades via soft fork without changing the basic output structure. Taproot uses version 1; versions 2–16 remain available for future protocols.</p>
+<p>Old nodes see <code>OP_1 <32 bytes></code> and treat it as "anyone can spend" (the stack ends with a truthy value). This is how Taproot maintains backward compatibility as a soft fork: old nodes accept Taproot transactions without understanding them; new nodes enforce the Taproot rules.</p>
 </div>
-<h2 id="larger-trees"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.10</span>Larger Trees</h2>
-<p>Our specimen has a two-leaf tree, but real-world P2TR outputs can encode far more complex policies.  Consider a wallet with three spending conditions:</p>
+<h2 id="x-only-public-keys"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.5</span>x-Only Public Keys</h2>
+<p>The 32-byte value in the P2TR scriptPubKey is an <strong>x-only public key</strong>—a secp256k1 point represented by its \(x\)-coordinate alone, with no prefix byte.</p>
+<p>In Parts I–III, public keys were either:</p>
+<ul>
+<li><strong>Uncompressed</strong> (65 bytes): prefix <code>04</code> + 32-byte \(x\) + 32-byte \(y\).</li>
+<li><strong>Compressed</strong> (33 bytes): prefix <code>02</code> or <code>03</code> + 32-byte \(x\).</li>
+</ul>
+<p>Taproot drops the prefix entirely. Since secp256k1 has \(y^2 = x^3 + 7\), every \(x\)-coordinate has two valid \(y\) values: one even, one odd. <a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin)" title="Study BIP 340 on Magic Internet Math">BIP 340</a> resolves the ambiguity by convention:</p>
+<p style="text-align:center"><strong>The y-coordinate is always even.</strong></p>
+<p>If the "natural" \(y\) for a given \(x\) is odd, the signer negates the private key (\(d \to n - d\)) so that the resulting public key \(Q = dG\) has an even \(y\). This saves 1 byte per key on-chain and eliminates the prefix entirely.</p>
+<div style="margin:1.5rem auto;max-width:500px;text-align:center">
+ <div style="display:inline-grid;grid-template-columns:auto 1fr;gap:0.5rem 1rem;text-align:left;font-size:0.85rem;background:#fafaf5;padding:1.2rem;border-radius:6px;border:1px solid #e0ddd6">
+ <div style="font-weight:700;color:#dc3232">Traditional (33 bytes):</div>
+ <div style="font-family:monospace;font-size:0.8rem"><span style="color:#009646;font-weight:700">02</span> or <span style="color:#dc3232;font-weight:700">03</span> + <span style="color:#2962ff">x</span> (32 bytes)</div>
+ <div style="font-weight:700;color:#f7931a">Taproot (32 bytes):</div>
+ <div style="font-family:monospace;font-size:0.8rem"><span style="color:#2962ff">x only</span> (32 bytes) — y is always even</div>
+ </div>
+ <div style="font-size:0.78rem;color:#807669;margin-top:0.5rem">If the natural y is odd, negate the private key: <em>d → n − d</em></div>
+</div>
+<p>Our specimen's output key:</p>
+<p style="text-align:center"><code>339ce7e1 65e67d93 adb3fef8 8a6d4bee d33f01fa 876f05a2 25242b82 a631abc0</code></p>
+<p>This 32-byte value <em>is</em> the public key. No prefix, no hash, no indirection. The \(y\)-coordinate is recoverable from the curve equation, and the even-\(y\) convention resolves the ambiguity.</p>
+<h2 id="schnorr-signatures"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6</span>Schnorr Signatures</h2>
+<p>The witness of our specimen contains a single item: a 64-byte Schnorr signature.</p>
+<div class="box parsebox">
+<div class="box-title">Witness: Schnorr Signature (64 bytes)</div>
+<p><code class="hex-inline">a6 0c 38 3f 71 ba c0 ec 91 9b 1d 7d bc 3e b7 2d</code><br></p>
+<p><code class="hex-inline">d5 6e 7a a9 95 83 61 55 64 f9 f9 9b 8a e4 e8 37</code><br> </p>
+<p><code class="hex-inline">b7 58 77 3a 5b 2e 4c 51 34 88 54 c8 38 9f 00 8e</code><br></p>
+<p><code class="hex-inline">05 02 9d b7 f4 64 a5 ff 2e 01 d5 e6 e6 26 17 4a</code></p>
+</div>
+<table>
+<tr><th>Component</th><th>Size</th><th>Value</th></tr>
+<tr><td>\(R_x\) (nonce point \(x\)-coord)</td><td>32 B</td><td><code>a60c383f… e4e837</code></td></tr>
+<tr><td>\(s\) (scalar)</td><td>32 B</td><td><code>b758773a… 26174a</code></td></tr>
+</table>
+<p>No DER encoding. No SEQUENCE tags, no INTEGER markers, no padding bytes, no variable lengths. Just two 32-byte integers concatenated. Compare this with the ECDSA signatures from every previous chapter:</p>
+<table>
+<tr><th>Scheme</th><th>Sig size</th><th>Encoding</th></tr>
+<tr><td>ECDSA (Chs 1–11)</td><td>71–73 B</td><td>DER + SIGHASH byte</td></tr>
+<tr><td><strong>Schnorr (Ch 12+)</strong></td><td><strong>64 B</strong></td><td>Raw \(R_x \| s\)</td></tr>
+</table>
+<div class="box insight">
+<div class="box-title">Why 64 Bytes Is a Revolution</div>
+<p>The fixed 64-byte format eliminates three problems at once:</p>
 <ol>
-<li><strong>Key path</strong>: Alice and Bob cooperate (MuSig2 aggregate key).</li>
-<li><strong>Leaf A</strong>: Alice alone (after a 30-day timelock).</li>
-<li><strong>Leaf B</strong>: Bob alone (after a 90-day timelock).</li>
-<li><strong>Leaf C</strong>: 2-of-3 with a recovery key.</li>
+<li><strong>No DER malleability.</strong> ECDSA's variable-length DER encoding was a persistent source of malleability vectors (Chapter 3). Schnorr signatures have exactly one valid encoding for any \((R_x, s)\) pair.</li>
+<li><strong>No SIGHASH ambiguity.</strong> By default, Taproot uses SIGHASH_DEFAULT (functionally identical to SIGHASH_ALL but encoded as the absence of a suffix byte). If no SIGHASH byte is appended, the signature is 64 bytes. If an explicit SIGHASH type is needed, a single byte is appended, making it 65 bytes.</li>
+<li><strong>Predictable size.</strong> Wallets, fee estimators, and block constructors can predict signature sizes exactly. No more "71 or 72 or 73 bytes" uncertainty.</li>
 </ol>
-<p>The tree structure:</p>
-<div style="text-align:center;margin:1.5rem 0;padding:1rem">
-  <div style="display:inline-block;font-size:0.82rem">
-    <div style="margin-bottom:0.5rem"><span style="background:#8000c8;color:white;padding:0.3rem 0.8rem;border-radius:4px;font-weight:700">Merkle Root</span></div>
-    <div style="display:flex;justify-content:center;gap:3rem;margin:0.5rem 0">
-      <span style="color:#807669;font-size:1.2rem">╱</span>
-      <span style="color:#807669;font-size:1.2rem">╲</span>
-    </div>
-    <div style="display:flex;gap:2rem;justify-content:center">
-      <div><span style="background:#191970;color:white;padding:0.25rem 0.6rem;border-radius:4px;font-size:0.8rem">TapBranch</span></div>
-      <div><span style="background:#009646;color:white;padding:0.25rem 0.6rem;border-radius:4px;font-size:0.8rem">Leaf C</span><br><span style="font-size:0.7rem;color:#807669">2-of-3 recovery</span></div>
-    </div>
-    <div style="display:flex;justify-content:center;gap:3rem;margin:0.3rem 0;margin-right:4rem">
-      <span style="color:#807669;font-size:1.2rem">╱</span>
-      <span style="color:#807669;font-size:1.2rem">╲</span>
-    </div>
-    <div style="display:flex;gap:2rem;justify-content:center;margin-right:4rem">
-      <div><span style="background:#f7931a;color:white;padding:0.25rem 0.6rem;border-radius:4px;font-size:0.8rem">Leaf A</span><br><span style="font-size:0.7rem;color:#807669">Alice after 30 days</span></div>
-      <div><span style="background:#2962ff;color:white;padding:0.25rem 0.6rem;border-radius:4px;font-size:0.8rem">Leaf B</span><br><span style="font-size:0.7rem;color:#807669">Bob after 90 days</span></div>
-    </div>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6.1</span>The Schnorr Verification Equation</h3>
+<p>Given the output key \(Q\) (x-only, even \(y\)), the 64-byte signature \((R_x, s)\), and the message \(m\) (the <a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a> sighash digest), verification proceeds:</p>
+<ol>
+<li>Lift \(R_x\) to a curve point \(R\) with even \(y\) (same convention as public keys).</li>
+<li>Compute the challenge: \(e = \text{tagged\_hash}(\texttt{"BIP0340/challenge"},\; R_x \| Q_x \| m) \pmod{n}\).</li>
+<li>Verify: \(sG ?= R + eQ\).</li>
+</ol>
+<p>If the equation holds, the signature is valid.</p>
+
+<div class="box parsebox" style="padding:0.8rem 1rem">
+<div class="box-title" style="margin-bottom:0.5rem">Schnorr Verification — Step Through</div>
+<div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.6rem;flex-wrap:wrap">
+  <button onclick="schnorrStep()" id="schnorr-btn" style="padding:0.35rem 1rem;background:#f7931a;color:#fff;border:none;border-radius:4px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit">Step →</button>
+  <button onclick="schnorrReset()" style="padding:0.35rem 0.8rem;background:#fafaf5;color:#191970;border:1px solid #e0ddd6;border-radius:4px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit">Reset</button>
+  <span style="flex:1"></span>
+  <label style="font-size:0.75rem;color:#807669">Scenario:</label>
+  <button onclick="schnorrScenario('valid')" id="schnorr-valid-btn" style="padding:0.3rem 0.7rem;background:#28a745;color:#fff;border:none;border-radius:4px;font-size:0.75rem;font-weight:600;cursor:pointer;font-family:inherit">Valid sig</button>
+  <button onclick="schnorrScenario('tampered')" id="schnorr-tampered-btn" style="padding:0.3rem 0.7rem;background:#fafaf5;color:#dc3545;border:1px solid #dc3545;border-radius:4px;font-size:0.75rem;font-weight:600;cursor:pointer;font-family:inherit">Tampered message</button>
+  <span id="schnorr-counter" style="font-family:'Courier New',monospace;font-size:0.75rem;color:#807669">Step 0 / 7</span>
+</div>
+
+<div id="schnorr-op" style="font-family:'Courier New',monospace;font-size:0.85rem;font-weight:600;color:#191970;min-height:1.4rem;margin-bottom:0.6rem">Click Step to begin. Toggle the scenario to see verification succeed or fail.</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;font-family:'Courier New',monospace;font-size:0.78rem">
+  <div style="border:1px solid #e0ddd6;border-radius:4px;padding:0.5rem;background:#fafaf5;min-height:150px">
+    <div style="font-weight:700;color:#191970;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.35rem">Inputs</div>
+    <div id="schnorr-inputs" style="display:flex;flex-direction:column;gap:0.25rem"></div>
   </div>
-  <div style="font-size:0.75rem;color:#807669;margin-top:0.8rem">Most likely fallback closest to root → shorter control block → fewer bytes</div>
+  <div style="border:1px solid #e0ddd6;border-radius:4px;padding:0.5rem;background:#fafaf5;min-height:150px">
+    <div style="font-weight:700;color:#f7931a;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.35rem">Computed</div>
+    <div id="schnorr-computed" style="display:flex;flex-direction:column;gap:0.25rem"></div>
+  </div>
 </div>
-<p>If Leaf A is executed (Alice spending after 30 days), the control block contains:</p>
-<ul>
-<li>The internal key <span class="math" title="P">P</span> (32 B).</li>
-<li>Leaf B's hash (the sibling at depth 2, 32 B).</li>
-<li>Leaf C's hash (the sibling at depth 1, 32 B).</li>
-</ul>
-<p>Total control block: <span class="math" title="33 + 64 = 97">33 + 64 = 97</span> bytes.  Leaf B and Leaf C remain hidden—their scripts are never revealed.</p>
+
+<div style="margin-top:0.6rem;display:grid;grid-template-columns:1fr auto 1fr;gap:0.4rem;align-items:center">
+  <div id="schnorr-left" style="border:2px solid #c0c0c0;border-radius:6px;padding:0.6rem;text-align:center;font-family:'Courier New',monospace;font-size:0.78rem;background:#fafaf5;min-height:44px;transition:all 0.2s">
+    <div style="font-size:0.65rem;color:#807669;text-transform:uppercase;letter-spacing:0.05em">Left side</div>
+    <div id="schnorr-left-val">—</div>
+  </div>
+  <div id="schnorr-eq" style="font-size:1.3rem;font-weight:700;color:#807669">?=</div>
+  <div id="schnorr-right" style="border:2px solid #c0c0c0;border-radius:6px;padding:0.6rem;text-align:center;font-family:'Courier New',monospace;font-size:0.78rem;background:#fafaf5;min-height:44px;transition:all 0.2s">
+    <div style="font-size:0.65rem;color:#807669;text-transform:uppercase;letter-spacing:0.05em">Right side</div>
+    <div id="schnorr-right-val">—</div>
+  </div>
+</div>
+</div>
+
+<script>
+(function(){
+  // Abbreviated demo values. Real Schnorr uses 32-byte scalars and
+  // secp256k1 points; we render short hex prefixes for readability.
+  const SCENARIOS = {
+    valid: {
+      label: 'Valid signature over the original message',
+      inputs: {
+        'R_x': '8f0e…a12c',
+        's':   '3d6b…7f91',
+        'm':   '77aa…0102',
+        'Q_x': '339c…abc0',
+      },
+      // e depends on (R_x || Q_x || m); sG must equal R + eQ for valid
+      e:        'd41b…9e03',
+      lhs:      '(0x, 1f..0a)  ←  sG',
+      rhs:      '(0x, 1f..0a)  ←  R + eQ',
+      match:    true,
+    },
+    tampered: {
+      label: 'Same signature, but one byte of the message has been flipped',
+      inputs: {
+        'R_x': '8f0e…a12c',
+        's':   '3d6b…7f91',
+        'm':   '77aa…0103  ← byte flipped',
+        'Q_x': '339c…abc0',
+      },
+      // Different m ⇒ different e ⇒ sG stays the same, R+eQ changes
+      e:        '7a22…11bd  (differs from valid case)',
+      lhs:      '(0x, 1f..0a)  ←  sG',
+      rhs:      '(0x, c4..ee)  ←  R + e\'Q',
+      match:    false,
+    },
+  };
+
+  const STEPS = [
+    {
+      op: 'Gather inputs: signature (R_x, s), output key Q_x, message m.',
+      show: ['inputs'],
+    },
+    {
+      op: 'Lift R_x to a curve point R by choosing the unique y with even parity (BIP 340 convention).',
+      show: ['inputs','R'],
+      detail: { key: 'R', val: '(R_x, y_even)  ← point on secp256k1' },
+    },
+    {
+      op: 'Compute challenge e = tagged_hash("BIP0340/challenge", R_x ∥ Q_x ∥ m) mod n.',
+      show: ['inputs','R','e'],
+    },
+    {
+      op: 'Compute LEFT side: sG  (scalar multiply s by the generator G).',
+      show: ['inputs','R','e','lhs'],
+    },
+    {
+      op: 'Compute eQ  (scalar multiply e by Q, lifting Q to a curve point).',
+      show: ['inputs','R','e','lhs','eQ'],
+      detail: { key: 'eQ', val: '(eQ_x, eQ_y)  ← point' },
+    },
+    {
+      op: 'Compute RIGHT side: R + eQ  (point addition).',
+      show: ['inputs','R','e','lhs','eQ','rhs'],
+    },
+    {
+      op: 'Compare. If sG equals R + eQ, the signature is valid.',
+      show: ['inputs','R','e','lhs','eQ','rhs','compare'],
+    },
+  ];
+
+  let step = 0;
+  let scenario = 'valid';
+
+  function render(){
+    const s = SCENARIOS[scenario];
+    const cur = step > 0 ? STEPS[step-1] : null;
+    const shown = cur ? cur.show : [];
+
+    // Inputs column
+    const inputsEl = document.getElementById('schnorr-inputs');
+    if (shown.includes('inputs')){
+      inputsEl.innerHTML = Object.entries(s.inputs).map(([k,v]) => {
+        const isTampered = v.includes('flipped');
+        return '<div style="display:flex;gap:0.4rem"><span style="color:#807669;min-width:2.2rem">'+k+'</span><span style="color:'+(isTampered?'#dc3545':'#191970')+';font-weight:'+(isTampered?'700':'500')+'">'+v+'</span></div>';
+      }).join('');
+    } else {
+      inputsEl.innerHTML = '<div style="color:#b0b0b0;font-style:italic;font-size:0.75rem">(awaiting step 1)</div>';
+    }
+
+    // Computed column — progressive reveal
+    const computed = [];
+    if (shown.includes('R'))   computed.push(['R',   STEPS[1].detail.val]);
+    if (shown.includes('e'))   computed.push(['e',   s.e]);
+    if (shown.includes('lhs')) computed.push(['sG',  s.lhs]);
+    if (shown.includes('eQ'))  computed.push(['eQ',  STEPS[4].detail.val]);
+    if (shown.includes('rhs')) computed.push(['R+eQ', s.rhs]);
+    const compEl = document.getElementById('schnorr-computed');
+    if (computed.length === 0){
+      compEl.innerHTML = '<div style="color:#b0b0b0;font-style:italic;font-size:0.75rem">(nothing computed yet)</div>';
+    } else {
+      compEl.innerHTML = computed.map(([k,v]) => '<div style="display:flex;gap:0.4rem"><span style="color:#807669;min-width:2.2rem">'+k+'</span><span style="color:#f7931a">'+v+'</span></div>').join('');
+    }
+
+    // LHS / RHS boxes
+    const lhsValEl = document.getElementById('schnorr-left-val');
+    const rhsValEl = document.getElementById('schnorr-right-val');
+    const lhsBox   = document.getElementById('schnorr-left');
+    const rhsBox   = document.getElementById('schnorr-right');
+    const eqEl     = document.getElementById('schnorr-eq');
+
+    lhsValEl.textContent = shown.includes('lhs') ? s.lhs : '—';
+    rhsValEl.textContent = shown.includes('rhs') ? s.rhs : '—';
+
+    if (shown.includes('compare')){
+      if (s.match){
+        lhsBox.style.borderColor = '#28a745';
+        rhsBox.style.borderColor = '#28a745';
+        lhsBox.style.background = 'rgba(40,167,69,0.08)';
+        rhsBox.style.background = 'rgba(40,167,69,0.08)';
+        eqEl.textContent = '= ✓';
+        eqEl.style.color = '#28a745';
+      } else {
+        lhsBox.style.borderColor = '#dc3545';
+        rhsBox.style.borderColor = '#dc3545';
+        lhsBox.style.background = 'rgba(220,53,69,0.08)';
+        rhsBox.style.background = 'rgba(220,53,69,0.08)';
+        eqEl.textContent = '≠ ✗';
+        eqEl.style.color = '#dc3545';
+      }
+    } else {
+      lhsBox.style.borderColor = '#c0c0c0';
+      rhsBox.style.borderColor = '#c0c0c0';
+      lhsBox.style.background = '#fafaf5';
+      rhsBox.style.background = '#fafaf5';
+      eqEl.textContent = '?=';
+      eqEl.style.color = '#807669';
+    }
+
+    // Narration + counter
+    const opEl = document.getElementById('schnorr-op');
+    if (step === 0){
+      opEl.textContent = 'Click Step to begin. Scenario: '+s.label+'.';
+      opEl.style.color = '#191970';
+    } else if (step === STEPS.length){
+      const verdict = s.match ? 'VALID — signature verifies.' : 'INVALID — tampering detected; sG ≠ R + eQ.';
+      opEl.textContent = 'Step '+step+': '+cur.op+'  →  '+verdict;
+      opEl.style.color = s.match ? '#28a745' : '#dc3545';
+    } else {
+      opEl.textContent = 'Step '+step+': '+cur.op;
+      opEl.style.color = '#191970';
+    }
+
+    document.getElementById('schnorr-counter').textContent = 'Step '+step+' / '+STEPS.length;
+    document.getElementById('schnorr-btn').disabled = step >= STEPS.length;
+
+    // Highlight active scenario button
+    const vb = document.getElementById('schnorr-valid-btn');
+    const tb = document.getElementById('schnorr-tampered-btn');
+    if (scenario === 'valid'){
+      vb.style.background='#28a745'; vb.style.color='#fff'; vb.style.borderColor='transparent'; vb.style.border='none';
+      tb.style.background='#fafaf5'; tb.style.color='#dc3545'; tb.style.border='1px solid #dc3545';
+    } else {
+      tb.style.background='#dc3545'; tb.style.color='#fff'; tb.style.borderColor='transparent'; tb.style.border='none';
+      vb.style.background='#fafaf5'; vb.style.color='#28a745'; vb.style.border='1px solid #28a745';
+    }
+  }
+
+  window.schnorrStep = function(){ if (step < STEPS.length){ step++; render(); } };
+  window.schnorrReset = function(){ step = 0; render(); };
+  window.schnorrScenario = function(name){ scenario = name; step = 0; render(); };
+  render();
+})();
+</script>
+
+<div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem">
+  <div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Schnorr Verifier — real secp256k1 math</div>
+  <iframe src="tools/schnorr-verifier.html" title="Schnorr Verifier — Taproot Math Playground" loading="lazy" style="width:100%;min-height:900px;border:none"></iframe>
+</div>
+
 <div class="box insight">
-<div class="box-title">Tree Design Matters</div>
-<p>The position of a leaf in the tree affects the size of its Merkle proof.  Leaves closer to the root have shorter proofs (fewer sibling hashes).  Wallet designers should place the most <em>likely</em> spending conditions near the root and unlikely fallbacks deeper in the tree.  This minimizes fees in the common case while keeping fallback options available.</p>
+<div class="box-title">Why This Works</div>
+<p>The signer knows private key \(d\) (with \(Q = dG\), even \(y\)) and picks a secret nonce \(k\) (with \(R = kG\), even \(y\)). The signature is: \[ s = k + e d \pmod{n} \] Verification: \[ sG = (k + ed)G = kG + edG = R + eQ \] This is simpler than ECDSA verification (Chapter 3), which required computing \(s^{-1}\) and two scalar multiplications. Schnorr uses no modular inverse—just one multiplication and one point addition. This simplicity is what enables batch verification and key aggregation.</p>
 </div>
-<h2 id="script-path-weight-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.11</span>Script Path Weight Analysis</h2>
-<p>How does a script path spend compare to a key path spend in weight?</p>
-<p><strong>Witness component</strong> | <strong>Key path</strong> | <strong>Script path (depth 1)</strong></p>
-<p>Item count | 1 B | 1 B</p>
-<p>Signature (+ length prefix) | 1 + 64 = 65 B | 1 + 64 = 65 B</p>
-<p>TapScript (+ length prefix) | — | 1 + 34 = 35 B</p>
-<p>Control block (+ length prefix) | — | 1 + 65 = 66 B</p>
-<p><strong>Total witness</strong> | <strong>66 B</strong> | <strong>167 B</strong></p>
-<p>The script path witness is 101 bytes larger—all in witness weight (1 WU per byte).  For a single-input transaction, this adds <span class="math" title=""></span>25 vbytes.  The extra cost is the "insurance premium" for the ability to fall back to a script when the key path fails.</p>
-<p>In the key path case, the entire script tree is free—it exists only as a commitment in the tweak, consuming zero bytes on-chain.  This is the fundamental insight of Taproot: <strong>you only pay for the complexity you actually use</strong>.</p>
-<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.12</span>What We Learned</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.6.2</span>Tagged Hashes</h3>
+<p><a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin)" title="Study BIP 340 on Magic Internet Math">BIP 340</a> introduces <strong>tagged hashes</strong>—a domain separation technique that prevents hash collisions between different protocol contexts:</p>
+<p>\[ \text{tagged\_hash}(\text{tag}, m) = \text{SHA-256}(\text{SHA-256}(\text{tag}) \| \text{SHA-256}(\text{tag}) \| m) \]</p>
+<p>The tag (e.g., <code>"BIP0340/challenge"</code>, <code>"TapTweak"</code>, <code>"TapLeaf"</code>) is hashed twice and prepended to the message before the outer SHA-256. This ensures that a hash computed for one purpose (signature challenge) can never collide with a hash computed for another (key tweaking), even if the underlying data is identical.</p>
+<p>Taproot uses tagged hashes everywhere: signature challenges, key tweaking, Merkle tree computation, and leaf hashing. Each context uses a unique tag string.</p>
+<h2 id="key-path-spending"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.7</span>Key Path Spending</h2>
+<p>Our specimen demonstrates <strong>key path spending</strong>—the simplest and most common Taproot spend. The entire witness is a single Schnorr signature:</p>
+<p style="text-align:center"><code>Witness: [<64-byte signature>]</code></p>
+<p>No script. No public key. No redeem script. Just the signature.</p>
+<p>The validation rule (<a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a>): if the witness stack contains exactly one element (and that element is 64 or 65 bytes), the node interprets it as a Schnorr signature and verifies it against the output key \(Q\).</p>
+<div style="display:flex;justify-content:center;align-items:center;gap:0.6rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem;font-size:0.85rem">
+ <div style="border:2px solid #50a000;border-radius:6px;padding:0.7rem;text-align:center;min-width:140px;background:rgba(80,160,0,0.08)">
+ <div style="font-weight:700;color:#50a000">Output Key Q</div>
+ <div style="font-size:0.75rem;color:#807669">32-byte x-only key<br>in scriptPubKey</div>
+ </div>
+ <div style="color:#807669">→</div>
+ <div style="border:2px solid #8000c8;border-radius:6px;padding:0.7rem;text-align:center;min-width:140px;background:rgba(128,0,200,0.08)">
+ <div style="font-weight:700;color:#8000c8">Witness</div>
+ <div style="font-size:0.75rem;color:#807669">64-byte<br>Schnorr signature</div>
+ </div>
+ <div style="color:#807669">→</div>
+ <div style="border:2px solid #009646;border-radius:6px;padding:0.7rem;text-align:center;min-width:140px;background:rgba(0,150,70,0.08)">
+ <div style="font-weight:700;color:#009646"><em>sG</em> = <em>R</em> + <em>eQ</em></div>
+ <div style="font-size:0.75rem;color:#807669">Signature valid?</div>
+ </div>
+</div>
+<p>This is <em>even simpler</em> than P2PK (Chapter 4), where the witness needed both a signature and a public key. In P2TR key path, the public key is already committed in the output; only the signature is needed.</p>
+<div class="box insight">
+<div class="box-title">Where Is the Public Key?</div>
+<p>In P2WPKH (Chapter 9), the witness contains both <code>[sig, pubkey]</code>—the node hashes the pubkey and checks it against the 20-byte witness program. In P2TR key path, the public key is <em>the witness program itself</em>. The 32-byte value after <code>OP_1</code> is not a hash; it is the actual key. No hashing step is needed. The node verifies the Schnorr signature directly against this key.</p>
+<p>This eliminates one layer of indirection—and one potential attack vector. There is no hash preimage to brute-force; the key is right there. The quantum implications are the same as P2PK: the key is exposed from the moment the output is created. However, Taproot's key tweaking mechanism (Section 12.8) provides a different kind of protection.</p>
+</div>
+<h2 id="the-output-key-and-taptweak"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.8</span>The Output Key and TapTweak</h2>
+<p>The 32-byte key in a P2TR output is not the signer's "raw" public key. It is a <strong>tweaked</strong> key:</p>
+<p>\[ Q = P + \text{tagged\_hash}(\texttt{"TapTweak"},\; P_x \| c) \cdot G \]</p>
+<p>where \(P\) is the <strong>internal key</strong> (the signer's actual public key) and \(c\) is the Merkle root of a tree of TapScripts (or empty, if there are no scripts).</p>
+<div style="margin:1.5rem auto;max-width:640px;padding:1rem;font-size:0.85rem">
+ <div style="display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:0.6rem;align-items:center;text-align:center">
+  <div style="border:2px solid #2962ff;border-radius:6px;padding:0.7rem;background:rgba(41,98,255,0.08)">
+   <div style="font-weight:700;color:#2962ff">Internal key P</div>
+   <div style="font-size:0.72rem;color:#807669;font-family:monospace;margin-top:0.2rem">signer's public key</div>
+  </div>
+  <div style="color:#807669">↘</div>
+  <div style="border:2px solid #f7931a;border-radius:6px;padding:0.7rem;background:rgba(247,147,26,0.08)">
+   <div style="font-weight:700;color:#f7931a">TapTweak t</div>
+   <div style="font-size:0.72rem;color:#807669;font-family:monospace;margin-top:0.2rem">t = H(<em>P<sub>x</sub></em> ∥ <em>c</em>)</div>
+  </div>
+  <div style="color:#807669">→</div>
+  <div style="border:2px solid #8000c8;border-radius:6px;padding:0.7rem;background:rgba(128,0,200,0.08)">
+   <div style="font-weight:700;color:#8000c8">Output key Q</div>
+   <div style="font-size:0.72rem;color:#807669;font-family:monospace;margin-top:0.2rem">Q = P + t·G</div>
+  </div>
+  <div style="border:2px solid #009646;border-radius:6px;padding:0.7rem;background:rgba(0,150,70,0.08)">
+   <div style="font-weight:700;color:#009646">Merkle root c</div>
+   <div style="font-size:0.72rem;color:#807669;font-family:monospace;margin-top:0.2rem">script tree<br>(or empty)</div>
+  </div>
+  <div style="color:#807669">↗</div>
+  <div></div>
+  <div></div>
+  <div></div>
+ </div>
+ <div style="text-align:center;font-size:0.72rem;color:#807669;margin-top:0.6rem;font-style:italic">P and c both feed into the tagged-hash TapTweak; Q is the point on-chain.</div>
+</div>
+
+<div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem">
+  <div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: TapTweak Demo — derive Q from P and c</div>
+  <iframe src="tools/taptweak-demo.html" title="TapTweak Demo" loading="lazy" style="width:100%;min-height:950px;border:none"></iframe>
+</div>
+
+<p>For a <strong>key-path-only</strong> output (no scripts), \(c\) is empty and the tweak simplifies to: \[ Q = P + \text{tagged\_hash}(\texttt{"TapTweak"},\; P_x) \cdot G \]</p>
+<p>The tweak serves two purposes:</p>
+<ol>
+<li><strong>Script commitment.</strong> If the output has alternative spending conditions (Chapter 13), the Merkle root commits to all of them. The script tree is invisible from the output—only the 32-byte \(Q\) is on-chain.</li>
+<li><strong>Proof of no hidden scripts.</strong> For a key-path-only output, the tweak proves that no scripts are hidden. The spender can reveal \(P\) and demonstrate that \(Q = P + H(P_x) \cdot G\) with no Merkle root, proving there is no script path.</li>
+</ol>
+<div class="box warning">
+<div class="box-title">The Tweaked Private Key</div>
+<p>When spending via key path, the signer does not sign with the original private key \(d\) (where \(P = dG\)). Instead, they sign with the <strong>tweaked private key</strong>: \[ d' = d + \text{tagged\_hash}(\texttt{"TapTweak"},\; P_x \| c) \pmod{n} \] This ensures \(d'G = dG + tG = P + tG = Q\), so the signature verifies against the output key \(Q\).</p>
+</div>
+<h2 id="bech32m-addresses"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.9</span>Bech32m Addresses</h2>
+<p>P2TR outputs use <strong>bech32m</strong> encoding (<a href="https://bips.magicinternetmath.com/#/section/54" target="_blank" style="color:var(--bitcoin)" title="Study BIP 350 on Magic Internet Math">BIP 350</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 350, &quot;Bech32m format for v1+ witness addresses,&quot; https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki.">†</a></sup>), an updated version of the bech32 encoding from Chapter 9. The addresses start with <code>bc1p</code> (the <code>p</code> encodes witness version 1 in bech32's character set):</p>
+<p style="text-align:center"><code>bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k</code></p>
+<p>This is our specimen's input address. The structure is:</p>
+<table>
+<tr><th>Component</th><th>Value</th></tr>
+<tr><td>Human-readable part (HRP)</td><td><code>bc</code> (mainnet)</td></tr>
+<tr><td>Separator</td><td><code>1</code></td></tr>
+<tr><td>Witness version</td><td><code>p</code> (= 1 in bech32)</td></tr>
+<tr><td>Data</td><td>32-byte output key, encoded in base-32</td></tr>
+<tr><td>Checksum</td><td>6-character BCH code</td></tr>
+</table>
+<div class="box insight">
+<div class="box-title">Bech32 vs Bech32m</div>
+<p>The original bech32 (<a href="https://bips.magicinternetmath.com/#/section/53" target="_blank" style="color:var(--bitcoin)" title="Study BIP 173 on Magic Internet Math">BIP 173</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 173, &quot;Base32 address format for native v0–16 witness outputs,&quot; https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki.">†</a></sup>) had a subtle weakness: certain single-character insertions or deletions at the end of the address could go undetected by the checksum. <a href="https://bips.magicinternetmath.com/#/section/54" target="_blank" style="color:var(--bitcoin)" title="Study BIP 350 on Magic Internet Math">BIP 350</a> fixed this by changing the checksum constant from <code>1</code> to <code>0x2bc830a3</code>. The fix applies only to witness version 1 and above—version 0 (P2WPKH, P2WSH) continues to use the original bech32 for backward compatibility.</p>
+<p>The practical difference: <code>bc1q</code> addresses use bech32; <code>bc1p</code> addresses use bech32m. Wallets must detect the version and apply the correct checksum algorithm.</p>
+</div>
+<h2 id="p2tr-vs-p2wpkh-size-comparison"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.10</span>P2TR vs P2WPKH: Size Comparison</h2>
+<p>How does a P2TR key path spend compare to the P2WPKH transactions we studied in Chapter 9?</p>
+<table>
+<tr><th>Component</th><th>P2WPKH</th><th>P2TR key path</th></tr>
+<tr><td><strong>scriptPubKey</strong></td><td>22 B</td><td>34 B</td></tr>
+<tr><td><strong>Witness:</strong></td><td></td><td></td></tr>
+<tr><td>Item count</td><td>1 B (<code>02</code>)</td><td>1 B (<code>01</code>)</td></tr>
+<tr><td>Signature</td><td>1 + 72 B</td><td>1 + 64 B</td></tr>
+<tr><td>Public key</td><td>1 + 33 B</td><td>—</td></tr>
+<tr><td>Total witness</td><td>108 B</td><td>66 B</td></tr>
+<tr><td><strong>1-in-2-out transaction:</strong></td><td></td><td></td></tr>
+<tr><td>Total size</td><td>222 B</td><td>205 B</td></tr>
+<tr><td>Weight</td><td>561 WU</td><td>616 WU</td></tr>
+<tr><td>vsize</td><td>141 vB</td><td>154 vB</td></tr>
+</table>
+<p>P2WPKH: 71-byte typical sig, 33-byte compressed key, both outputs P2WPKH (22 B). P2TR: 64-byte sig, both outputs P2TR (34 B). P2TR outputs are 12 B larger per output.</p>
+<div class="box insight">
+<div class="box-title">The Size Trade-Off</div>
+<p>P2TR key path spending produces <em>larger</em> vsize than P2WPKH for simple single-key transactions (154 vs 141 vbytes for 1-in-2-out). The witness is 42 bytes smaller (no public key, shorter signature), but each P2TR output is 12 bytes larger. Since output bytes are non-witness—weighted at \(4\times\) in the weight formula—the output overhead (\(+96\) WU for two outputs) outweighs the witness savings (\(-41\) WU), yielding a net increase of 55 WU.</p>
+<p>The real savings come with <strong>complex scripts</strong>. A 2-of-3 multisig that would require 3 public keys and 2 signatures in P2WSH can, with MuSig2 key aggregation, be reduced to a single key path spend—indistinguishable from a single-signer transaction. The savings are not in bytes per se, but in <em>hiding complexity behind simplicity</em>.</p>
+</div>
+<h2 id="the-sighash-bip-341-s-tagged-digest"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.10</span>The Sighash: <a href="https://bips.magicinternetmath.com/#/section/21" target="_blank" style="color:var(--bitcoin)" title="Study BIP 341 on Magic Internet Math">BIP 341</a>'s Tagged Digest</h2>
+<p>Taproot introduces a new sighash algorithm (distinct from both the legacy algorithm of Chapter 3 and <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 143, &quot;Transaction Signature Verification for Version 0 Witness Program,&quot; https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki.">†</a></sup> of Part III). The key differences:</p>
+<ol>
+<li><strong>Tagged hashing</strong>: the sighash digest uses <code>tagged_hash("TapSighash", ...)</code> to prevent cross-protocol hash collisions.</li>
+<li><strong>Epoch byte</strong>: the preimage begins with <code>0x00</code>, a version byte that allows future sighash upgrades.</li>
+<li><strong>All amounts committed</strong>: the sighash commits to the values of <em>all</em> inputs (not just the one being signed), enabling hardware wallets to verify the total input value without looking up each UTXO separately.</li>
+<li><strong>All scriptPubKeys committed</strong>: similarly, all prevout scriptPubKeys are included, simplifying analysis for signing devices.</li>
+<li><strong>SIGHASH_DEFAULT</strong>: a new hash type (value <code>0x00</code>) that is functionally equivalent to SIGHASH_ALL but encoded as the <em>absence</em> of a suffix byte on the signature. This is why our specimen's signature is 64 bytes, not 65.</li>
+</ol>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.11</span>What We Learned</h2>
 <ul>
-<li><strong>Script path spending</strong> requires three witness items: script inputs (e.g., signatures), the TapScript, and the control block.</li>
-<li>The <strong>control block</strong> contains: leaf version + parity (1 B), internal key <span class="math" title="P">P</span> (32 B), and Merkle proof (<span class="math" title="32d">32d</span> bytes for depth <span class="math" title="d">d</span>).</li>
-<li><strong>TapLeaf</strong> hashes use <span class="math" title="tagged_hash(<code>"TapLeaf"</code>, v \| len \| script)">tagged_hash(<code>"TapLeaf"</code>, v \| len \| script)</span>.</li>
-<li><strong>TapBranch</strong> hashes combine children in sorted order:<br> <span class="math" title="tagged_hash(<code>"TapBranch"</code>, (a,b) \| (a,b))">tagged_hash(<code>"TapBranch"</code>, (a,b) \| (a,b))</span>.</li>
-<li>The verifier reconstructs <span class="math" title="Q' = P + H(<code>"TapTweak"</code>, P_x \| c) · G">Q' = P + H(<code>"TapTweak"</code>, P_x \| c) · G</span> and checks <span class="math" title="Q' = Q">Q' = Q</span>.</li>
-<li><strong>Only the executed leaf</strong> is revealed; all other leaves remain hidden behind their hashes.</li>
-<li><code>OP_CHECKSIGADD</code> replaces <code>OP_CHECKMULTISIG</code> in TapScript, fixing the off-by-one bug and enabling linear signature checking.</li>
-<li>Tree depth affects proof size: deeper leaves have larger control blocks.</li>
+<li><strong>P2TR</strong> scriptPubKeys are 34 bytes: <code>OP_1</code> + 32-byte x-only output key.</li>
+<li><strong>Schnorr signatures</strong> (<a href="https://bips.magicinternetmath.com/#/section/20" target="_blank" style="color:var(--bitcoin)" title="Study BIP 340 on Magic Internet Math">BIP 340</a>) are exactly 64 bytes: 32-byte \(R_x\) + 32-byte \(s\). No DER encoding, no variable lengths, no malleability vectors.</li>
+<li><strong>x-only public keys</strong> drop the prefix byte, saving 1 byte per key. The even-\(y\) convention resolves ambiguity.</li>
+<li><strong>Key path spending</strong> requires only a single signature in the witness—simpler than any previous transaction type.</li>
+<li>The <strong>output key</strong> \(Q\) is a tweaked version of the internal key \(P\):<br> \(Q = P + H(\texttt{"TapTweak"},\; P_x \| c) \cdot G\). This commits to an optional script tree without revealing it.</li>
+<li><strong>Bech32m</strong> addresses (<code>bc1p…</code>) fix a checksum weakness in the original bech32 encoding.</li>
+<li>The Schnorr verification equation \(sG = R + eQ\) is simpler than ECDSA, enabling batch verification and key aggregation.</li>
 </ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.12.1</span>Looking Ahead</h3>
-<p>With Parts I through IV complete, we have parsed every major Bitcoin output type—from Satoshi's original P2PK to Taproot's script path.  Part V turns to <strong>special transactions</strong>: coinbase rewards, data embedding, timelocks, fee management, and the protocol-layer constructions (Lightning, Ordinals, Runes) that build on the primitives we have studied.</p>
-<p>*Exercises</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">12.11.1</span>Looking Ahead</h3>
+<p>Key path spending is the common case—fast, simple, and private. But what happens when the key path is not available? What if one party loses their key, or a timelock expires, or a hash preimage is revealed? Chapter 13 explores the <strong>script path</strong>: the hidden tree of alternative spending conditions that Taproot can encode behind a single 32-byte output key, revealed only when needed.</p>
+<p>Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>How does a Bitcoin node distinguish between a key path spend and a script path spend in a P2TR witness?</li>
-<li>What three items does the witness contain for a script path spend?  In what order are they processed during verification?</li>
-<li>What is the size formula for a control block?  What does each component contribute?</li>
-<li>Why does <code>OP_CHECKSIG</code> in TapScript use Schnorr verification instead of ECDSA?</li>
-<li>In our specimen, the Merkle sibling hash is <code>776b… f45b</code>.  What does this hash represent?  What can we learn about the corresponding script?</li>
+<li>How many bytes is a P2TR scriptPubKey? What does it contain?</li>
+<li>What is the size of a Schnorr signature? What two components does it encode?</li>
+<li>Why is there no SIGHASH byte appended to our specimen's 64-byte signature?</li>
+<li>What witness version does P2TR use? What opcode signals it?</li>
+<li>How does a node distinguish a key path spend from a script path spend in a P2TR witness?</li>
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>Compute the stripped size, weight, and vsize of our specimen from the raw hex.  Verify the values in the chapter's table.</li>
-<li>Parse the control block byte by byte: identify the leaf version, the parity bit, the internal key, and the Merkle sibling hash.</li>
-<li>Verify the TapLeaf hash computation.  Using the tagged hash formula, compute <span class="math" title="tagged_hash(<code>"TapLeaf"</code>, <code>c0</code> \| <code>22</code> \| <em>tapscript</em>)">tagged_hash(<code>"TapLeaf"</code>, <code>c0</code> \| <code>22</code> \| <em>tapscript</em>)</span> and confirm it equals <code>36471a88…15f2933e</code>.</li>
-<li>What is the maximum number of leaves in a Taproot script tree?  What is the maximum control block size?  (Hint: BIP 341 limits the Merkle proof to 128 hashes.)</li>
+<li>Compute the stripped size, weight, and vsize of our specimen from the raw hex. Verify the values in the chapter's table.</li>
+<li>Decode the OP_RETURN payload in Output 0. What ASCII message does it contain?</li>
+<li>Our specimen's witness is <code>0140<64 bytes></code>. Parse the witness structure: what does the <code>01</code> mean? What does the <code>40</code> mean? Why is there no public key?</li>
+<li>Construct the P2TR scriptPubKey for a hypothetical output key <code>a5b3c1...</code> (32 bytes). What would the bech32m address look like? (You may use a bech32m encoder.)</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Prove that the lexicographic sorting in the TapBranch construction guarantees that two trees with the same leaves (but constructed in different order) produce the same root hash.</li>
-<li>Explain why the parity bit in the control block is necessary.  What would go wrong if the verifier assumed an even <span class="math" title="y">y</span>-coordinate for the output key without checking?</li>
-<li>Prove that revealing the Merkle proof for one leaf does not reveal the scripts of any other leaf.  Under what cryptographic assumption does this privacy guarantee hold?</li>
+<li>Prove that the Schnorr verification equation \(sG = R + eQ\) correctly validates a signature produced by \(s = k + ed\), where \(R = kG\) and \(Q = dG\).</li>
+<li>Explain why x-only public keys (even-\(y\) convention) do not lose any security compared to compressed keys. Specifically, show that the mapping from compressed keys to x-only keys is invertible given the convention.</li>
+<li>Prove that the TapTweak construction \(Q = P + tG\) is binding: an adversary who knows \(Q\) but not \(P\) cannot find a different internal key \(P'\) and tweak \(t'\) such that \(Q = P' + t'G\), without solving the discrete logarithm problem.</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li><strong>Tree design.</strong>   You are building a wallet with four spending conditions: (A) cooperative <span class="math" title="n">n</span>-of-<span class="math" title="n">n</span> key path, (B) primary signer with 7-day timelock, (C) backup 2-of-3 multisig, (D) emergency recovery after 365 days.  Design the optimal Merkle tree, explaining your depth choices.  How many bytes does each control block cost?</li>
-<li><strong>Ordinals connection.</strong>   How does the Ordinals inscription protocol (Chapter 19) use the script path to embed arbitrary data?  Why is the witness discount especially important for inscriptions?</li>
+<li><strong>MuSig2 and key aggregation.</strong> Schnorr's linearity enables \(n\)-of-\(n\) multisig to be compressed into a single key path spend. Explain how MuSig2 works at a high level: how are \(n\) public keys aggregated into one, and how is a single signature produced? Why is this impossible with ECDSA?</li>
+<li><strong>Privacy implications.</strong> In our specimen, can an observer determine whether the output key contains a hidden script tree? What if the spender uses the key path—does that reveal anything about possible script paths? Compare the privacy of P2TR with P2SH and P2WSH.</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>Chapter 14 covers coinbase transactions.  The coinbase has no regular inputs—its "input" is a null reference.  Does a coinbase transaction ever use Taproot?  What would a P2TR coinbase output look like?</li>
-<li>Compare the privacy properties of P2TR script path spending with Lightning Network commitment transactions (Chapter 18).  Which reveals more about the underlying contract structure?</li>
+<li>Chapter 13 covers script path spending. Without reading ahead: what additional data must the witness contain for a script path spend? (Hint: the spender must prove that the script was committed to in the output key.)</li>
+<li>How does the Ordinals protocol (Chapter 19) exploit Taproot's script path mechanism to embed arbitrary data on-chain?</li>
 </ol>
-<p>*Solutions</p>
-<p><strong>L1.</strong>   By the witness stack size.  If the witness contains exactly 1 element (64 or 65 bytes), it is a key path spend—the element is a Schnorr signature.  If the witness contains 2 or more elements, it is a script path spend—the last element is the control block, the second-to-last is the TapScript, and all preceding elements are inputs to the script.</p>
-<p><strong>L2.</strong>   The three items are: (1) script inputs (e.g., signatures), (2) the TapScript being executed, (3) the control block (internal key + Merkle proof).  During verification, the control block is processed first (to reconstruct and verify the output key commitment), then the TapScript is executed with the script inputs on the stack.</p>
-<p><strong>L3.</strong>   <span class="math" title="33 + 32d">33 + 32d</span> bytes, where <span class="math" title="d">d</span> is the depth of the executed leaf.  The first byte is the leaf version + parity bit (1 B), the next 32 bytes are the internal key, and each of the <span class="math" title="d">d</span> Merkle proof levels contributes 32 bytes.</p>
-<p><strong>L4.</strong>   Because TapScript (BIP 342) uses the Taproot execution context, which is defined by BIP 340/341 to use Schnorr signatures.  The legacy <code>OP_CHECKSIG</code> used ECDSA because that was the only signature scheme available.  Schnorr signatures are fixed-length (64 bytes), non-malleable, and support batch verification and key aggregation—properties ECDSA lacks.</p>
-<p><strong>L5.</strong>   The hash represents a second TapScript leaf in the Merkle tree—a sibling of the executed script.  We can learn <strong>nothing</strong> about the actual script it contains.  The hash is a SHA-256 commitment (via the TapLeaf tagged hash); without a preimage, the script is completely hidden.  This is by design: only the executed branch is revealed.</p>
-<p><strong>H1.</strong>   From the raw hex (358 bytes total):</p>
+<p>Solutions</p>
+<p><strong>L1.</strong> 34 bytes. It contains <code>OP_1</code> (1 byte, witness version 1), <code>OP_PUSHBYTES_32</code> (1 byte), and the 32-byte x-only output key \(Q\).</p>
+<p><strong>L2.</strong> 64 bytes (or 65 with an explicit SIGHASH type). The two components are \(R_x\) (32 bytes, the \(x\)-coordinate of the nonce point \(R\)) and \(s\) (32 bytes, the scalar).</p>
+<p><strong>L3.</strong> Taproot defines SIGHASH_DEFAULT (hash type <code>0x00</code>), which is functionally identical to SIGHASH_ALL. When the signer uses SIGHASH_DEFAULT, no suffix byte is appended—the signature is exactly 64 bytes. An explicit SIGHASH type (e.g., SIGHASH_ALL = <code>0x01</code>) would add a 65th byte. SIGHASH_DEFAULT saves 1 byte per signature in the common case.</p>
+<p><strong>L4.</strong> Witness version 1. The opcode <code>OP_1</code> (<code>0x51</code>) signals it.</p>
+<p><strong>L5.</strong> By the witness stack size. If the witness contains exactly <strong>one</strong> element (64 or 65 bytes), it is a key path spend—the element is a Schnorr signature verified against the output key. If the witness contains <strong>two or more</strong> elements, the last element is treated as the control block (which encodes the internal key and Merkle proof), the second-to-last is the script being executed, and the remaining elements are script inputs.</p>
+<p><strong>H1.</strong> From the raw hex (220 bytes total):</p>
 <ul>
-<li>Marker + flag: 2 bytes.</li>
-<li>Witness input 0: <span class="math" title="1 + 1 + 64 = 66">1 + 1 + 64 = 66</span> bytes.</li>
-<li>Witness input 1: <span class="math" title="1 + 1 + 64 + 1 + 34 + 1 + 65 = 167">1 + 1 + 64 + 1 + 34 + 1 + 65 = 167</span> bytes.</li>
-<li>Total witness: <span class="math" title="66 + 167 = 233">66 + 167 = 233</span> bytes.</li>
-<li>Stripped size: <span class="math" title="358 - 2 - 233 = 123">358 - 2 - 233 = 123</span> bytes.</li>
-<li>Weight: <span class="math" title="123 × 3 + 358 = 369 + 358 = 727">123 × 3 + 358 = 369 + 358 = 727</span> WU.</li>
-<li>vsize: <span class="math" title=" 727/4  = 182"> 727/4  = 182</span> vbytes. <span class="math" title=""></span></li>
+<li>Marker + flag: 2 bytes (<code>00 01</code>).</li>
+<li>Witness: <code>01 40</code> + 64 bytes = 66 bytes.</li>
+<li>Stripped size: \(220 - 2 - 66 = 152\) bytes.</li>
+<li>Weight: \(152 \times 3 + 220 = 456 + 220 = 676\) WU.</li>
+<li>vsize: \(\lceil 676/4 \rceil = 169\) vbytes. </li>
 </ul>
-<p><strong>H2.</strong>   The 65-byte control block:</p>
+<p><strong>H2.</strong> The OP_RETURN scriptPubKey is <code>6a2f49206c696b65…3432</code>. After <code>6a</code> (OP_RETURN) and <code>2f</code> (OP_PUSHBYTES_47), the 47-byte payload decodes to ASCII:</p>
+<p style="text-align:center"><code>I like Schnorr sigs and I cannot lie. @bitbug42</code></p>
+<p><strong>H3.</strong> The witness bytes <code>01 40 <64 bytes></code>:</p>
 <ul>
-<li>Byte 0: <code>c0</code>. itemize</li>
-<li>Leaf version: <span class="math" title="<code>c0</code> &amp; <code>fe</code> = <code>c0</code>"><code>c0</code> &amp; <code>fe</code> = <code>c0</code></span> (= 192, the standard TapScript leaf version).</li>
-<li>Parity bit: <span class="math" title="<code>c0</code> &amp; <code>01</code> = 0"><code>c0</code> &amp; <code>01</code> = 0</span> (output key <span class="math" title="Q">Q</span> has even <span class="math" title="y">y</span>).</li>
+<li><code>01</code>: witness item count (1 item for this input).</li>
+<li><code>40</code>: length of the first (and only) witness item (64 bytes = <code>0x40</code>).</li>
+<li>The 64 bytes are the Schnorr signature (\(R_x \| s\)).</li>
 </ul>
-<li>Bytes 1–32: Internal key <span class="math" title="P_x">P_x</span> = <code>d9dfdf0f e3c83e98 … 4b90ace9a7</code>.</li>
-<li>Bytes 33–64: Merkle sibling hash = <code>776b22a1 185fb2dc … 68dc5af45b</code>.</li>
-</ul>
-<p>The control block has one 32-byte hash, indicating a tree of depth 1 (two leaves).</p>
-<p><strong>H3.</strong>   The tagged hash formula is:</p>
-<p>\[</p>
-<p>tagged_hash(tag, m) = SHA-256(SHA-256(tag) \| SHA-256(tag) \| m)</p>
-<p>\]</p>
-<p>With <span class="math" title="tag = <code>"TapLeaf"</code>">tag = <code>"TapLeaf"</code></span> and <span class="math" title="m = <code>c0</code> \| <code>22</code> \| <code>20f5b059… f4ac</code>">m = <code>c0</code> \| <code>22</code> \| <code>20f5b059… f4ac</code></span> (36 bytes total: 1 + 1 + 34):</p>
+<p>There is no public key in the witness because in P2TR key path spending, the output key \(Q\) is already in the scriptPubKey. The node verifies the signature directly against \(Q\)—no hash check, no key transmission needed.</p>
+<p><strong>H4.</strong> The P2TR scriptPubKey would be: <code>51 20 a5b3c1…</code> (34 bytes: <code>OP_1</code> + <code>OP_PUSHBYTES_32</code> + the 32-byte key). The bech32m address would start with <code>bc1p</code> followed by the base-32 encoding of the 32-byte key and a 6-character checksum. Use a bech32m library (e.g., Python's <code>bech32</code> module) to compute the exact address.</p>
+<p><strong>P1.</strong> The signer computes \(s = k + e \cdot d \pmod{n}\), where \(R = kG\), \(Q = dG\), and \(e = H(R_x \| Q_x \| m)\).</p>
+<p>sG = (k + ed)G = kG + e dG = R + eQ</p>
+<p>The verifier computes \(e\) from the public data (\(R_x\), \(Q_x\), \(m\)), then checks \(sG ?= R + eQ\). Since \(sG = R + eQ\) by construction, the equation holds. </p>
+<p><strong>P2.</strong> For any compressed key \((\texttt{02/03}, x)\), the x-only representation is simply \(x\). The parity prefix (<code>02</code> or <code>03</code>) is discarded. To recover the full point from \(x\): compute \(y^2 = x^3 + 7 \pmod{p}\), take the square root, and select the even root. If the original key had odd \(y\), the signer negates their private key (\(d \to n - d\)), which maps \(Q = dG\) to \((n-d)G = -dG\), negating \(y\) and making it even.</p>
+<p>Security is preserved because: (a) the mapping from \((d, Q)\) to \((n-d, -Q)\) is a bijection; (b) negating \(d\) does not change the difficulty of the ECDLP; (c) the signer knows which case applies and adjusts accordingly. An attacker gains no advantage from the convention. </p>
+<p><strong>P3.</strong> Suppose an adversary knows \(Q\) and wants to find \(P'\) and \(t'\) such that \(Q = P' + t'G\) where \(t' = H(P'_x \| c')\). This requires:</p>
+<p>P + tG = P' + t'G P - P' = (t' - t)G \] The adversary must find \(P'\) such that the discrete logarithm of \(P - P'\) equals \(t' - t = H(P'_x \| c') - H(P_x \| c)\). Since \(H\) is modeled as a random oracle, \(H(P'_x \| c')\) is unpredictable for any \(P' \neq P\). The adversary would need to solve a discrete logarithm to find a \(P'\) satisfying this equation. Without breaking ECDLP, finding such a collision is infeasible. </p>
+<p><strong>C1.</strong> MuSig2 (a two-round multi-signature protocol) works by:</p>
 <ol>
-<li>Compute <span class="math" title="h = SHA-256(<code>"TapLeaf"</code>)">h = SHA-256(<code>"TapLeaf"</code>)</span>.</li>
-<li>Compute <span class="math" title="SHA-256(h \| h \| m)">SHA-256(h \| h \| m)</span>.</li>
+<li><strong>Key aggregation</strong>: each signer \(i\) has public key \(P_i\). The aggregate key is \(\tilde{P} = \sum a_i P_i\), where \(a_i = H(\{P_1, \ldots, P_n\}, P_i)\) are "key aggregation coefficients" that prevent rogue-key attacks.</li>
+<li><strong>Nonce exchange</strong>: each signer shares a nonce commitment (two nonce points per signer in MuSig2). The aggregate nonce \(R\) is computed from these.</li>
+<li><strong>Partial signing</strong>: each signer computes a partial signature \(s_i = k_i + e \cdot a_i \cdot d_i\).</li>
+<li><strong>Aggregation</strong>: the final signature is \((R, s = \sum s_i)\), which verifies against \(\tilde{P}\).</li>
 </ol>
-<p>Result: <code>36471a88 c27bfaba f3f6ffd3 84fc7981 6b595d23 48f50f82 a08b4dde 15f2933e</code>. <span class="math" title=""></span></p>
-<p>This was verified computationally using Python's <code>hashlib.sha256</code>.</p>
-<p><strong>H4.</strong>   BIP 341 limits the Merkle proof to 128 hashes (depth 128).  Maximum leaves: <span class="math" title="2^128">2^128</span> (astronomically large—far more than any practical application).  Maximum control block: <span class="math" title="33 + 32 × 128 = 33 + 4,096 = 4,129">33 + 32 × 128 = 33 + 4,096 = 4,129</span> bytes.</p>
-<p><strong>P1.</strong>   Let <span class="math" title="a">a</span> and <span class="math" title="b">b</span> be two leaf hashes.  TapBranch computes <span class="math" title="H((a,b) \| (a,b))">H((a,b) \| (a,b))</span>.</p>
-<p>=1200 Case 1: Tree built with <span class="math" title="a">a</span> as left child, <span class="math" title="b">b</span> as right: <span class="math" title="H((a,b) \| (a,b))">H((a,b) \| (a,b))</span>.</p>
-<p>Case 2: Tree built with <span class="math" title="b">b</span> as left, <span class="math" title="a">a</span> as right:<br> <span class="math" title="H((b,a) \| (b,a)) = H((a,b) \| (a,b))">H((b,a) \| (b,a)) = H((a,b) \| (a,b))</span>.</p>
-<p>Since <span class="math" title=""></span> and <span class="math" title=""></span> are symmetric operations, both cases produce identical inputs to the hash.  The root is the same regardless of construction order.  This extends inductively to all levels: at each TapBranch node, the two children are sorted before hashing.  <span class="math" title=""></span></p>
-<p><strong>P2.</strong>   The verifier reconstructs <span class="math" title="Q' = P + tG">Q' = P + tG</span> from the internal key <span class="math" title="P">P</span> and the tweak <span class="math" title="t">t</span>.  The resulting point <span class="math" title="Q'">Q'</span> has some <span class="math" title="y">y</span>-coordinate that is either even or odd.  The output key <span class="math" title="Q">Q</span> on-chain is stored as an x-only key (32 bytes, no parity information).  Two distinct curve points share the same <span class="math" title="x">x</span>-coordinate: <span class="math" title="(x, y)">(x, y)</span> and <span class="math" title="(x, p - y)">(x, p - y)</span>.</p>
-<p>Without the parity bit, the verifier would not know which of these two points is <span class="math" title="Q">Q</span>.  If the verifier chose the wrong one, the comparison <span class="math" title="Q' ?= Q">Q' ?= Q</span> would fail even for a legitimate spend.  The parity bit (bit 0 of the control block's first byte) resolves this ambiguity: it tells the verifier which square root to select when lifting <span class="math" title="Q_x">Q_x</span> to a full point.  If parity is 0, <span class="math" title="Q">Q</span> has even <span class="math" title="y">y</span>; if 1, odd <span class="math" title="y">y</span>.  <span class="math" title=""></span></p>
-<p><strong>P3.</strong>   The Merkle proof for leaf <span class="math" title="i">i</span> reveals the hashes along the path from leaf <span class="math" title="i">i</span> to the root.  At each level, the sibling hash is disclosed.  However, each sibling hash is the output of <span class="math" title="tagged_hash(<code>"TapBranch"</code>, …)">tagged_hash(<code>"TapBranch"</code>, …)</span> or <span class="math" title="tagged_hash(<code>"TapLeaf"</code>, …)">tagged_hash(<code>"TapLeaf"</code>, …)</span>.</p>
-<p>Finding the preimage of a tagged hash requires breaking the preimage resistance of SHA-256: given <span class="math" title="h = SHA-256(m)">h = SHA-256(m)</span>, find <span class="math" title="m">m</span>.  This is computationally infeasible under the assumption that SHA-256 is a secure hash function (preimage resistance: <span class="math" title="2^256">2^256</span> work).</p>
-<p>Therefore, knowing a sibling hash reveals nothing about the sibling's script content.  The privacy guarantee holds under the preimage resistance of SHA-256.  <span class="math" title=""></span></p>
-<p><strong>C1.</strong>   Optimal tree design for four conditions (A is key path, B/C/D are scripts):</p>
+<p>This works because Schnorr signatures are <strong>linear</strong>: \(s_1 G + s_2 G = (s_1 + s_2)G\). ECDSA is not linear—the modular inverse \(s^{-1}\) in the verification equation breaks additivity. There is no known way to aggregate ECDSA signatures without interactive protocols that are more complex and less efficient.</p>
+<p><strong>C2.</strong> An observer seeing a P2TR output on-chain sees only the 32-byte output key \(Q\). They <em>cannot</em> determine whether \(Q\) encodes:</p>
 <ul>
-<li><strong>Key path</strong>: Alice+Bob aggregate key (no script needed; this is <span class="math" title="P">P</span> itself).</li>
-<li><strong>Tree layout</strong>: Put the most likely fallback (B: primary + 7-day) closest to the root; put unlikely conditions (D: 365-day emergency) deeper.</li>
+<li>A simple single-signer key (no scripts).</li>
+<li>A MuSig2 aggregated key (multi-party, but indistinguishable from single-signer).</li>
+<li>A key with a hidden script tree (with timelocks, hash-locks, or other conditions).</li>
 </ul>
-<p>Suggested tree (depth-weighted by probability):</p>
-<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
-<p>Control block sizes: Leaf B: <span class="math" title="33 + 32 = 65">33 + 32 = 65</span> bytes (depth 1).  Leaf C or D: <span class="math" title="33 + 64 = 97">33 + 64 = 97</span> bytes (depth 2).  The most likely fallback (B) has the cheapest proof.</p>
-<p><strong>C2.</strong>   The Ordinals protocol creates a TapScript containing an "envelope":</p>
-<p style="text-align:center"><code>OP_FALSE OP_IF <content-type> <data chunks> OP_ENDIF <spend script></code></p>
-<p>The <code>OP_FALSE OP_IF … OP_ENDIF</code> block is never executed (dead code), but the data is part of the TapScript and thus committed to by the Merkle tree.  The inscription is "revealed" by spending via the script path, which discloses the TapScript (including the embedded data) in the witness.</p>
-<p>The witness discount is critical: witness data costs 1 WU per byte vs 4 WU for non-witness.  An inscription of 100 KB costs <span class="math" title=""></span>100,000 WU in the witness vs <span class="math" title=""></span>400,000 WU if it were in the non-witness part.  This <span class="math" title="4×">4×</span> discount makes large data embeddings economically viable within the 4,000,000 WU block weight limit.</p>
-<p><strong>B1.</strong>   A coinbase transaction <em>creates</em> outputs but has no regular inputs to spend.  The coinbase output can be any valid scriptPubKey type, including P2TR.  A P2TR coinbase output would be 34 bytes: <code>OP_1 <32-byte output key></code>.  The miner would later spend it via key path (single Schnorr sig) or script path.  As Taproot adoption increased, many mining pools switched their coinbase outputs from P2PKH or P2SH to P2TR for the privacy and flexibility benefits.</p>
-<p><strong>B2.</strong>   Lightning commitment transactions use P2WSH outputs that reveal the full witness script when spent.  A force-close reveals the complete HTLC structure, including timelocks, revocation keys, and payment hashes—exposing the channel's internal mechanics.  P2TR script path reveals <em>only</em> the executed leaf; unused conditions (other timelocks, other HTLCs) remain hidden.  This is why Lightning implementations are migrating to Taproot channels ("simple taproot channels")—force-closes reveal less about the channel structure, improving privacy even in adversarial scenarios.</p>
-  <div class="chapter-nav">
-    <a href="ch11.html">← Ch. 11</a>
-    <a href="ch13.html">Ch. 13 →</a>
-  </div>
+<p>If the spender uses the key path (single 64-byte signature), no information about possible scripts is leaked. The spending transaction looks identical for all three cases.</p>
+<p>Compare with P2SH/P2WSH: the spending transaction reveals the full redeem/witness script, exposing the number of signers, the threshold, the key order, and any timelocks. P2TR reveals nothing in the key path case. Even in the script path case (Chapter 13), only the executed leaf is revealed—unused branches remain hidden.</p>
+<p><strong>B1.</strong> For a script path spend, the witness must contain (in addition to the script inputs):</p>
+<ul>
+<li>The <strong>script</strong> being executed (the TapLeaf).</li>
+<li>A <strong>control block</strong>: the internal key \(P\) (32 bytes) + a Merkle proof (32 bytes per tree level) + a leaf version byte.</li>
+</ul>
+<p>The node uses the control block to verify that the script was committed to in the output key \(Q\): it hashes the script into a leaf hash, combines it with the Merkle proof to reconstruct the Merkle root \(c\), computes \(Q' = P + H(P_x \| c) \cdot G\), and checks \(Q' = Q\).</p>
+<p><strong>B2.</strong> The Ordinals protocol embeds data (images, text, HTML) in Taproot script path witnesses. It constructs a TapScript that contains the data in a "do-nothing" envelope:</p>
+<p style="text-align:center"><code>OP_FALSE OP_IF <data push> <data push> … OP_ENDIF <actual script></code></p>
+<p>The <code>OP_FALSE OP_IF … OP_ENDIF</code> block is never executed (it's a dead branch), but the data inside it is committed to by the Taproot Merkle tree and stored in the witness. Since witness data is discounted (1 WU per byte vs 4 WU for non-witness), this is cheaper than OP_RETURN for large payloads. <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a> removed the legacy 10,000-byte script size limit, so TapScripts can be much larger—bounded only by the 4,000,000 WU block weight. Since inscription data uses push opcodes (exempt from the 10,000 non-push opcode limit), a single inscription can approach 400 KB.</p>
+ <div class="chapter-nav">
+ <a href="ch11.html">← Ch. 11</a>
+ <a href="ch13.html">Ch. 13 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 <script src="tools/specimen-hex.js"></script>
 </body>

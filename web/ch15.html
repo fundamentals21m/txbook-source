@@ -3,281 +3,262 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 15: Timelocks: Programming in Time — Every Byte Tells a Story</title>
+<title>Ch. 15: OP_RETURN: Data on the Blockchain — Every Byte Tells a Story</title>
+<meta name="description" content="Embedding arbitrary data in unspendable outputs — from ASCII messages to Ordinals inscription envelopes.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 15: OP_RETURN — Data on the Blockchain">
+<meta property="og:description" content="Embedding arbitrary data in unspendable outputs — from ASCII messages to Ordinals inscription envelopes.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch15.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 15: OP_RETURN — Data on the Blockchain">
+<meta name="twitter:description" content="Embedding arbitrary data in unspendable outputs — from ASCII messages to Ordinals inscription envelopes.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks" class="active">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN" class="active">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part V · Special Transactions</span>
-  <h1>Timelocks: Programming in Time</h1>
-<div class="epigraph">"This BIP describes a new opcode (OP_CHECKLOCKTIMEVERIFY) for the Bitcoin scripting system that allows a transaction output to be made unspendable until some point in the future."<span class="source">—Peter Todd, BIP 65 (2014)</span></div>
-<p class="lettrine">Every transaction we have studied so far answers the question <em>who</em> can spend.  Signatures prove ownership; scripts encode spending conditions; multisig requires agreement among parties.  But none of these mechanisms answers an equally important question: <em>when</em> can the funds be spent?</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Timelock Decoder</div><iframe src="tools/timelock-decoder.html" title="Timelock Decoder" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
-<p>Bitcoin's timelock system answers this question through four complementary mechanisms, organized along two axes:</p>
-<div style="margin:1.5rem auto;max-width:600px;font-family:monospace;font-size:0.75rem">
-  <div style="display:flex;border:2px solid #191970;border-radius:4px;overflow:hidden">
-    <div style="background:rgba(220,50,50,0.1);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%" title="Bit 31: disable flag">
-      <div style="font-weight:700;color:#dc3232">31</div>
-      <div style="font-size:0.6rem;color:#807669">dis</div>
-    </div>
-    <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;flex:1" title="Bits 24-30: unused">
-      <div style="color:#807669">30–24</div>
-      <div style="font-size:0.6rem;color:#807669">unused</div>
-    </div>
-    <div style="background:rgba(128,0,200,0.08);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%" title="Bit 22: type flag">
-      <div style="font-weight:700;color:#8000c8">22</div>
-      <div style="font-size:0.6rem;color:#807669">type</div>
-    </div>
-    <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;width:12%" title="Bits 16-21: unused">
-      <div style="color:#807669">21–16</div>
-      <div style="font-size:0.6rem;color:#807669">unused</div>
-    </div>
-    <div style="background:rgba(41,98,255,0.08);padding:0.5rem;text-align:center;flex:2" title="Bits 0-15: value">
-      <div style="font-weight:700;color:#2962ff">15–0</div>
-      <div style="font-size:0.6rem;color:#807669">value (blocks or 512s intervals)</div>
-    </div>
-  </div>
-  <div style="display:flex;justify-content:space-between;margin-top:0.5rem;font-family:sans-serif;font-size:0.7rem;color:#807669">
-    <span><strong style="color:#dc3232">Bit 31=0:</strong> BIP 68 active</span>
-    <span><strong style="color:#8000c8">Bit 22=0:</strong> blocks · <strong style="color:#8000c8">Bit 22=1:</strong> 512s intervals</span>
-  </div>
+ <span class="chapter-label">Part V · Special Transactions</span>
+ <span class="chapter-number">Chapter 15</span>
+ <h1>OP_RETURN: Data on the Blockchain</h1>
+<div class="epigraph">"The OP_RETURN change creates a provably-prunable output, to avoid data storage schemes—some of which were already deployed—that were storing arbitrary data such as images as forever-unspendable TX outputs, bloating bitcoin's UTXO database."<span class="source">—Bitcoin Core 0.9.0 Release Notes, March 2014</span></div>
+<p class="lettrine">The blockchain is a ledger, not a filing cabinet. Every byte stored on-chain is replicated across tens of thousands of nodes, validated by every full node forever, and can never be deleted. Yet from Bitcoin's earliest days, people have found ways to embed arbitrary data alongside financial transactions—love notes, political statements, images, and entire protocols.</p>
+<p>The question was never <em>whether</em> people would embed data on-chain. They were already doing it before Bitcoin Core 0.9.0—hiding messages in fake addresses, stuffing data into multisig scripts, and creating forever-unspendable outputs that bloated every node's UTXO set. The question was whether to provide a <strong>clean, prunable channel</strong> for data, or force it underground where it does more damage.</p>
+<p><code>OP_RETURN</code> was Bitcoin's answer: a designated opcode that makes an output <strong>provably unspendable</strong>. Nodes can safely prune OP_RETURN outputs from their UTXO set—the data is stored in the blockchain history but doesn't consume memory in the critical set of spendable coins.</p>
+<p>Our specimen is a declaration of love, etched permanently into block 308,570 on a summer day in 2014.</p>
+<h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1</span>The Specimen</h2>
+<div class="specimen-hex" data-specimen="opreturn_308k"></div>
+<p>Txid:<sup class="footnote-ref"><a href="https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684.">†</a></sup></p>
+<p><code>8bae12b5f4c088d940733dcd1455efc6a3a69cf9340e17a981286d3778615684</code></p>
+<table>
+<tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Block</td><td>308,570</td><td>June 30, 2014</td></tr>
+<tr><td>Version</td><td>1</td><td>Legacy</td></tr>
+<tr><td>Inputs</td><td>1</td><td>P2PKH (uncompressed key)</td></tr>
+<tr><td>Outputs</td><td>2</td><td>OP_RETURN + P2PKH change</td></tr>
+<tr><td>OP_RETURN data</td><td>19 bytes</td><td>"charley loves heidi"</td></tr>
+<tr><td>Total size</td><td>254 bytes</td><td>Legacy format (no witness)</td></tr>
+<tr><td>Weight</td><td>1,016 WU</td><td>\(254 \times 4\) (all non-witness)</td></tr>
+<tr><td>Fee</td><td>20,000 sats</td><td>78.7 sat/byte</td></tr>
+</table>
+<h2 id="the-op-return-output"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2</span>The OP_RETURN Output</h2>
+<p>The heart of this transaction is Output 0—the OP_RETURN:</p>
+<div class="box parsebox">
+<div class="box-title">OP_RETURN Output Anatomy</div>
+<p><code class="hex-inline">00 00 00 00 00 00 00 00</code></p>
+<p><code class="hex-inline">15</code></p>
+<p><code class="hex-inline">6a</code></p>
+<p><code class="hex-inline">13</code></p>
+<p><code class="hex-inline">63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code></p>
+<table>
+<tr><th>OutputGreen8pt8pt</th><th><code>00...00</code></th><th>8 bytes</th><th>Value: 0 sats</th></tr>
+<tr><th>VarintTeal8pt8pt</th><th><code>15</code></th><th>1 byte</th><th>Script length: 21 bytes</th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>6a</code></th><th>1 byte</th><th><code>OP_RETURN</code></th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>13</code></th><th>1 byte</th><th><code>OP_PUSHBYTES_19</code></th></tr>
+<tr><th>ScriptPubKeyLime8pt8pt</th><th><code>63...69</code></th><th>19 bytes</th><th>"charley loves heidi" (ASCII)</th></tr>
+</table>
 </div>
-<p><strong>Absolute</strong> timelocks say "not before block <span class="math" title="X">X</span>" or "not before time <span class="math" title="T">T</span>."  <strong>Relative</strong> timelocks say "not until <span class="math" title="n">n</span> blocks (or <span class="math" title="t">t</span> seconds) after the input was confirmed."  <strong>Transaction-level</strong> locks are enforced by nodes checking header fields.  <strong>Script-level</strong> locks are enforced by the Script interpreter during execution.</p>
-<p>This chapter examines each mechanism in detail, building from the simplest (nLockTime, present since the Genesis block) to the most sophisticated (OP_CSV, which enables Lightning Network payment channels).</p>
-<h2 id="nlocktime-the-original-timelock"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1</span>nLockTime: The Original Timelock</h2>
-<p>Every transaction has a 4-byte <code>nLockTime</code> field—the very last field in the transaction, in both legacy and SegWit serialization.  We have encountered it in every specimen, always as <code>00 00 00 00</code>—except in Chapter 12, where our Taproot specimen had:</p>
-<p>\[</p>
-<p><code>ff d3 0a 00</code>_nLockTime = 709,631   (little-endian)</p>
-<p>\]</p>
-<p>This meant the transaction could not be included in any block with height <span class="math" title="<709,631"><709,631</span>.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1.1</span>The Dual Interpretation</h3>
-<p>The nLockTime field has a dual interpretation based on its value:</p>
-<p><strong>Value</strong> | <strong>Interpretation</strong> | <strong>Meaning</strong></p>
-<p><span class="math" title="0">0</span> | Disabled | Transaction valid immediately</p>
-<p><span class="math" title="1">1</span>–<span class="math" title="499,999,999">499,999,999</span> | Block height | Not valid until block <span class="math" title="≥">≥</span> nLockTime</p>
-<p><span class="math" title="≥ 500,000,000">≥ 500,000,000</span> | UNIX timestamp | Not valid until time <span class="math" title="≥">≥</span> nLockTime</p>
-<p>The threshold 500,000,000 corresponds to November 5, 1985—well before Bitcoin's creation, ensuring no ambiguity between heights and timestamps for any real transaction.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1.2</span>How nLockTime Works</h3>
-<p>When a node receives a transaction with <span class="math" title="<code>nLockTime</code> > 0"><code>nLockTime</code> > 0</span>:</p>
-<ol>
-<li>If nLockTime <span class="math" title="< 500,000,000">< 500,000,000</span>: compare against the <strong>current block height</strong>.  The transaction is invalid if the next block's height would be less than nLockTime.</li>
-<li>If nLockTime <span class="math" title="≥ 500,000,000">≥ 500,000,000</span>: compare against the block's <strong>median time past</strong> (MTP—the median of the last 11 block timestamps, per BIP 113<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 113, &quot;Median time-past as endpoint for lock-time calculations,&quot; https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki.">†</a></sup>).  The transaction is invalid if MTP <span class="math" title="<"><</span> nLockTime.</li>
-</ol>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.1</span>The Zero Value</h3>
+<p>An OP_RETURN output always carries <strong>zero satoshis</strong>. Any value assigned to it would be permanently destroyed—the output can never be spent. While Bitcoin consensus allows non-zero OP_RETURN values (they're simply burned), all standard node policies reject OP_RETURN outputs with non-zero values as wasteful.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.2</span>The Opcode</h3>
+<p><code>OP_RETURN</code> (<code>0x6a</code>) immediately <strong>terminates script execution with failure</strong>. When the Script interpreter encounters this opcode, it does not evaluate any further bytes—the script fails unconditionally. This makes the output <strong>provably unspendable</strong>: no combination of witness data, scriptSig, or future opcodes can ever satisfy a script that begins with <code>OP_RETURN</code>.</p>
+<div class="box insight">
+<div class="box-title">Provably Unspendable = Prunable</div>
+<p>Because no valid spending transaction can ever reference an OP_RETURN output, full nodes can safely <strong>prune</strong> these outputs from their UTXO set. The transaction remains in the blockchain history (and is replicated by all archival nodes), but the output never occupies space in the critical in-memory set of spendable coins. This is the key insight: OP_RETURN is <em>cheaper for the network</em> than alternatives like fake addresses, because fake addresses create UTXO entries that can never be cleaned up.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.3</span>The Data Payload</h3>
+<p>After <code>OP_RETURN</code>, the remaining bytes are arbitrary data. The Script interpreter never evaluates them—it already failed at the <code>OP_RETURN</code>. The push opcode (<code>0x13</code> = push 19 bytes) is a convention, not a requirement: nodes parse it as valid Script syntax, but the bytes after <code>OP_RETURN</code> are effectively opaque data.</p>
+<p>Our specimen's 19 bytes decode to ASCII:</p>
+<table>
+<tr><td><code>63</code></td><td><code>68</code></td><td><code>61</code></td><td><code>72</code></td><td><code>6c</code></td><td><code>65</code></td><td><code>79</code></td><td><code>20</code></td><td><code>6c</code></td><td><code>6f</code></td><td><code>76</code></td><td><code>65</code></td><td><code>73</code></td><td><code>20</code></td><td><code>68</code></td><td><code>65</code></td><td><code>69</code></td><td><code>64</code></td><td><code>69</code></td></tr>
+<tr><td><code>c</code></td><td><code>h</code></td><td><code>a</code></td><td><code>r</code></td><td><code>l</code></td><td><code>e</code></td><td><code>y</code></td><td><code>&nbsp;</code></td><td><code>l</code></td><td><code>o</code></td><td><code>v</code></td><td><code>e</code></td><td><code>s</code></td><td><code>&nbsp;</code></td><td><code>h</code></td><td><code>e</code></td><td><code>i</code></td><td><code>d</code></td><td><code>i</code></td></tr>
+</table>
+<p>A love note, immortalized across every Bitcoin full node on Earth.</p>
+<h2 id="the-data-limit"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.3</span>The Data Limit</h2>
+<p>OP_RETURN's data capacity has evolved through three stages:</p>
+<table>
+<tr><th>Version</th><th>Date</th><th>Limit (scriptPubKey)</th></tr>
+<tr><td>0.9.0</td><td>March 2014</td><td>40 bytes (first standardization)</td></tr>
+<tr><td>0.11.0+</td><td>July 2015</td><td>83 bytes (\(\approx\)80 bytes of data)</td></tr>
+</table>
+<p>The 83-byte limit is a <strong>relay policy</strong>, not a consensus rule. Miners can include OP_RETURN outputs of any size in their blocks—but standard Bitcoin Core nodes will not relay transactions with OP_RETURN data exceeding 83 bytes (the total scriptPubKey size, including the opcode and push bytes).<sup class="footnote-ref" title="The relay policy is defined by MAX_OP_RETURN_RELAY in Bitcoin Core&#39;s policy/policy.h. Miners can override this with -datacarriersize.">†</sup></p>
 <div class="box warning">
-<div class="box-title">nLockTime Requires Cooperation</div>
-<p>nLockTime alone provides weak guarantees.  A transaction with <span class="math" title="<code>nLockTime</code> = 800,000"><code>nLockTime</code> = 800,000</span> cannot be mined before block 800,000—but nothing prevents the sender from creating a <strong>second transaction</strong> spending the same inputs with <span class="math" title="<code>nLockTime</code> = 0"><code>nLockTime</code> = 0</span>, broadcasting it immediately, and invalidating the time-locked version.  nLockTime constrains when a transaction can be <em>mined</em>, not when the underlying funds can be <em>spent</em>.  For enforceable timelocks, you need script-level locks (CLTV or CSV).</p>
+<div class="box-title">Policy \(\neq\) Consensus</div>
+<p>Many features described in this book are <strong>relay policies</strong>—rules that nodes enforce when deciding which transactions to forward to peers—rather than consensus rules. OP_RETURN's 83-byte limit, the "dust" threshold, and opt-in RBF signaling are all relay policies, not protocol law. The distinction matters: a miner can include a 1,000-byte OP_RETURN in a block, and every node will accept it. They just won't relay it.</p>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1.3</span>The nSequence Interaction</h3>
-<p>There is a critical exception: nLockTime is <strong>only enforced if at least one input has</strong> <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFF</code>"><code>nSequence</code> < <code>0xFFFFFFFF</code></span>.  If every input's sequence number is <code>0xFFFFFFFF</code> (the maximum), nLockTime is ignored entirely and the transaction is valid at any time.</p>
-<p>This was Satoshi's original design: nSequence was intended for transaction "replacement"—parties could update a transaction by incrementing the sequence number, with the highest-sequence version being final.  Once all sequences reached the maximum, no more updates were possible, and nLockTime became irrelevant.</p>
-<p>In practice, this replacement mechanism was never used (it was a denial-of-service vector).  But the nSequence/nLockTime interaction remains in consensus and has been repurposed by BIP 68 (relative timelocks) and BIP 125 (Replace-by-Fee).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.1.4</span>Anti-Fee-Sniping</h3>
-<p>Modern wallets set nLockTime to the <strong>current block height</strong> as an <strong>anti-fee-sniping</strong> measure.  Fee sniping is a theoretical attack where a miner re-mines a previous block to steal its fees.  By setting nLockTime to the current height, the transaction cannot be included in any earlier block—making fee sniping slightly harder.</p>
-<p>Our Chapter 12 specimen's <span class="math" title="<code>nLockTime</code> = 709,631"><code>nLockTime</code> = 709,631</span> is exactly this: the transaction was created when the chain tip was block 709,631, ensuring it could only be mined in block 709,632 or later.  The corresponding <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span> enables both nLockTime enforcement and RBF signaling.</p>
-<h2 id="op-checklocktimeverify-bip-65"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2</span>OP_CHECKLOCKTIMEVERIFY (BIP 65)</h2>
-<p>nLockTime constrains the <em>transaction</em>.  But what if you want to constrain the <em>output</em>—ensuring that no transaction, regardless of who creates it, can spend the funds before a certain time?  This requires a <strong>script-level</strong> lock.</p>
-<p>BIP 65<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 65, &quot;OP_CHECKLOCKTIMEVERIFY,&quot; https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki.  Activated at block 388,381 (December 2015).">†</a></sup> introduced <code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV, opcode <code>0xb1</code>)—a Script opcode that verifies the spending transaction's nLockTime against a value on the stack.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.1</span>The CLTV Script Pattern</h3>
-<p>A CLTV-locked output uses this script:</p>
-<div class="box parsebox">
-<div class="box-title">CLTV Locking Script (scriptPubKey)</div>
-<p><code><expiry></code>  <code>OP_CHECKLOCKTIMEVERIFY</code>  <code>OP_DROP</code>  <code><pubkey></code>  <code>OP_CHECKSIG</code></p>
+<h2 id="before-op-return-creative-abuses"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4</span>Before OP_RETURN: Creative Abuses</h2>
+<p>OP_RETURN solved a problem that was already entrenched. Before 2014, data-embedding schemes used two techniques that were far worse for the network:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4.1</span>Fake Addresses</h3>
+<p>The simplest trick: encode 20 bytes of arbitrary data as a <strong>fake Hash160</strong> in a P2PKH output: <code>OP_DUP OP_HASH160 &lt;20 bytes of data&gt; OP_EQUALVERIFY OP_CHECKSIG</code></p>
+<p>This creates a valid-looking P2PKH output that no one can ever spend (no key hashes to that value). But unlike OP_RETURN, nodes <strong>cannot prune it</strong>—the output appears spendable, so it sits in the UTXO set forever, consuming memory on every full node.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4.2</span>Multisig Data Embedding</h3>
+<p>More sophisticated: encode data in the public key slots of a bare multisig output. A 1-of-3 multisig can carry \(3 \times 33 = 99\) bytes of data disguised as compressed public keys: <code>OP_1 &lt;33B data&gt; &lt;33B data&gt; &lt;33B data&gt; OP_3 OP_CHECKMULTISIG</code></p>
+<p>Again, the output is unspendable (no corresponding private keys), but it pollutes the UTXO set. This was the technique used by early Counterparty transactions.</p>
+<div class="box history">
+<div class="box-title">The Blockchain as Public Record</div>
+<p>The impulse to inscribe permanent records on Bitcoin predates OP_RETURN by years. The Bitcoin blockchain contains the <em>WikiLeaks Cablegate</em> archive (embedded in 2011 using transaction metadata), tributes to the deceased, marriage proposals, and the complete text of Satoshi's whitepaper (reassembled from multi-signature outputs). OP_RETURN did not enable this impulse—it merely channeled it into a form less harmful to the network.</p>
 </div>
-<p>For example, to lock funds until block 900,000:</p>
-<div class="box parsebox">
-<p><code>03 a0 bb 0d</code>  <code>OP_CLTV</code>  <code>OP_DROP</code>  <code><pubkey></code>  <code>OP_CHECKSIG</code></p>
-</div>
-<p>where <code>03 a0 bb 0d</code> pushes the 3-byte little-endian encoding of 900,000 (<span class="math" title="= <code>0x0DBBA0</code>">= <code>0x0DBBA0</code></span>).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.2</span>How CLTV Works</h3>
-<p>When the Script interpreter encounters <code>OP_CHECKLOCKTIMEVERIFY</code>:</p>
-<ol>
-<li>Read the top stack value (the required lock time).  The value is <strong>not popped</strong>—it stays on the stack.</li>
-<li>Verify that the spending transaction's nLockTime <span class="math" title="≥">≥</span> the stack value.</li>
-<li>Verify that the lock-time <strong>type</strong> matches: both must be block heights (<span class="math" title="< 500,000,000">< 500,000,000</span>) or both must be timestamps (<span class="math" title="≥ 500,000,000">≥ 500,000,000</span>).  Mixing types causes script failure.</li>
-<li>Verify that the spending input's nSequence <span class="math" title="≠">≠</span> <code>0xFFFFFFFF</code> (ensuring nLockTime is actually enforced).</li>
-<li>If all checks pass, execution continues.  If any check fails, the script fails immediately.</li>
-</ol>
-<p>The <code>OP_DROP</code> after CLTV removes the lock-time value from the stack (CLTV doesn't pop it), leaving the stack clean for <code>OP_CHECKSIG</code>.</p>
+<h2 id="protocols-built-on-op-return"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5</span>Protocols Built on OP_RETURN</h2>
+<p>OP_RETURN's 80 bytes of structured data became the foundation for several major protocols:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5.1</span>Omni Layer (USDT)</h3>
+<p>The Omni Layer (originally Mastercoin, launched 2013) uses OP_RETURN to embed token operations—issuance, transfer, and exchange offers. An Omni OP_RETURN begins with the 4-byte marker <code>6f6d6e69</code> ("omni" in ASCII), followed by a structured payload encoding the token ID, amount, and operation type.</p>
+<p>For years, USDT (Tether) on Omni was the <strong>most common OP_RETURN protocol on Bitcoin</strong>—driving significant transaction volume and fee revenue. Each USDT transfer appeared on-chain as a regular Bitcoin transaction with an OP_RETURN carrying the Omni payload, plus a small "dust" output to the recipient's address.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5.2</span>OpenTimestamps</h3>
+<p>OpenTimestamps aggregates thousands of timestamp requests into a single Merkle tree, then commits the root hash to the blockchain via one OP_RETURN output. A single 32-byte Merkle root can commit an unlimited number of documents to a specific point in time.</p>
+<p>To verify a timestamp, the service provides a Merkle proof: the sequence of sibling hashes from the document's leaf to the on-chain root. Anyone can independently verify the proof in \(O(\log n)\) hash operations—an elegant use of OP_RETURN's limited space.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5.3</span>Counterparty</h3>
+<p>Counterparty (launched 2014) encodes asset creation and decentralized exchange operations in OP_RETURN data, identified by the prefix <code>434e545250525459</code> ("CNTRPRTY" in ASCII). Counterparty transactions encode token issuances, transfers, and decentralized exchange orders—enabling an asset layer on Bitcoin without any consensus changes.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5.4</span>Witness Commitment</h3>
+<p>As we saw in Chapter 14, every modern coinbase transaction contains a SegWit witness commitment in an OP_RETURN output with the magic prefix <code>aa21a9ed</code>. This 4-byte tag identifies the output as the witness commitment: miners include it in one coinbase output on every block that contains SegWit transactions, and the 32 bytes that follow are the commitment hash over all witness data in the block (BIP 141). This is perhaps the most critical use of OP_RETURN in Bitcoin: it binds witness data to the block header, ensuring that stripping witness data invalidates the commitment.</p>
+<h2 id="op-return-vs-witness-embedding"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.6</span>OP_RETURN vs. Witness Embedding</h2>
+<p>OP_RETURN has an 83-byte limit and costs 4 WU per byte (non-witness data). The Taproot upgrade (Part IV) opened a different channel for data: the <strong>witness field</strong>, where data costs only 1 WU per byte. This witness discount is the foundation of the Ordinals inscription protocol (Chapter 19):</p>
+<table>
+<tr><th></th><th>OP_RETURN</th><th>Witness embedding</th></tr>
+<tr><td>Maximum data</td><td>80 bytes</td><td>400 KB (block weight)</td></tr>
+<tr><td>Cost per byte</td><td>4 WU</td><td>1 WU</td></tr>
+<tr><td>UTXO impact</td><td>None (prunable)</td><td>None (witness only)</td></tr>
+<tr><td>Use case</td><td>Protocol tags, hashes</td><td>Images, media, code</td></tr>
+</table>
+<p>Ordinals inscriptions use an <code>OP_FALSE OP_IF … OP_ENDIF</code> envelope in the witness, storing content types and data as push operations inside a dead code branch. Because witness data is discounted 4:1, a single inscription can embed 400 KB of data at one-quarter the cost of equivalent non-witness storage. Chapter 19 examines this mechanism in detail.</p>
+<h2 id="weight-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.7</span>Weight Analysis</h2>
+<p>Our specimen is a legacy transaction (no SegWit marker/flag, no witness). All bytes are non-witness data:</p>
+<table>
+<tr><th>Component</th><th>Bytes</th><th>Notes</th></tr>
+<tr><td>Version</td><td>4 B</td><td></td></tr>
+<tr><td>Input count</td><td>1 B</td><td></td></tr>
+<tr><td>Input (txid + vout + scriptSig + seq)</td><td>180 B</td><td>32+4+1+139+4</td></tr>
+<tr><td>Output count</td><td>1 B</td><td></td></tr>
+<tr><td>Output 0 (OP_RETURN)</td><td>30 B</td><td>8+1+21</td></tr>
+<tr><td>Output 1 (P2PKH change)</td><td>34 B</td><td>8+1+25</td></tr>
+<tr><td>Locktime</td><td>4 B</td><td></td></tr>
+<tr><td>Total</td><td>254 B</td><td>All non-witness</td></tr>
+<tr><td>Weight</td><td>1,016 WU</td><td>\(254 \times 4\)</td></tr>
+<tr><td>vsize</td><td>254 vB</td><td>\(= 1,016 / 4\)</td></tr>
+</table>
+<p>The OP_RETURN output contributes 30 bytes (120 WU) to the transaction. Of those, 21 bytes are the scriptPubKey (<code>OP_RETURN</code> + push opcode + 19 bytes of ASCII data), and the rest is the 8-byte zero value and 1-byte script length.</p>
 <div class="box insight">
-<div class="box-title">CLTV Makes nLockTime Enforceable</div>
-<p>CLTV solves nLockTime's fundamental weakness.  Without CLTV, the sender can always bypass nLockTime by creating a competing transaction with <span class="math" title="<code>nLockTime</code> = 0"><code>nLockTime</code> = 0</span>.  With CLTV, the lock is embedded in the <strong>output script</strong>—the funds literally cannot be spent until the time has passed, regardless of who creates the spending transaction.  The lock is on the <em>coins</em>, not the <em>transaction</em>.</p>
+<div class="box-title">The Uncompressed Key Tax</div>
+<p>Our specimen uses a 65-byte <strong>uncompressed</strong> public key, which was still common in mid-2014. A compressed key (33 bytes) would save 32 bytes in the scriptSig, reducing the total from 254 to 222 bytes. The OP_RETURN output itself (30 bytes) is only 12% of the transaction—the uncompressed key is the real space consumer. Modern wallets exclusively use compressed keys (or Taproot's 32-byte x-only keys), making this inefficiency a relic of early Bitcoin.</p>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.2.3</span>Use Cases</h3>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.8</span>What We Learned</h2>
 <ul>
-<li><strong>HODL wallets:</strong> Lock bitcoin until a future date, preventing impulsive spending.  "I will not sell until block 1,000,000."</li>
-<li><strong>Escrow with timeout:</strong> A 2-of-3 multisig where one path includes a CLTV that releases funds to the buyer after 30 days if the escrow agent is unresponsive.</li>
-<li><strong>Payment channels:</strong> The original payment channel design (before Lightning) used CLTV to ensure refund transactions could only be broadcast after a timeout.</li>
+<li><code>OP_RETURN</code> (<code>0x6a</code>) makes an output <strong>provably unspendable</strong>: the Script interpreter fails immediately, and no spending transaction can ever satisfy it.</li>
+<li>OP_RETURN outputs carry <strong>zero value</strong> and can be safely <strong>pruned from the UTXO set</strong>—they never consume memory in the set of spendable coins.</li>
+<li>The data limit is <strong>83 bytes</strong> (80 data + opcode + push bytes), enforced by relay policy, not consensus.</li>
+<li>Before OP_RETURN, data was embedded via <strong>fake addresses</strong> and <strong>multisig abuse</strong>—both polluting the UTXO set permanently.</li>
+<li>Major protocols built on OP_RETURN include <strong>Omni Layer</strong> (USDT), <strong>OpenTimestamps</strong>, <strong>Counterparty</strong>, and the <strong>SegWit witness commitment</strong>.</li>
+<li>Taproot's witness discount (1 WU/byte vs 4 WU/byte) opened a new data channel, enabling <strong>Ordinals inscriptions</strong> at far greater capacity than OP_RETURN.</li>
 </ul>
-<h2 id="nsequence-the-overloaded-field"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.3</span>nSequence: The Overloaded Field</h2>
-<p>The 4-byte <code>nSequence</code> field on each input is the most overloaded field in Bitcoin.  It serves three distinct purposes depending on its value:</p>
-<p><strong>Value</strong> | <strong>Meaning</strong> | <strong>BIP</strong></p>
-<p><code>0xFFFFFFFF</code> | Final (disables nLockTime) | Original</p>
-<p><code>0xFFFFFFFE</code> | Final (nLockTime enabled, no RBF) | —</p>
-<p><span class="math" title="<"><</span> <code>0xFFFFFFFE</code>, bit 31 set | RBF signal only | BIP 125</p>
-<p><span class="math" title="<"><</span> <code>0xFFFFFFFE</code>, bit 31 clear | Relative timelock + RBF | BIP 68</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.3.1</span>BIP 68 Encoding</h3>
-<p>When bit 31 is <strong>clear</strong> (0), the nSequence value encodes a relative timelock per BIP 68<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 68, &quot;Relative lock-time using consensus-enforced sequence numbers,&quot; https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki.  Activated at block 419,328 (July 2016).">†</a></sup>:</p>
-<p style="text-align:center;color:#807669;font-style:italic;padding:0.8rem;background:#fafaf5;border-radius:4px;border:1px dashed #e0ddd6;font-size:0.85rem">📐 Diagram — interactive version coming soon</p>
-<ul>
-<li><strong>Bit 31 (Disable):</strong> If set, BIP 68 is disabled for this input.  The sequence value is ignored for timelock purposes (but may still signal RBF).</li>
-<li><strong>Bit 22 (Type):</strong> If clear (0), the value represents <strong>blocks</strong>.  If set (1), the value represents <strong>time</strong> in 512-second granularity.</li>
-<li><strong>Bits 0–15 (Value):</strong> The lock duration.  For blocks: the number of blocks.  For time: multiply by 512 to get seconds.</li>
-</ul>
-<p><strong>nSequence</strong> | <strong>Encoding</strong> | <strong>Meaning</strong></p>
-<p><code>0x00000001</code> | 1 block, block-based | Not before 1 confirmation</p>
-<p><code>0x00000090</code> | 144 blocks, block-based | Not before <span class="math" title=""></span>1 day</p>
-<p><code>0x004000A9</code> | 169 units <span class="math" title="×">×</span> 512s, time-based | Not before <span class="math" title=""></span>24 hours</p>
-<p><code>0xFFFFFFFF</code> | BIP 68 disabled | No relative timelock</p>
-<p><code>0xFFFFFFFD</code> | BIP 68 disabled (bit 31 set) | RBF signal only</p>
-<p>The relative timelock is measured from the block in which the <strong>referenced output was confirmed</strong>.  If the input spends an output confirmed in block 800,000, and nSequence encodes 144 blocks, the spending transaction cannot be mined before block 800,144.</p>
-<h2 id="op-checksequenceverify-bip-112"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4</span>OP_CHECKSEQUENCEVERIFY (BIP 112)</h2>
-<p>Just as CLTV enforces nLockTime at the script level, <code>OP_CHECKSEQUENCEVERIFY</code> (CSV, opcode <code>0xb2</code>) enforces BIP 68 relative timelocks at the script level.</p>
-<p>BIP 112<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 112, &quot;CHECKSEQUENCEVERIFY,&quot; https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki.  Activated at block 419,328 (July 2016).">†</a></sup> allows a script to require that the spending input's nSequence meets a minimum relative delay.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4.1</span>The CSV Script Pattern</h3>
-<div class="box parsebox">
-<div class="box-title">CSV Locking Script</div>
-<p><code><delay></code>  <code>OP_CHECKSEQUENCEVERIFY</code>  <code>OP_DROP</code>  <code><pubkey></code>  <code>OP_CHECKSIG</code></p>
-</div>
-<p>For example, to require 144 confirmations (<span class="math" title="≈">≈</span>1 day):</p>
-<div class="box parsebox">
-<div class="box-title">Example: 144-Block Relative Delay</div>
-<p><code>02 90 00</code>  <code>OP_CSV</code>  <code>OP_DROP</code>  <code><pubkey></code>  <code>OP_CHECKSIG</code></p>
-</div>
-<p>where <code>02 90 00</code> pushes the 2-byte little-endian encoding of 144 (<span class="math" title="= <code>0x0090</code>">= <code>0x0090</code></span>).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.4.2</span>How CSV Works</h3>
-<p>When the Script interpreter encounters <code>OP_CHECKSEQUENCEVERIFY</code>:</p>
-<ol>
-<li>Read the top stack value (the required relative delay).</li>
-<li>Verify the spending input's nSequence satisfies BIP 68 (bit 31 clear).</li>
-<li>Verify the type flags match (both block-based or both time-based).</li>
-<li>Verify the input's nSequence value <span class="math" title="≥">≥</span> the stack value.</li>
-<li>If all checks pass, continue.  Otherwise, script failure.</li>
-</ol>
-<div class="box insight">
-<div class="box-title">CSV Enables Lightning Network</div>
-<p>CSV is the critical building block for the Lightning Network.  In a Lightning commitment transaction, the <strong>to_local</strong> output (the channel partner's own funds) is locked with a CSV delay—typically 144 blocks (<span class="math" title=""></span>1 day) to 2,016 blocks (<span class="math" title=""></span>2 weeks).  This delay gives the counterparty time to detect a revoked commitment and broadcast a penalty transaction.  Without CSV, Lightning's security model would not work.</p>
-</div>
-<h2 id="cltv-vs-csv-absolute-vs-relative"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.5</span>CLTV vs.\ CSV: Absolute vs.\ Relative</h2>
-<p>The distinction between absolute and relative timelocks is fundamental:</p>
-<p> | <strong>CLTV (Absolute)</strong> | <strong>CSV (Relative)</strong></p>
-<p>Question | "After what block/time?" | "How long after confirmation?"</p>
-<p>Reference | Global (block height or UTC) | Local (confirmation of the input)</p>
-<p>Script opcode | <code>OP_CHECKLOCKTIMEVERIFY</code> (<code>0xb1</code>) | <code>OP_CHECKSEQUENCEVERIFY</code> (<code>0xb2</code>)</p>
-<p>Tx field | nLockTime | nSequence</p>
-<p>Activation | Block 388,381 (Dec 2015) | Block 419,328 (Jul 2016)</p>
-<p>BIP | 65 | 68, 112, 113</p>
-<p>Use case | HODL, escrow timeout | Lightning, vault recovery</p>
-<p>CLTV answers: "These coins cannot be spent before January 1, 2030."  CSV answers: "These coins cannot be spent until 144 blocks after they were confirmed."  Both can appear in the same script—enabling complex conditions like "Alice can spend after 1,000 blocks from confirmation, OR Bob can spend after January 2030."</p>
-<h2 id="combining-timelocks-the-htlc"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.6</span>Combining Timelocks: The HTLC</h2>
-<p>The most powerful timelock pattern combines <strong>hash locks</strong> with <strong>time locks</strong>, creating a <strong>Hash Time-Locked Contract</strong> (HTLC):</p>
-<div class="box parsebox">
-<div class="box-title">HTLC Script Pattern (simplified)</div>
-<p><code>OP_IF</code><br></p>
-<p><code>OP_HASH160 <hash> OP_EQUALVERIFY <recipient_pubkey> OP_CHECKSIG</code><br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code><timeout> OP_CHECKLOCKTIMEVERIFY OP_DROP <sender_pubkey> OP_CHECKSIG</code><br></p>
-<p><code>OP_ENDIF</code></p>
-</div>
-<p>This script has two spending paths:</p>
-<ul>
-<li><strong>Hash path:</strong> The recipient reveals the hash preimage and signs.  Available immediately.</li>
-<li><strong>Timeout path:</strong> If the recipient doesn't claim the funds, the sender reclaims them after the timeout.  Uses CLTV.</li>
-</ul>
-<p>HTLCs are the atomic building block of the Lightning Network (Chapter 18).  They enable trustless multi-hop payments: each hop in a Lightning payment is secured by an HTLC that ensures either the payment completes across all hops, or every participant gets refunded.</p>
-<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.7</span>What We Learned</h2>
-<ul>
-<li><strong>nLockTime</strong> (tx-level, absolute): makes a transaction invalid before a block height or timestamp.  Present since Genesis but weak without script enforcement.</li>
-<li><strong>OP_CLTV</strong> (script-level, absolute, BIP 65): enforces nLockTime within the script, making the lock apply to the <em>output</em>, not just the transaction.</li>
-<li><strong>nSequence</strong> (tx-level, relative, BIP 68): encodes a relative delay measured from the input's confirmation.  Also signals RBF.</li>
-<li><strong>OP_CSV</strong> (script-level, relative, BIP 112): enforces BIP 68 relative timelocks within the script.  Enables Lightning Network.</li>
-<li>The nLockTime <strong>threshold</strong> (500,000,000) separates block heights from UNIX timestamps.</li>
-<li><strong>HTLCs</strong> combine hash locks with timelocks, enabling atomic swaps and Lightning payments.</li>
-</ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.7.1</span>Looking Ahead</h3>
-<p>Timelocks are about <em>when</em> funds can move.  Chapter 17 explores <em>how</em> transactions compete: Replace-by-Fee (RBF) and Child-Pays-for-Parent (CPFP)—the tools for navigating Bitcoin's fee market.  Both rely on nSequence, the same field we studied here.</p>
-<p>*Exercises</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">15.8.1</span>Looking Ahead</h3>
+<p>OP_RETURN and data embedding are atemporal—they exist across every era of Bitcoin. Chapter 16 introduces a different dimension of transaction anatomy: <strong>time</strong>. Timelocks make transactions programmable in time, enabling everything from delayed payments to Lightning Network channels.</p>
+<p>Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>What is the dual interpretation of nLockTime?  What value serves as the threshold?</li>
-<li>What happens if every input in a transaction has <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFF</code>"><code>nSequence</code> = <code>0xFFFFFFFF</code></span>?</li>
-<li>What opcode is CLTV?  What opcode is CSV?  Give the hex values.</li>
-<li>Why does <code>OP_DROP</code> always follow <code>OP_CHECKLOCKTIMEVERIFY</code> in practice?</li>
-<li>In a BIP 68 nSequence value, what does bit 22 control?</li>
+<li>What does <code>OP_RETURN</code> do when the Script interpreter encounters it?</li>
+<li>Why does an OP_RETURN output always carry zero satoshis?</li>
+<li>What is the maximum OP_RETURN data size in bytes? Is this a consensus rule or a relay policy?</li>
+<li>Why is OP_RETURN better for the network than embedding data in fake P2PKH addresses?</li>
+<li>Decode the ASCII message from the hex bytes: <code>63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code>.</li>
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>Encode block 900,000 as a 4-byte little-endian nLockTime.  What are the hex bytes?</li>
-<li>Construct a BIP 68 nSequence value for a relative timelock of exactly 1,008 blocks (<span class="math" title="≈">≈</span>1 week).  Express it in hex.</li>
-<li>Construct a BIP 68 nSequence value for a time-based relative lock of approximately 48 hours.  How many 512-second units is this?</li>
-<li>Our Chapter 12 specimen has <span class="math" title="<code>nLockTime</code> = 709,631"><code>nLockTime</code> = 709,631</span> and <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span>.  Is BIP 68 relative timelock active?  Is nLockTime enforced?  Is RBF signaled?</li>
+<li>Parse our specimen's OP_RETURN output byte by byte. Identify the value, script length, opcode, push length, and data. Verify the script length matches the actual byte count.</li>
+<li>Compute the fee rate for our specimen. Given 254 bytes, weight 1,016 WU, and fee 20,000 sats, express the fee in both sat/byte and sat/WU.</li>
+<li>Construct a raw OP_RETURN scriptPubKey for the message "Hello, Bitcoin!" (15 ASCII characters). Write the complete hex including the opcode and push byte.</li>
+<li>Our specimen uses an uncompressed public key (65 bytes). If a compressed key (33 bytes) were used instead, what would be the new scriptSig length, total transaction size, and weight?</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why nLockTime alone is insufficient for enforceable timelocks.  Construct a scenario where a sender bypasses an nLockTime constraint.  Then explain how CLTV prevents this.</li>
-<li>Why must CLTV and nLockTime use the <strong>same type</strong> (both heights or both timestamps)?  What would go wrong if a CLTV script specified a block height but the transaction used a timestamp nLockTime?</li>
-<li>A Lightning commitment transaction's <code>to_local</code> output uses CSV with a 144-block delay.  Explain why this delay is necessary for security.  What attack does it prevent?</li>
+<li>Explain why embedding data in fake P2PKH addresses is "more expensive" for the network than OP_RETURN, even though the on-chain size may be similar. Consider UTXO set growth, node memory, and initial block download.</li>
+<li>The OP_RETURN relay limit is 83 bytes for the entire scriptPubKey. What is the maximum number of ASCII characters that can fit in a single OP_RETURN output? Account for the <code>OP_RETURN</code> byte and the push opcode(s).</li>
+<li>Could a miner include an OP_RETURN output with 1,000 bytes of data in a valid block? Would other nodes accept it? Would other nodes relay transactions with such outputs? Explain the distinction.</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li><strong>HODL vault.</strong>   Design a script that locks bitcoin until block 1,050,000 (the 5th halving).  Write the complete locking script using CLTV.  What must the spending transaction's nLockTime and nSequence be?</li>
-<li><strong>Two-path escrow.</strong>   Design a script with two spending paths: (1) Alice and Bob sign together (no timelock), or (2) Alice alone after block 900,000.  Use <code>OP_IF</code>/<code>OP_ELSE</code> with CLTV.</li>
+<li><strong>Omni Layer.</strong> Explain how USDT transfers work on the Omni protocol. What goes in the OP_RETURN? Why does the transaction also need a small "dust" output to the recipient?</li>
+<li><strong>OpenTimestamps.</strong> How does OpenTimestamps use a single 40-byte OP_RETURN payload — 8 bytes of tagged-commitment overhead plus a 32-byte Merkle root — to timestamp thousands of documents? What cryptographic structure makes this possible?</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>Chapter 17 covers RBF, which uses nSequence <span class="math" title="<"><</span> <code>0xFFFFFFFE</code> as a signal.  How does RBF signaling interact with BIP 68 relative timelocks?  Can a transaction signal RBF <em>and</em> enforce a relative timelock simultaneously?</li>
-<li>Chapter 18 covers Lightning Network.  Explain at a high level how HTLCs use both CLTV (for the refund path) and hash preimages (for the claim path) to enable trustless multi-hop payments.</li>
+<li>Chapter 19 covers Ordinals inscriptions, which embed data in the <strong>witness</strong> rather than in OP_RETURN. Why does the witness discount make this economically viable for large data (images, media)? What is the approximate maximum inscription size?</li>
+<li>The Runes protocol (Chapter 20) uses OP_RETURN with a specific tag (<code>OP_PUSHNUM_13</code>). Why would a new protocol choose OP_RETURN over witness embedding? What advantages does OP_RETURN offer for structured, small-payload protocols?</li>
 </ol>
-<p>*Solutions</p>
-<p><strong>L1.</strong>   nLockTime values <span class="math" title="< 500,000,000">< 500,000,000</span> are interpreted as <strong>block heights</strong>: the transaction is invalid before that block.  Values <span class="math" title="≥ 500,000,000">≥ 500,000,000</span> are interpreted as <strong>UNIX timestamps</strong>: the transaction is invalid before that time.  The threshold is <span class="math" title="500,000,000">500,000,000</span> (corresponding to November 5, 1985—well before Bitcoin's creation).</p>
-<p><strong>L2.</strong>   If every input has <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFF</code>"><code>nSequence</code> = <code>0xFFFFFFFF</code></span>, nLockTime is <strong>disabled</strong>: the transaction is valid immediately regardless of the nLockTime value.  This is the original behavior from Satoshi's design.</p>
-<p><strong>L3.</strong>   <code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV) = <code>0xb1</code>.  <code>OP_CHECKSEQUENCEVERIFY</code> (CSV) = <code>0xb2</code>.</p>
-<p><strong>L4.</strong>   Because CLTV does <strong>not pop</strong> the lock-time value from the stack—it only reads it.  The value would remain on the stack and interfere with subsequent opcodes (like <code>OP_CHECKSIG</code>).  <code>OP_DROP</code> removes it, leaving the stack clean.</p>
-<p><strong>L5.</strong>   Bit 22 is the <strong>type flag</strong>: if clear (0), the value in bits 0–15 represents <strong>blocks</strong>; if set (1), the value represents <strong>time</strong> in 512-second units.</p>
-<p><strong>H1.</strong>   <span class="math" title="900,000 = <code>0x0DBBA0</code>">900,000 = <code>0x0DBBA0</code></span>.  In 4-byte little-endian: <code>a0 bb 0d 00</code>.</p>
-<p><strong>H2.</strong>   <span class="math" title="1,008">1,008</span> blocks, block-based (bit 22 = 0): nSequence = <span class="math" title="1,008 = <code>0x03F0</code>">1,008 = <code>0x03F0</code></span>.  Full 4-byte value: <code>0x000003F0</code>.  In little-endian bytes: <code>f0 03 00 00</code>.  Bit 31 must be 0 (BIP 68 enabled).  <span class="math" title=""></span></p>
-<p><strong>H3.</strong>   48 hours = <span class="math" title="48 × 3,600 = 172,800">48 × 3,600 = 172,800</span> seconds.  Each unit = 512 seconds: <span class="math" title="172,800 / 512 = 337.5">172,800 / 512 = 337.5</span>, round to 338 units.  Time-based: set bit 22.  nSequence = <span class="math" title="(1  22)  |  338 = <code>0x00400152</code>">(1  22)  |  338 = <code>0x00400152</code></span>.  Verify: <span class="math" title="338 × 512 = 173,056">338 × 512 = 173,056</span> seconds <span class="math" title="= 48.07">= 48.07</span> hours.  <span class="math" title=""></span></p>
-<p><strong>H4.</strong>   <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span>:</p>
+<p>Solutions</p>
+<p><strong>L1.</strong> <code>OP_RETURN</code> immediately terminates script execution with failure. The script is unconditionally invalid, making the output provably unspendable. No combination of input data can ever satisfy a script beginning with <code>OP_RETURN</code>.</p>
+<p><strong>L2.</strong> Any satoshis sent to an OP_RETURN output are permanently destroyed—the output can never be spent, so the value is irrecoverable. While consensus allows non-zero values (they're simply burned), standard relay policy rejects them. Setting the value to zero avoids wasting bitcoin.</p>
+<p><strong>L3.</strong> The maximum scriptPubKey size for a standard OP_RETURN is 83 bytes (relay policy in Bitcoin Core, set by <code>MAX_OP_RETURN_RELAY</code>). This is <strong>not</strong> a consensus rule—miners can include larger OP_RETURN outputs in blocks, and all nodes will accept those blocks as valid. However, transactions with OP_RETURN scriptPubKeys exceeding 83 bytes will not be relayed by standard nodes.</p>
+<p><strong>L4.</strong> OP_RETURN outputs are <strong>provably unspendable</strong>, so nodes can prune them from the UTXO set. Fake P2PKH addresses create outputs that <em>appear</em> spendable (the node cannot know the Hash160 is fake), so they remain in the UTXO set forever, consuming memory on every full node. OP_RETURN explicitly marks data outputs as non-financial, allowing the network to handle them efficiently.</p>
+<p><strong>L5.</strong> Reading each hex byte as ASCII: <code>63</code>=c, <code>68</code>=h, <code>61</code>=a, <code>72</code>=r, <code>6c</code>=l, <code>65</code>=e, <code>79</code>=y, <code>20</code>=(space), <code>6c</code>=l, <code>6f</code>=o, <code>76</code>=v, <code>65</code>=e, <code>73</code>=s, <code>20</code>=(space), <code>68</code>=h, <code>65</code>=e, <code>69</code>=i, <code>64</code>=d, <code>69</code>=i. The message is: "<strong>charley loves heidi</strong>".</p>
+<p><strong>H1.</strong> Output 0:</p>
 <ul>
-<li>Bit 31 is <strong>set</strong> (1): BIP 68 relative timelock is <strong>disabled</strong>.</li>
-<li>Value <span class="math" title="< <code>0xFFFFFFFE</code>">< <code>0xFFFFFFFE</code></span>: <strong>RBF is signaled</strong>.</li>
-<li>Since at least one input has <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFF</code>"><code>nSequence</code> < <code>0xFFFFFFFF</code></span>: <strong>nLockTime is enforced</strong> (709,631).</li>
+<li><code>00 00 00 00 00 00 00 00</code>: Value = 0 sats (8 bytes)</li>
+<li><code>15</code>: Script length = 21 bytes (1 byte)</li>
+<li><code>6a</code>: <code>OP_RETURN</code> (1 byte)</li>
+<li><code>13</code>: <code>OP_PUSHBYTES_19</code> (1 byte)</li>
+<li><code>63 68 61 72 6c 65 79 20 6c 6f 76 65 73 20 68 65 69 64 69</code>: 19 bytes of ASCII data</li>
 </ul>
-<p>Summary: nLockTime active, RBF active, no relative timelock.</p>
-<p><strong>P1.</strong>   Suppose Alice creates a transaction paying Bob with <span class="math" title="<code>nLockTime</code> = 850,000"><code>nLockTime</code> = 850,000</span> (block 850,000 is one month away).  Before block 850,000, Alice can create a <em>new</em> transaction spending the same inputs with <span class="math" title="<code>nLockTime</code> = 0"><code>nLockTime</code> = 0</span>, broadcast it, and get it mined immediately.  Bob's time-locked transaction becomes invalid (double-spend).</p>
-<p>CLTV prevents this by embedding the lock in the <strong>output script</strong>.  If Alice locks funds in a CLTV output, <em>any</em> spending transaction must have <span class="math" title="<code>nLockTime</code> ≥ 850,000"><code>nLockTime</code> ≥ 850,000</span>.  Alice cannot create a bypassing transaction because the script itself rejects it.  The lock is on the coins, not the transaction.</p>
-<p><strong>P2.</strong>   CLTV compares its stack value against nLockTime, and both must use the same type (heights or timestamps).  If the script specifies block 900,000 (a height) but the transaction sets nLockTime to a UNIX timestamp, the comparison is meaningless—900,000 as a timestamp is January 11, 1970, which is always in the past.  A malicious spender could bypass the intended lock by using the wrong type.  BIP 65 prevents this: if the types don't match, the script fails immediately.</p>
-<p>=800 <strong>P3.</strong>   In Lightning, each commitment transaction gives one party their funds immediately (the <code>to_remote</code> output) and the other party their funds after a CSV delay (the <code>to_local</code> output).  The delay exists so that if a party broadcasts a <strong>revoked</strong> commitment (an old state that has been superseded), the counterparty has time to detect it and broadcast a <strong>penalty transaction</strong> that claims all funds.  Without the delay, the cheating party could broadcast an old commitment and immediately spend their output, leaving no window for the penalty.  The 144-block (<span class="math" title=""></span>1 day) delay is a security parameter: it must be long enough for the honest party's watchtower to detect the breach and respond.</p>
-<p><strong>C1.</strong>   The 5th halving occurs at block 1,050,000.  The CLTV locking script:</p>
-<p>\[</p>
-<p><code>03 90 05 10</code> <code>OP_CLTV</code> <code>OP_DROP</code> <code><pubkey></code> <code>OP_CHECKSIG</code></p>
-<p>\]</p>
-<p>where <code>03 90 05 10</code> pushes the 3-byte little-endian encoding of 1,050,000 (<span class="math" title="= <code>0x100590</code>">= <code>0x100590</code></span>).  The spending transaction must have <span class="math" title="<code>nLockTime</code> ≥ 1,050,000"><code>nLockTime</code> ≥ 1,050,000</span> and at least one input with <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFF</code>"><code>nSequence</code> < <code>0xFFFFFFFF</code></span> (to enable nLockTime enforcement).</p>
-<p><strong>C2.</strong>   The two-path escrow script:</p>
-<div class="box parsebox">
-<div class="box-title">Two-Path Escrow</div>
-<p><code>OP_IF</code><br></p>
-<p><code>OP_2 <alice_pub> <bob_pub> OP_2 OP_CHECKMULTISIG</code><br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code><900000> OP_CHECKLOCKTIMEVERIFY OP_DROP</code><br></p>
-<p><code><alice_pub> OP_CHECKSIG</code><br></p>
-<p><code>OP_ENDIF</code></p>
-</div>
-<p>Path 1 (cooperative): Alice and Bob both sign, supplying <code>OP_TRUE</code> to take the <code>OP_IF</code> branch.  No timelock.  Path 2 (timeout): After block 900,000, Alice provides her signature with <code>OP_FALSE</code> to take the <code>OP_ELSE</code> branch.  The spending transaction must have <span class="math" title="<code>nLockTime</code> ≥ 900,000"><code>nLockTime</code> ≥ 900,000</span> and at least one input with <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFF</code>"><code>nSequence</code> < <code>0xFFFFFFFF</code></span>.  Note: CLTV uses absolute heights.  For a <em>relative</em> delay (e.g., "30 days after the output is created"), use CSV instead.</p>
-<p><strong>B1.</strong>   Yes, a transaction can signal RBF <em>and</em> enforce a BIP 68 relative timelock simultaneously.  Any nSequence with bit 31 clear and value <span class="math" title="<"><</span> <code>0xFFFFFFFE</code> satisfies both: bit 31 = 0 activates BIP 68, and the sub-maximum value signals RBF per BIP 125.  For example, <span class="math" title="<code>nSequence</code> = <code>0x00000090</code>"><code>nSequence</code> = <code>0x00000090</code></span> (144-block relative lock) also signals RBF because <span class="math" title="<code>0x00000090</code> < <code>0xFFFFFFFE</code>"><code>0x00000090</code> < <code>0xFFFFFFFE</code></span>.</p>
-<p>=600 <strong>B2.</strong>   In a Lightning multi-hop payment, each intermediate node creates an HTLC with two paths: (1) the recipient reveals a hash preimage to claim the funds (the "success" path), or (2) the sender reclaims the funds after a CLTV timeout (the "refund" path).  The timeouts decrease along the route: if the payment is A <span class="math" title=""></span> B <span class="math" title=""></span> C, the HTLC from A to B might timeout at block <span class="math" title="n+20">n+20</span>, while B to C times out at block <span class="math" title="n+10">n+10</span>.  This ensures that if C claims the preimage from B, B has time to claim from A before A's timeout.  The hash preimage propagates backward (C <span class="math" title=""></span> B <span class="math" title=""></span> A), and the timelocks ensure every hop can claim or refund.  The atomicity guarantee: either all hops complete (preimage revealed), or all hops refund (timeouts expire).</p>
-  <div class="chapter-nav">
-    <a href="ch14.html">← Ch. 14</a>
-    <a href="ch16.html">Ch. 16 →</a>
-  </div>
+<p>Script length check: \(1 + 1 + 19 = 21\) bytes = <code>0x15</code>. </p>
+<p><strong>H2.</strong> Fee rate: \(20,000 / 254 = 78.7\) sat/byte. In weight units: \(20,000 / 1,016 = 19.7\) sat/WU. Since this is a legacy transaction (no witness), the sat/byte and sat/vB rates are identical, and the sat/WU rate is exactly one-quarter of the sat/byte rate.</p>
+<p><strong>H3.</strong> "Hello, Bitcoin!" = 15 ASCII characters. Hex encoding:</p>
+<p style="text-align:center"><code>48 65 6c 6c 6f 2c 20 42 69 74 63 6f 69 6e 21</code></p>
+<p>The complete scriptPubKey: <code>6a</code> (OP_RETURN) + <code>0f</code> (push 15 bytes) + the 15 data bytes:</p>
+<p style="text-align:center"><code>6a 0f 48 65 6c 6c 6f 2c 20 42 69 74 63 6f 69 6e 21</code></p>
+<p>Total: 17 bytes.</p>
+<p><strong>H4.</strong> With a compressed key: scriptSig = \(1 + 72 + 1 + 33 = 107\) bytes (vs 139 with uncompressed). Savings: 32 bytes. New total: \(254 - 32 = 222\) bytes. New weight: \(222 \times 4 = 888\) WU (vs 1,016). New vsize: 222 vB.</p>
+<p><strong>P1.</strong> On-chain, both approaches use a similar number of bytes. But the critical difference is in the <strong>UTXO set</strong>—the in-memory database of all spendable outputs. An OP_RETURN output is provably unspendable, so nodes prune it immediately. A fake P2PKH output is indistinguishable from a real one, so it must be stored in the UTXO set <em>forever</em> (or until a spending transaction proves it's been claimed—which, for a fake address, is never).</p>
+<p>The UTXO set must fit in RAM for fast validation. As of 2024, it contains 170 million entries totaling 7 GB. Every fake address adds one entry that can never be removed. Over time, this accumulates into a permanent tax on every full node. During IBD (initial block download), these fake UTXOs are created, indexed, and stored just like real ones—wasting disk I/O and memory that OP_RETURN avoids entirely.</p>
+<p><strong>P2.</strong> The 83-byte limit applies to the entire scriptPubKey: <code>OP_RETURN</code> (1 byte) + push opcode(s) + data. There are two cases:</p>
+<ul>
+<li>Data \(\leq 75\) bytes uses a single-byte push opcode (<code>0x01</code>–<code>0x4b</code>): \(1 + 1 + 75 = 77\) bytes, well within the 83-byte limit—but the single-byte push maxes out at 75 bytes of data.</li>
+<li>Data \(> 75\) bytes requires <code>OP_PUSHDATA1</code> (2 bytes: opcode + length): \(83 - 1 - 2 = 80\) bytes of data.</li>
+</ul>
+<p>The maximum is therefore <strong>80 ASCII characters</strong>, achieved with <code>OP_PUSHDATA1</code>.</p>
+<p><strong>P3.</strong> Yes, a miner can include a 1,000-byte OP_RETURN in a valid block. The OP_RETURN data limit is a <strong>relay policy</strong>, not a consensus rule. Every node will accept the block as valid because no consensus rule restricts OP_RETURN size (beyond the overall block weight limit of 4,000,000 WU).</p>
+<p>However, standard nodes will <em>not relay</em> transactions with OP_RETURN scriptPubKeys exceeding 83 bytes. The miner would have to create the transaction themselves and include it directly in their block template. This is why the relay policy is often called "soft" enforcement—it controls propagation, not validity.</p>
+<p><strong>C1.</strong> An Omni/USDT transfer is a standard Bitcoin transaction with three components: (1) an input spending the sender's BTC, (2) an OP_RETURN output containing the Omni payload (<code>6f6d6e69</code> prefix + token ID + amount + operation), and (3) a small "dust" output (546 sats) to the recipient's Bitcoin address.</p>
+<p>The dust output is necessary because Omni uses <strong>Bitcoin addresses to identify token holders</strong>. The OP_RETURN encodes the transfer instruction ("send 100 USDT from address A to address B"), but Omni nodes need to know <em>which</em> Bitcoin output corresponds to the recipient. The convention: the first non-OP_RETURN output is the recipient. The dust amount is the minimum value Bitcoin Core will relay (below the dust threshold, nodes reject the transaction as spam).</p>
+<p><strong>C2.</strong> OpenTimestamps uses a <strong>Merkle tree</strong>. Each document submitted for timestamping is hashed, and all hashes become leaves in a binary Merkle tree. The single root hash (32 bytes) is embedded in an OP_RETURN output. With a 32-byte root, a tree of depth \(d\) can timestamp \(2^d\) documents. A tree of depth 20 timestamps over 1 million documents in one OP_RETURN.</p>
+<p>To prove a document was timestamped, the service provides a <strong>Merkle proof</strong>: the sequence of sibling hashes from the document's leaf to the root. Anyone can independently verify the proof against the on-chain root in \(O(\log n)\) hash operations. This is the same structure Bitcoin uses for transaction Merkle trees in block headers.</p>
+<p><strong>B1.</strong> Witness data costs 1 WU per byte, while non-witness data (including OP_RETURN) costs 4 WU per byte. For a 100 KB image: via OP_RETURN, it would cost \(100,000 \times 4 = 400,000\) WU (10% of block weight); via witness, only \(100,000 \times 1 = 100,000\) WU (2.5% of block weight). The 4:1 cost advantage makes witness embedding economically viable for large data.</p>
+<p>The maximum inscription size is bounded by the block weight limit: \(4,000,000\) WU minus the minimum transaction overhead. Since witness data costs 1 WU/byte, the theoretical maximum approaches 400 KB. In practice, inscriptions are slightly smaller to leave room for the transaction structure and other block transactions.</p>
+<p><strong>B2.</strong> OP_RETURN is superior for structured, small-payload protocols like Runes because: (1) the data is in the non-witness portion, making it visible in the stripped transaction (no witness needed to read it); (2) the fixed 80-byte limit is sufficient for protocol headers, token IDs, and amounts; (3) OP_RETURN is a well-established standard supported by all node software; (4) it doesn't require Taproot or SegWit—any transaction version can include it. Witness embedding is better for <em>large</em> opaque data (images, media), but for small structured protocol messages, OP_RETURN is simpler, more universal, and more explicit.</p>
+ <div class="chapter-nav">
+ <a href="ch14.html">← Ch. 14</a>
+ <a href="ch16.html">Ch. 16 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
+<script src="tools/specimen-hex.js"></script>
 </body>
 </html>

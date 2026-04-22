@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P2SH Address Derivation — From Script Hash to 3-Address</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem;font-size:0.78rem}
+.compare-box{padding:0.8rem;border-radius:6px;text-align:center}
+.compare-box .ver{font-family:'Courier New',monospace;font-size:1.4rem;font-weight:700;margin-bottom:0.2rem}
+.compare-box .prefix{font-size:0.85rem;margin-bottom:0.1rem}
+.compare-box .desc{font-size:0.7rem;color:var(--warm-gray)}
+.cb-p2pkh{background:rgba(41,98,255,0.06);border:1px solid var(--version-blue)}
+.cb-p2pkh .ver{color:var(--version-blue)}
+.cb-p2sh{background:rgba(128,0,200,0.06);border:1px solid var(--witness-violet)}
+.cb-p2sh .ver{color:var(--witness-violet)}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>P2SH Address <span class="accent">Derivation</span></h1>
+  <a class="back" href="../ch06.html">&larr; Back to Chapter 6</a>
+</div>
+
+<div class="container scrollable">
+  <div id="pipeline-output"></div>
+
+  <div class="compare">
+    <div class="compare-box cb-p2pkh">
+      <div class="ver">0x00</div>
+      <div class="prefix">Produces addresses starting with <strong>1</strong></div>
+      <div class="desc">P2PKH — Pay to Public Key Hash</div>
+    </div>
+    <div class="compare-box cb-p2sh">
+      <div class="ver">0x05</div>
+      <div class="prefix">Produces addresses starting with <strong>3</strong></div>
+      <div class="desc">P2SH — Pay to Script Hash</div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+const REDEEM_HEX = '522102ca355b567bff51c9b4a1c1590e25f685f8d12273efb7f7685a50e546786d0de72103e5fa93cffa7533c6b68906c4a9b8665f5167f3ed95b830328835ca4d39b6495f2103ee6664f625e0a44fad0ad53ae1ecdc7c7239346b81514e8f87cfd2be4f8fec2153ae';
+
+async function buildPipeline(){
+  const rsBytes = hexToBytes(REDEEM_HEX);
+  const shaHash = await sha256(rsBytes);
+  const rmdHash = ripemd160(shaHash);
+  const scriptHash = bytesToHex(rmdHash);
+  const versioned = new Uint8Array(21); versioned[0]=0x05; versioned.set(rmdHash,1);
+  const c1 = await sha256(versioned);
+  const c2 = await sha256(c1);
+  const checksum = c2.slice(0,4);
+  const checksumHex = bytesToHex(checksum);
+  const payload = new Uint8Array(25); payload.set(versioned); payload.set(checksum,21);
+  const address = base58Encode(payload);
+  const payloadHex = bytesToHex(payload);
+
+  const el = document.getElementById('pipeline-output');
+  let h = '';
+
+  h += pipelineStage(1,'Redeem Script (from \u00a76.4)',formatHex(REDEEM_HEX,8),'The 2-of-3 multisig: OP_2 &lt;key1&gt; &lt;key2&gt; &lt;key3&gt; OP_3 OP_CHECKMULTISIG','s-script','105 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(2,'SHA-256',formatHex(bytesToHex(shaHash),8),'First hash of the serialized redeem script','s-sha','32 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(3,'RIPEMD-160 (Hash160)',formatHex(scriptHash,4),'This 20-byte script hash is what lives in the P2SH scriptPubKey: <code>a9 14</code> <em>this</em> <code>87</code>','s-ripemd','20 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(4,'Prepend Version Byte 0x05',`<span class="h-version">05</span> <span class="h-hash">${formatHex(scriptHash,4)}</span>`,'0x05 = mainnet P2SH. Compare with P2PKH\'s 0x00 \u2014 this single byte is why P2SH addresses start with "3" instead of "1"','s-version','21 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(5,'Double-SHA-256 of Versioned Payload',
+    `SHA-256(<span class="h-version">05</span>${formatHex(scriptHash.slice(0,8))}\u2026) =<br>${formatHex(bytesToHex(c1),8)}<br><br>SHA-256(above) =<br>${formatHex(bytesToHex(c2),8)}`,
+    'Hash the 21-byte versioned payload twice. The first 4 bytes of the second hash become the checksum.','s-checksum','32 + 32 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(6,'Checksum',`<span class="h-checksum" style="font-size:1rem">${formatHex(checksumHex,4)}</span>`,
+    'First 4 bytes of the double-SHA-256 above. Any typo in the address has only a 1-in-4.3-billion chance of passing.','s-checksum','4 bytes');
+  h += pipelineArrow();
+  h += pipelineStage(7,'Assemble Full Payload',
+    `<span class="h-version">${payloadHex.slice(0,2)}</span> <span class="h-hash">${formatHex(payloadHex.slice(2,42),4)}</span> <span class="h-checksum">${formatHex(payloadHex.slice(42),4)}</span>`,
+    'Version (green) + Script Hash (purple) + Checksum (red) \u2014 25 bytes ready for Base58 encoding','s-payload','25 bytes');
+  h += pipelineArrow();
+  h += pipelineStage('&#10003;','Base58 Encode \u2192 P2SH Address',`<span style="font-size:1.05rem;font-weight:700;letter-spacing:0.03em">${address}</span>`,'Treat the 25 bytes as a big-endian integer, repeatedly divide by 58, map remainders to the Base58 alphabet.','s-result',`${address.length} chars`);
+  h += `<div class="final-addr"><div class="lbl">P2SH Address (version byte 0x05)</div><div class="addr">${address}</div></div>`;
+  el.innerHTML = h;
+
+  animatePipeline(el);
+}
+
+buildPipeline();
+</script>
+</body>
+</html>

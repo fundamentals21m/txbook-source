@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Schnorr Verifier — Taproot Math Playground</title>
+<style>
+  :root {
+    --midnight: #191970; --bitcoin: #f7931a;
+    --input-red: #dc3232; --output-green: #009646; --witness-violet: #8000c8;
+    --warm-gray: #807669; --field-bg: #fafaf5; --border: #e0ddd6;
+    --success: #28a745; --danger: #dc3545; --info: #2962ff;
+    --bg: #fefdfb; --text: #1a1a2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, sans-serif; font-size: 14px;
+    color: var(--text); background: var(--bg); line-height: 1.5; padding: 1rem;
+  }
+  .tool-header {
+    background: var(--midnight); color: #fff; padding: 0.75rem 1rem;
+    display: flex; align-items: baseline; gap: 0.5rem; border-radius: 6px;
+    margin-bottom: 1rem;
+  }
+  .tool-header h1 { font-size: 1rem; font-weight: 700; }
+  .tool-header .accent { color: var(--bitcoin); }
+  .tool-header .subtitle { font-size: 0.75rem; opacity: 0.8; margin-left: auto; }
+
+  .container { max-width: 900px; margin: 0 auto; }
+
+  .section {
+    background: #fff; border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 1rem; overflow: hidden;
+  }
+  .section-header {
+    background: var(--field-bg); padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700; color: var(--midnight); font-size: 0.85rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .section-header .num {
+    background: var(--bitcoin); color: #fff; width: 1.4rem; height: 1.4rem;
+    border-radius: 3px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 0.75rem; font-weight: 700;
+  }
+  .section-body { padding: 0.9rem 1rem; }
+
+  label { display: block; font-size: 0.75rem; color: var(--warm-gray);
+    text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.15rem; }
+  input[type=text], textarea {
+    width: 100%; padding: 0.45rem 0.55rem; border: 1px solid var(--border);
+    border-radius: 4px; font-family: 'Courier New', monospace; font-size: 0.78rem;
+    background: var(--field-bg); color: var(--text);
+  }
+  input[type=text]:focus, textarea:focus { outline: none; border-color: var(--midnight); }
+  textarea { min-height: 2.4rem; resize: vertical; }
+
+  .field-row { display: grid; grid-template-columns: 6rem 1fr auto; gap: 0.5rem;
+    align-items: center; margin-bottom: 0.4rem; font-size: 0.82rem; }
+  .field-row label { margin: 0; font-family: 'Courier New', monospace; text-transform: none;
+    letter-spacing: 0; color: var(--midnight); }
+  .field-row .value {
+    font-family: 'Courier New', monospace; font-size: 0.76rem; color: var(--text);
+    word-break: break-all; background: var(--field-bg); padding: 0.35rem 0.5rem;
+    border-radius: 3px; border: 1px solid var(--border);
+  }
+  .field-row .value.computed { color: var(--bitcoin); border-color: rgba(247,147,26,0.4); }
+  .field-row .value.success { color: var(--success); border-color: rgba(40,167,69,0.4); }
+  .field-row .value.danger { color: var(--danger); border-color: rgba(220,53,69,0.4); }
+  .field-row .tag {
+    font-family: 'Courier New', monospace; font-size: 0.65rem;
+    color: var(--warm-gray);
+  }
+
+  button {
+    background: var(--bitcoin); color: #fff; border: none; border-radius: 4px;
+    padding: 0.4rem 0.85rem; font-family: inherit; font-size: 0.8rem;
+    font-weight: 600; cursor: pointer; transition: all 0.15s;
+  }
+  button:hover { background: #e57a00; }
+  button:disabled { background: #c0c0c0; cursor: not-allowed; }
+  button.secondary {
+    background: var(--field-bg); color: var(--midnight);
+    border: 1px solid var(--border);
+  }
+  button.secondary:hover { background: #eee; }
+  button.small { padding: 0.25rem 0.6rem; font-size: 0.72rem; }
+
+  .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;
+    margin-top: 0.7rem; }
+
+  .note { font-size: 0.75rem; color: var(--warm-gray); font-style: italic;
+    margin-top: 0.35rem; }
+  .error { background: rgba(220,53,69,0.08); border: 1px solid var(--danger);
+    color: var(--danger); padding: 0.5rem 0.7rem; border-radius: 4px;
+    font-size: 0.8rem; margin-top: 0.5rem; }
+
+  .curve-eq { background: var(--field-bg); border: 1px solid var(--border);
+    border-radius: 4px; padding: 0.55rem 0.7rem; font-family: 'Courier New', monospace;
+    font-size: 0.78rem; margin: 0.45rem 0; }
+  .curve-eq .label-small {
+    font-family: inherit; font-size: 0.65rem; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--warm-gray); margin-bottom: 0.2rem; }
+  .curve-eq .check-ok { color: var(--success); font-weight: 700; }
+  .curve-eq .check-bad { color: var(--danger); font-weight: 700; }
+
+  .verdict-box {
+    margin-top: 0.6rem; padding: 0.8rem 1rem; border-radius: 6px;
+    font-weight: 700; font-size: 0.9rem; text-align: center;
+    border: 2px solid;
+  }
+  .verdict-box.valid { background: rgba(40,167,69,0.08); color: var(--success);
+    border-color: var(--success); }
+  .verdict-box.invalid { background: rgba(220,53,69,0.08); color: var(--danger);
+    border-color: var(--danger); }
+
+  details { margin-top: 0.5rem; }
+  summary { cursor: pointer; font-size: 0.78rem; color: var(--midnight);
+    font-weight: 600; padding: 0.25rem 0; }
+  details[open] summary { margin-bottom: 0.35rem; }
+
+  .kv-grid { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.7rem;
+    font-family: 'Courier New', monospace; font-size: 0.75rem; margin: 0.4rem 0; }
+  .kv-grid .k { color: var(--midnight); font-weight: 700; }
+  .kv-grid .v { color: var(--text); word-break: break-all; }
+
+  @media (max-width: 600px) {
+    .field-row { grid-template-columns: 1fr; }
+    .field-row label { margin-bottom: 0.15rem; }
+  }
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1><span class="accent">𝒮</span> Schnorr Verifier</h1>
+  <span class="subtitle">Taproot math playground — real secp256k1</span>
+</div>
+
+<div class="container">
+
+<!-- Section 1: Lift x-only to point -->
+<div class="section">
+  <div class="section-header"><span class="num">1</span> Lift <em>x</em>-only coordinate to a point</div>
+  <div class="section-body">
+    <p style="font-size:0.82rem;margin-bottom:0.5rem">
+      In BIP 340, points are stored as 32 bytes (the <em>x</em>-coordinate only).
+      To recover the full point, solve <code>y² = x³ + 7 (mod p)</code> and pick the even-<em>y</em> solution.
+    </p>
+
+    <div class="field-row">
+      <label for="lift-x">x (hex):</label>
+      <input type="text" id="lift-x"
+             value="339ce7e165e67d93adb3fef88a6d4beed33f01fa876f05a225242b82a631abc0"
+             spellcheck="false">
+      <button class="small secondary" onclick="loadLiftSample()">Sample</button>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="runLift()">Lift →</button>
+      <span id="lift-status" class="note"></span>
+    </div>
+
+    <div id="lift-output" style="display:none;margin-top:0.6rem">
+      <div class="curve-eq">
+        <div class="label-small">Step A: cube the x-coordinate</div>
+        <div>x³ mod p = <span id="lift-x3">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step B: add 7</div>
+        <div>c = x³ + 7 mod p = <span id="lift-c">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step C: modular square root (p ≡ 3 mod 4, so y = c<sup>(p+1)/4</sup> mod p)</div>
+        <div>y<sub>candidate</sub> = <span id="lift-ycand">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step D: pick even y (flip if odd)</div>
+        <div>y = <span id="lift-y">—</span></div>
+        <div style="margin-top:0.25rem">verify: y² mod p <span id="lift-verify"></span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Result — full point R</div>
+        <div>R = (<span id="lift-rx" style="color:var(--info)">—</span>, <span id="lift-ry" style="color:var(--output-green)">—</span>)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Section 2: Scalar multiplication -->
+<div class="section">
+  <div class="section-header"><span class="num">2</span> Scalar multiplication: compute <em>k</em>·P</div>
+  <div class="section-body">
+    <p style="font-size:0.82rem;margin-bottom:0.5rem">
+      Multiply a scalar <em>k</em> (a 256-bit integer) by a point P, using the double-and-add algorithm.
+      Defaults to the secp256k1 generator G.
+    </p>
+
+    <div class="field-row">
+      <label for="mul-k">k (hex):</label>
+      <input type="text" id="mul-k" value="2" spellcheck="false">
+      <button class="small secondary" onclick="loadMulSample()">Sample s</button>
+    </div>
+    <div class="field-row">
+      <label for="mul-px">P.x (hex):</label>
+      <input type="text" id="mul-px"
+             value="79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798"
+             spellcheck="false">
+      <button class="small secondary" onclick="loadGenerator()">Use G</button>
+    </div>
+    <div class="field-row">
+      <label for="mul-py">P.y (hex):</label>
+      <input type="text" id="mul-py"
+             value="483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8"
+             spellcheck="false">
+      <span class="tag">blank = lift P.x</span>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="runMul()">Multiply →</button>
+      <span id="mul-status" class="note"></span>
+    </div>
+
+    <div id="mul-output" style="display:none;margin-top:0.6rem">
+      <div class="curve-eq">
+        <div class="label-small">Algorithm trace</div>
+        <div>bits in k: <span id="mul-bits">—</span></div>
+        <div>doublings: <span id="mul-doubles">—</span>, additions: <span id="mul-adds">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Result Q = k·P</div>
+        <div>Q.x = <span id="mul-qx" style="color:var(--info)">—</span></div>
+        <div>Q.y = <span id="mul-qy" style="color:var(--output-green)">—</span></div>
+        <div style="margin-top:0.25rem">on curve: <span id="mul-oncurve"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Section 3: Full Schnorr verification -->
+<div class="section">
+  <div class="section-header"><span class="num">3</span> Full Schnorr verification — sG ?= R + eQ</div>
+  <div class="section-body">
+    <p style="font-size:0.82rem;margin-bottom:0.5rem">
+      Paste a signature (R_x, s), an output key (Q_x), and a message m.
+      The tool computes each step of the BIP 340 verification equation.
+    </p>
+
+    <div class="field-row">
+      <label for="ver-rx">R.x (hex):</label>
+      <input type="text" id="ver-rx" value="" spellcheck="false">
+      <button class="small secondary" onclick="loadVerSample('valid')">Valid sample</button>
+    </div>
+    <div class="field-row">
+      <label for="ver-s">s (hex):</label>
+      <input type="text" id="ver-s" value="" spellcheck="false">
+      <button class="small secondary" onclick="loadVerSample('tampered')">Tampered</button>
+    </div>
+    <div class="field-row">
+      <label for="ver-qx">Q.x (hex):</label>
+      <input type="text" id="ver-qx" value="" spellcheck="false">
+      <span class="tag">output key</span>
+    </div>
+    <div class="field-row">
+      <label for="ver-m">m (hex):</label>
+      <input type="text" id="ver-m" value="" spellcheck="false">
+      <span class="tag">32-byte digest</span>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="runVerify()">Verify →</button>
+      <button class="secondary" onclick="clearVer()">Clear</button>
+      <span id="ver-status" class="note"></span>
+    </div>
+
+    <div id="ver-output" style="display:none;margin-top:0.6rem">
+      <div class="curve-eq">
+        <div class="label-small">Step A: lift R.x → full point R (even y)</div>
+        <div>R.y = <span id="ver-ry">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step B: tagged_hash("BIP0340/challenge", R.x ∥ Q.x ∥ m)</div>
+        <div>e = <span id="ver-e">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step C: compute left side — sG</div>
+        <div>sG.x = <span id="ver-lhs-x">—</span></div>
+        <div>sG.y = <span id="ver-lhs-y">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step D: lift Q.x, then compute eQ</div>
+        <div>eQ.x = <span id="ver-eq-x">—</span></div>
+        <div>eQ.y = <span id="ver-eq-y">—</span></div>
+      </div>
+      <div class="curve-eq">
+        <div class="label-small">Step E: compute right side — R + eQ</div>
+        <div>(R+eQ).x = <span id="ver-rhs-x">—</span></div>
+        <div>(R+eQ).y = <span id="ver-rhs-y">—</span></div>
+      </div>
+      <div id="ver-verdict" class="verdict-box"></div>
+    </div>
+  </div>
+</div>
+
+<div style="font-size:0.72rem;color:var(--warm-gray);text-align:center;margin-top:1rem;font-style:italic">
+  All computations run in-browser on real secp256k1. No external API calls.
+  Scalars reduced mod n; coordinates reduced mod p = 2²⁵⁶ − 2³² − 977.
+</div>
+
+</div>
+
+<script>
+/* ---------- secp256k1 math (BigInt, affine coordinates) ---------- */
+const P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
+const N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
+const GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+
+function mod(a, m){ return ((a % m) + m) % m; }
+function modPow(base, exp, m){
+  let r = 1n; base = mod(base, m);
+  while (exp > 0n){ if (exp & 1n) r = (r * base) % m; exp >>= 1n; base = (base*base)%m; }
+  return r;
+}
+function modInv(a, m){ return modPow(mod(a, m), m - 2n, m); }
+// p ≡ 3 (mod 4) for secp256k1, so sqrt is simple:
+function modSqrt(a){ return modPow(a, (P + 1n) / 4n, P); }
+
+function onCurve(x, y){
+  // y² ≡ x³ + 7 (mod p)
+  const lhs = mod(y * y, P);
+  const rhs = mod(mod(x * x * x, P) + 7n, P);
+  return lhs === rhs;
+}
+
+function liftX(x){
+  if (x <= 0n || x >= P) throw new Error('x out of field range');
+  const c = mod(mod(x * x * x, P) + 7n, P);
+  const yCand = modSqrt(c);
+  if (mod(yCand * yCand, P) !== c)
+    throw new Error('not a quadratic residue — x is not on the curve');
+  const y = (yCand & 1n) === 0n ? yCand : P - yCand;
+  return { x, y, yCand, c };
+}
+
+// Affine addition/doubling. Infinity represented as null.
+function pointDouble(P_){
+  if (P_ === null) return null;
+  const [x, y] = P_;
+  if (y === 0n) return null;
+  const s = mod(3n * x * x * modInv(2n * y, P), P);
+  const x3 = mod(s * s - 2n * x, P);
+  const y3 = mod(s * (x - x3) - y, P);
+  return [x3, y3];
+}
+function pointAdd(A, B){
+  if (A === null) return B;
+  if (B === null) return A;
+  const [x1, y1] = A, [x2, y2] = B;
+  if (x1 === x2){
+    if (mod(y1 + y2, P) === 0n) return null;
+    return pointDouble(A);
+  }
+  const s = mod((y2 - y1) * modInv(mod(x2 - x1, P), P), P);
+  const x3 = mod(s * s - x1 - x2, P);
+  const y3 = mod(s * (x1 - x3) - y1, P);
+  return [x3, y3];
+}
+function scalarMul(k, Pt){
+  // k ∈ [0, n-1]; Pt = [x,y] or null
+  k = mod(k, N);
+  if (k === 0n || Pt === null) return { Q: null, doubles: 0, adds: 0, bits: 0 };
+  let result = null; let addend = Pt;
+  let doubles = 0, adds = 0;
+  let bits = 0;
+  while (k > 0n){
+    if (k & 1n){ result = pointAdd(result, addend); adds++; }
+    addend = pointDouble(addend);
+    doubles++;
+    k >>= 1n;
+    bits++;
+  }
+  // Last doubling is wasted
+  return { Q: result, doubles: doubles - 1, adds, bits };
+}
+
+/* ---------- hex / BigInt helpers ---------- */
+function hexToBytes(h){
+  h = h.replace(/^0x/, '').replace(/\s+/g, '');
+  if (h.length % 2) h = '0' + h;
+  const a = new Uint8Array(h.length / 2);
+  for (let i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i*2, 2), 16);
+  return a;
+}
+function bytesToHex(b){
+  return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function bigIntToHex(x, byteLen = 32){
+  let h = x.toString(16);
+  return h.padStart(byteLen * 2, '0');
+}
+function hexToBigInt(h){
+  h = h.replace(/^0x/, '').replace(/\s+/g, '');
+  if (!h) return 0n;
+  return BigInt('0x' + h);
+}
+function truncHex(h, head = 8, tail = 8){
+  if (h.length <= head + tail + 3) return h;
+  return h.slice(0, head) + '…' + h.slice(-tail);
+}
+
+/* ---------- tagged hash ---------- */
+async function sha256(bytes){
+  const buf = await crypto.subtle.digest('SHA-256', bytes);
+  return new Uint8Array(buf);
+}
+async function taggedHash(tag, dataBytes){
+  const enc = new TextEncoder();
+  const tagHash = await sha256(enc.encode(tag));
+  const msg = new Uint8Array(tagHash.length * 2 + dataBytes.length);
+  msg.set(tagHash, 0);
+  msg.set(tagHash, tagHash.length);
+  msg.set(dataBytes, tagHash.length * 2);
+  return await sha256(msg);
+}
+
+/* ---------- UI handlers ---------- */
+function setStatus(id, text, isError = false){
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.style.color = isError ? 'var(--danger)' : 'var(--warm-gray)';
+}
+
+async function runLift(){
+  const out = document.getElementById('lift-output');
+  out.style.display = 'block';
+  setStatus('lift-status', 'computing…');
+  try {
+    const xStr = document.getElementById('lift-x').value.trim();
+    const x = hexToBigInt(xStr);
+    const x3 = mod(x * x * x, P);
+    const c = mod(x3 + 7n, P);
+    const yCand = modSqrt(c);
+    const y = (yCand & 1n) === 0n ? yCand : P - yCand;
+    document.getElementById('lift-x3').textContent = bigIntToHex(x3);
+    document.getElementById('lift-c').textContent = bigIntToHex(c);
+    document.getElementById('lift-ycand').textContent = bigIntToHex(yCand);
+    document.getElementById('lift-y').textContent = bigIntToHex(y);
+    const check = mod(y * y, P) === c;
+    const verifyEl = document.getElementById('lift-verify');
+    if (check){
+      verifyEl.innerHTML = '<span class="check-ok">= c ✓ (point is on curve)</span>';
+    } else {
+      verifyEl.innerHTML = '<span class="check-bad">≠ c — x is not on the curve</span>';
+    }
+    document.getElementById('lift-rx').textContent = bigIntToHex(x);
+    document.getElementById('lift-ry').textContent = bigIntToHex(y);
+    setStatus('lift-status', check ? 'ok' : 'x is not on the curve');
+  } catch(e){
+    setStatus('lift-status', 'error: ' + e.message, true);
+  }
+}
+
+function loadLiftSample(){
+  document.getElementById('lift-x').value =
+    '339ce7e165e67d93adb3fef88a6d4beed33f01fa876f05a225242b82a631abc0';
+}
+function loadMulSample(){
+  // Sample scalar s (any 256-bit integer)
+  document.getElementById('mul-k').value =
+    '3d6b7f91b4f5e6c28a7e2d9a14c5b80e2c6a3f7d91842b5c0ea1f8b23c5d9041';
+}
+function loadGenerator(){
+  document.getElementById('mul-px').value =
+    '79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798';
+  document.getElementById('mul-py').value =
+    '483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8';
+}
+
+function runMul(){
+  const out = document.getElementById('mul-output');
+  out.style.display = 'block';
+  setStatus('mul-status', 'computing…');
+  try {
+    const k = hexToBigInt(document.getElementById('mul-k').value.trim());
+    const px = hexToBigInt(document.getElementById('mul-px').value.trim());
+    const pyStr = document.getElementById('mul-py').value.trim();
+    let py;
+    if (pyStr){
+      py = hexToBigInt(pyStr);
+    } else {
+      const lifted = liftX(px);
+      py = lifted.y;
+    }
+    if (!onCurve(px, py)) throw new Error('P is not on the curve');
+    const { Q, doubles, adds, bits } = scalarMul(k, [px, py]);
+    if (Q === null){
+      document.getElementById('mul-qx').textContent = '(point at infinity)';
+      document.getElementById('mul-qy').textContent = '(point at infinity)';
+      document.getElementById('mul-oncurve').innerHTML =
+        '<span class="check-bad">identity element</span>';
+    } else {
+      document.getElementById('mul-qx').textContent = bigIntToHex(Q[0]);
+      document.getElementById('mul-qy').textContent = bigIntToHex(Q[1]);
+      const ok = onCurve(Q[0], Q[1]);
+      document.getElementById('mul-oncurve').innerHTML = ok
+        ? '<span class="check-ok">✓</span>'
+        : '<span class="check-bad">✗</span>';
+    }
+    document.getElementById('mul-bits').textContent = bits;
+    document.getElementById('mul-doubles').textContent = doubles;
+    document.getElementById('mul-adds').textContent = adds;
+    setStatus('mul-status', 'ok');
+  } catch(e){
+    setStatus('mul-status', 'error: ' + e.message, true);
+  }
+}
+
+/* ---------- Full verification ---------- */
+// Generate an actually-valid BIP-340 signature in the browser so the
+// "Valid sample" verifies mathematically and the "Tampered" one fails
+// for a real reason (same signature, flipped message ⇒ different e).
+let SAMPLES = null;
+
+async function generateSamples(){
+  // Fixed deterministic private key and nonce for reproducibility.
+  let d = 0x1fc06a8b93c1e2f64d77e14a81d2c8b3f205a4e37b2c50da6f5e0b1a63d8c7e9n;
+  // BIP 340 requires Q to have even y; negate d if needed.
+  let Q = scalarMul(d, [GX, GY]).Q;
+  if ((Q[1] & 1n) === 1n) { d = mod(N - d, N); Q = scalarMul(d, [GX, GY]).Q; }
+  const qx = Q[0];
+
+  // Pick an arbitrary 32-byte message.
+  const mHex = '7fcf4f33bca6f8fbbfdfc14b6dea4f6b27d3f2a8bfff0d61c9e4a0e2c4a1f9d6';
+
+  // Fixed nonce. BIP 340 requires R to have even y; negate k if needed.
+  let k = 0x56789abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234n;
+  let R = scalarMul(k, [GX, GY]).Q;
+  if ((R[1] & 1n) === 1n) { k = mod(N - k, N); R = scalarMul(k, [GX, GY]).Q; }
+  const rx = R[0];
+
+  // e = tagged_hash("BIP0340/challenge", R.x || Q.x || m) mod n
+  const mBytes = hexToBytes(mHex);
+  const data = new Uint8Array(32 + 32 + mBytes.length);
+  data.set(hexToBytes(bigIntToHex(rx)), 0);
+  data.set(hexToBytes(bigIntToHex(qx)), 32);
+  data.set(mBytes, 64);
+  const eHash = await taggedHash('BIP0340/challenge', data);
+  const e = mod(hexToBigInt(bytesToHex(eHash)), N);
+
+  // s = (k + e·d) mod n
+  const s = mod(k + e * d, N);
+
+  // Tampered message: flip last byte.
+  const tamperedBytes = hexToBytes(mHex);
+  tamperedBytes[tamperedBytes.length - 1] ^= 0x01;
+
+  SAMPLES = {
+    valid: {
+      rx: bigIntToHex(rx), s: bigIntToHex(s),
+      qx: bigIntToHex(qx), m: mHex,
+    },
+    tampered: {
+      rx: bigIntToHex(rx), s: bigIntToHex(s),
+      qx: bigIntToHex(qx), m: bytesToHex(tamperedBytes),
+    },
+  };
+}
+generateSamples().catch(e => console.error('sample generation failed', e));
+
+function loadVerSample(name){
+  if (!SAMPLES){
+    setStatus('ver-status', 'samples still generating — try again in a moment', true);
+    return;
+  }
+  const s = SAMPLES[name];
+  document.getElementById('ver-rx').value = s.rx;
+  document.getElementById('ver-s').value = s.s;
+  document.getElementById('ver-qx').value = s.qx;
+  document.getElementById('ver-m').value = s.m;
+  setStatus('ver-status', name === 'valid'
+    ? 'loaded a real signature generated in-browser — should verify ✓'
+    : 'loaded same sig with one byte of m flipped — should NOT verify ✗');
+}
+function clearVer(){
+  ['ver-rx','ver-s','ver-qx','ver-m'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('ver-output').style.display = 'none';
+  setStatus('ver-status','');
+}
+
+async function runVerify(){
+  const out = document.getElementById('ver-output');
+  out.style.display = 'block';
+  setStatus('ver-status', 'computing…');
+  const verdictEl = document.getElementById('ver-verdict');
+  verdictEl.className = 'verdict-box';
+  verdictEl.textContent = '';
+  try {
+    const rx = hexToBigInt(document.getElementById('ver-rx').value.trim());
+    const s  = hexToBigInt(document.getElementById('ver-s').value.trim());
+    const qx = hexToBigInt(document.getElementById('ver-qx').value.trim());
+    const mBytes = hexToBytes(document.getElementById('ver-m').value.trim());
+
+    // A. Lift R.x
+    const R = liftX(rx);
+    document.getElementById('ver-ry').textContent = bigIntToHex(R.y);
+
+    // B. tagged_hash("BIP0340/challenge", R.x || Q.x || m)
+    const data = new Uint8Array(32 + 32 + mBytes.length);
+    data.set(hexToBytes(bigIntToHex(rx)), 0);
+    data.set(hexToBytes(bigIntToHex(qx)), 32);
+    data.set(mBytes, 64);
+    const eHash = await taggedHash('BIP0340/challenge', data);
+    const e = mod(hexToBigInt(bytesToHex(eHash)), N);
+    document.getElementById('ver-e').textContent = bigIntToHex(e);
+
+    // C. sG
+    const { Q: sG } = scalarMul(s, [GX, GY]);
+    if (sG === null) throw new Error('sG is at infinity');
+    document.getElementById('ver-lhs-x').textContent = bigIntToHex(sG[0]);
+    document.getElementById('ver-lhs-y').textContent = bigIntToHex(sG[1]);
+
+    // D. eQ (lift Q.x first)
+    const Q = liftX(qx);
+    const { Q: eQ } = scalarMul(e, [Q.x, Q.y]);
+    if (eQ === null) throw new Error('eQ is at infinity');
+    document.getElementById('ver-eq-x').textContent = bigIntToHex(eQ[0]);
+    document.getElementById('ver-eq-y').textContent = bigIntToHex(eQ[1]);
+
+    // E. R + eQ
+    const RplusEQ = pointAdd([R.x, R.y], eQ);
+    if (RplusEQ === null) throw new Error('R + eQ is at infinity');
+    document.getElementById('ver-rhs-x').textContent = bigIntToHex(RplusEQ[0]);
+    document.getElementById('ver-rhs-y').textContent = bigIntToHex(RplusEQ[1]);
+
+    // Compare (x-coord is enough per BIP 340; full point compare is stricter)
+    const match = sG[0] === RplusEQ[0] && sG[1] === RplusEQ[1];
+    if (match){
+      verdictEl.classList.add('valid');
+      verdictEl.textContent = '✓ VALID — sG = R + eQ';
+    } else {
+      verdictEl.classList.add('invalid');
+      verdictEl.textContent = '✗ INVALID — sG ≠ R + eQ (signature does not verify for this message)';
+    }
+    setStatus('ver-status', match ? 'ok' : 'mismatch');
+  } catch(e){
+    verdictEl.classList.add('invalid');
+    verdictEl.textContent = 'Error: ' + e.message;
+    setStatus('ver-status', 'error: ' + e.message, true);
+  }
+}
+</script>
+</body>
+</html>

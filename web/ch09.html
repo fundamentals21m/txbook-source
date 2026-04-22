@@ -4,41 +4,76 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ch. 9: P2WPKH: Native SegWit — Every Byte Tells a Story</title>
+<meta name="description" content="Native SegWit v0 for single-key spends — witness programs, Bech32 addresses, and the <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> sighash algorithm.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 9: P2WPKH — Native SegWit">
+<meta property="og:description" content="Native SegWit v0 for single-key spends — witness programs, Bech32 addresses, and the <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> sighash algorithm.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch09.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 9: P2WPKH — Native SegWit">
+<meta name="twitter:description" content="Native SegWit v0 for single-key spends — witness programs, Bech32 addresses, and the <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> sighash algorithm.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH" class="active">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH" class="active">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part III · The SegWit Revolution</span>
-  <h1>P2WPKH: Native SegWit</h1>
-<div class="epigraph">"The witness must consist of exactly 2 items…\ The HASH160 of the public key must match the 20-byte witness program."<span class="source">—BIP 141, Segregated Witness</span></div>
-<p class="lettrine">Chapter 8 introduced Segregated Witness through a transaction that wrapped its SegWit spend inside a P2SH shell—a backward-compatible bridge for wallets that had not yet upgraded.  In this chapter, we meet SegWit in its native form: <strong>Pay to Witness Public Key Hash</strong>, or P2WPKH.</p>
-<p>A native P2WPKH transaction is the SegWit equivalent of P2PKH.  It performs the same cryptographic operation—verify that a signature matches a public key whose Hash160 equals a committed value—but it does so with an empty scriptSig, a two-item witness, and a new address format that starts with <code>bc1q</code>.  The result is a transaction that is smaller in virtual size, cheaper in fees, and immune to third-party malleability.</p>
+ <span class="chapter-label">Part III · The SegWit Revolution</span>
+ <span class="chapter-number">Chapter 9</span>
+ <h1>P2WPKH: Native SegWit</h1>
+<div class="epigraph">"The witness must consist of exactly 2 items… The HASH160 of the public key must match the 20-byte witness program."<span class="source">—<a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>, Segregated Witness</span></div>
+<p class="lettrine">Chapter 8 introduced Segregated Witness through a transaction that wrapped its SegWit spend inside a P2SH shell—a backward-compatible bridge for wallets that had not yet upgraded. In this chapter, we meet SegWit in its native form: <strong>Pay to Witness Public Key Hash</strong>, or P2WPKH.</p>
+<p>A native P2WPKH transaction is the SegWit equivalent of P2PKH. It performs the same cryptographic operation—verify that a signature matches a public key whose Hash160 equals a committed value—but it does so with an empty scriptSig, a two-item witness, and a new address format that starts with <code>bc1q</code>. The result is a transaction that is smaller in virtual size, cheaper in fees, and immune to third-party malleability.</p>
 <h2 id="the-specimen"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.1</span>The Specimen</h2>
-<p>Our specimen comes from block 600,000—a milestone block mined on October 19, 2019, by the Bitfury mining pool.  It is a pure P2WPKH transaction: one native SegWit input, two native SegWit outputs, 222 bytes.</p>
+<p>Our specimen comes from block 600,000—a milestone block mined on October 19, 2019, by the Bitfury mining pool. It is a pure P2WPKH transaction: one native SegWit input, two native SegWit outputs, 222 bytes.</p>
 <div class="specimen-hex" data-specimen="p2wpkh_600k"></div>
 <p>Txid:</p>
 <p><code>cafee3cf4697040c35ec0f3bd3778e47c569bd4afbdc81f179be9333a1c67afb</code><sup class="footnote-ref"><a href="https://mempool.space/tx/cafee3cf4697040c35ec0f3bd3778e47c569bd4afbdc81f179be9333a1c67afb" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Viewable at https://mempool.space/tx/cafee3cf4697040c35ec0f3bd3778e47c569bd4afbdc81f179be9333a1c67afb.">†</a></sup></p>
-<p>Compare this to the P2PKH specimen from Chapter 5 (block 100,000).  The most striking difference: the scriptSig is <em>empty</em>—a single zero byte (<code>0x00</code>) for its length.  The signature and public key have moved entirely into the witness field.  This is the defining characteristic of native SegWit.</p>
+<p>Compare this to the P2PKH specimen from Chapter 5 (block 100,000). The most striking difference: the scriptSig is <em>empty</em>—a single zero byte (<code>0x00</code>) for its length. The signature and public key have moved entirely into the witness field. This is the defining characteristic of native SegWit.</p>
 <h2 id="the-empty-scriptsig"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.2</span>The Empty ScriptSig</h2>
-<p>In P2PKH, the scriptSig carries the signature and public key—typically 107 bytes.  In P2WPKH, the scriptSig is zero bytes.  The input structure shrinks from 148 bytes (P2PKH) to 41 bytes:</p>
-<p><strong>Field</strong> | <strong>P2PKH</strong> | <strong>P2WPKH</strong></p>
-<p>Previous txid | 32 | 32</p>
-<p>Previous vout | 4 | 4</p>
-<p>ScriptSig length | 1 | 1</p>
-<p>ScriptSig | 107 | 0</p>
-<p>Sequence | 4 | 4</p>
-<p><strong>Total input</strong> | <strong>148 bytes</strong> | <strong>41 bytes</strong></p>
-<p>The 107 bytes of signature and public key do not disappear—they move to the witness, where they cost only 1 weight unit per byte instead of 4.  The input itself, which is non-witness data, shrinks by 107 bytes <span class="math" title="×">×</span> 4 WU <span class="math" title="=">=</span> 428 weight units.</p>
+<p>In P2PKH, the scriptSig carries the signature and public key—typically 107 bytes. In P2WPKH, the scriptSig is zero bytes. The input structure shrinks from 148 bytes (P2PKH) to 41 bytes:</p>
+<table>
+<tr><th>Field</th><th>P2PKH</th><th>P2WPKH</th></tr>
+<tr><td>Previous txid</td><td>32</td><td>32</td></tr>
+<tr><td>Previous vout</td><td>4</td><td>4</td></tr>
+<tr><td>ScriptSig length</td><td>1</td><td>1</td></tr>
+<tr><td>ScriptSig</td><td>107</td><td>0</td></tr>
+<tr><td>Sequence</td><td>4</td><td>4</td></tr>
+<tr><td><strong>Total input</strong></td><td><strong>148 bytes</strong></td><td><strong>41 bytes</strong></td></tr>
+</table>
+<p>The 107 bytes of signature and public key do not disappear—they move to the witness, where they cost only 1 weight unit per byte instead of 4. The input itself, which is non-witness data, shrinks by 107 bytes \(\times\) 4 WU \(=\) 428 weight units.</p>
 <div class="box insight">
 <div class="box-title">Why Not Just a Smaller ScriptSig?</div>
-<p>Moving the signature out of the scriptSig—rather than keeping it there at a discounted weight—is essential for the malleability fix.  The txid is computed from the stripped transaction, which includes the scriptSig.  If the signature remained in the scriptSig, a third party could still modify it and change the txid.  An empty scriptSig means there is nothing to malleate.</p>
+<p>Moving the signature out of the scriptSig—rather than keeping it there at a discounted weight—is essential for the malleability fix. The txid is computed from the stripped transaction, which includes the scriptSig. If the signature remained in the scriptSig, a third party could still modify it and change the txid. An empty scriptSig means there is nothing to malleate.</p>
 </div>
 <h2 id="the-witness-program"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.3</span>The Witness Program</h2>
 <p>The output being spent contains a 22-byte scriptPubKey that encodes the <strong>witness program</strong>:</p>
@@ -51,33 +86,61 @@
 <tr><td><code>6a35…4520</code></td><td>(data)</td><td>HASH160 of the public key</td></tr>
 </table>
 </div>
-<p>When a node encounters a scriptPubKey of the form <code>OP_0 <20 bytes></code>, it recognizes this as a <strong>version 0 witness program</strong> with a 20-byte program.  The 20-byte program is the Hash160 of the public key that can spend this output—exactly the same hash that appears inside a P2PKH scriptPubKey, but with 3 fewer bytes of script opcodes.</p>
-<p><strong>Type</strong> | <strong>ScriptPubKey</strong> | <strong>Size</strong></p>
-<p>P2PKH | <code>OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG</code> | 25 bytes</p>
-<p>P2WPKH | <code>OP_0 <20></code> | 22 bytes</p>
-<p>Both encode the same 20-byte Hash160.  P2PKH wraps it in five opcodes that define the spending logic inline.  P2WPKH encodes only the witness version and the hash—the spending logic is implicit, defined by BIP 141's consensus rules.</p>
-<h2 id="validation-the-implicit-script"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.4</span>Validation: The Implicit Script</h2>
-<p>When a node validates a P2WPKH spend, it does not execute the scriptPubKey as Script.  Instead, it follows BIP 141's rule: for a version 0 witness program of exactly 20 bytes, the witness must contain exactly two items—a signature and a public key—and the node validates them <em>as if</em> the following P2PKH script were being executed:</p>
-<p>\[</p>
-<p><code>OP_DUP</code>\ \ <code>OP_HASH160</code>\ \ <code><hash></code>\ \ <code>OP_EQUALVERIFY</code>\ \ <code>OP_CHECKSIG</code></p>
-<p>\]</p>
-<div class="box parsebox">
-<div class="box-title">P2WPKH Validation — Implicit Stack Execution</div>
+<p>When a node encounters a scriptPubKey of the form <code>OP_0 <20 bytes></code>, it recognizes this as a <strong>version 0 witness program</strong> with a 20-byte program. The 20-byte program is the Hash160 of the public key that can spend this output—exactly the same hash that appears inside a P2PKH scriptPubKey, but with 3 fewer bytes of script opcodes.</p>
 <table>
-<tr><th><strong>Step</strong></th><th><strong>Operation</strong></th><th><strong>Stack (top <span class="math" title=""></span> right)</strong></th></tr>
-<tr><td>1</td><td>Push <code>sig</code> from witness</td><td>[<code>sig</code>]</td></tr>
-<tr><td>2</td><td>Push <code>pubkey</code> from witness</td><td>[<code>sig</code>, <code>pubkey</code>]</td></tr>
-<tr><td>3</td><td><code>OP_DUP</code></td><td>[<code>sig</code>, <code>pubkey</code>, <code>pubkey</code>]</td></tr>
-<tr><td>4</td><td><code>OP_HASH160</code></td><td>[<code>sig</code>, <code>pubkey</code>, <code>6a3511…4520</code>]</td></tr>
-<tr><td>5</td><td>Push witness program</td><td>[<code>sig</code>, <code>pubkey</code>, <code>6a3511…4520</code>, <code>6a3511…4520</code>]</td></tr>
-<tr><td>6</td><td><code>OP_EQUALVERIFY</code></td><td>[<code>sig</code>, <code>pubkey</code>]</td></tr>
-<tr><td>7</td><td><code>OP_CHECKSIG</code></td><td>[<code>TRUE</code>]</td></tr>
+<tr><th>Type</th><th>ScriptPubKey</th><th>Size</th></tr>
+<tr><td>P2PKH</td><td><code>OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG</code></td><td>25 bytes</td></tr>
+<tr><td>P2WPKH</td><td><code>OP_0 <20></code></td><td>22 bytes</td></tr>
 </table>
+<p>Both encode the same 20-byte Hash160. P2PKH wraps it in five opcodes that define the spending logic inline. P2WPKH encodes only the witness version and the hash—the spending logic is implicit, defined by <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>'s consensus rules.</p>
+<h2 id="validation-the-implicit-script"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.4</span>Validation: The Implicit Script</h2>
+<p>When a node validates a P2WPKH spend, it does not execute the scriptPubKey as Script. Instead, it follows <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>'s rule: for a version 0 witness program of exactly 20 bytes, the witness must contain exactly two items—a signature and a public key—and the node validates them <em>as if</em> the following P2PKH script were being executed:</p>
+<p><code>OP_DUP</code> <code>OP_HASH160</code> <code>&lt;hash&gt;</code> <code>OP_EQUALVERIFY</code> <code>OP_CHECKSIG</code></p>
+<div class="box parsebox" style="padding:0.8rem 1rem">
+<div class="box-title" style="margin-bottom:0.5rem">P2WPKH Validation — Implicit Stack Execution</div>
+<div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.6rem">
+  <button onclick="p2wpkhStep()" id="p2wpkh-btn" style="padding:0.35rem 1rem;background:#f7931a;color:#fff;border:none;border-radius:4px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit">Step →</button>
+  <button onclick="p2wpkhReset()" style="padding:0.35rem 0.8rem;background:#fafaf5;color:#191970;border:1px solid #e0ddd6;border-radius:4px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit">Reset</button>
+  <span id="p2wpkh-counter" style="font-family:'Courier New',monospace;font-size:0.8rem;color:#807669">Step 0 / 7</span>
 </div>
-<p>The result is cryptographically identical to P2PKH: the public key's Hash160 must match the committed value, and the signature must be valid for that key under BIP 143's digest algorithm.</p>
+<div id="p2wpkh-op" style="font-family:'Courier New',monospace;font-size:0.88rem;font-weight:600;color:#191970;min-height:1.4rem;margin-bottom:0.5rem">Click Step to begin</div>
+<div id="p2wpkh-stack" style="display:flex;flex-direction:column-reverse;gap:3px;min-height:60px"></div>
+</div>
+<script>
+(function(){
+  const OPS = [
+    {op:'Push sig from witness', stack:['sig']},
+    {op:'Push pubkey from witness', stack:['sig','pubkey']},
+    {op:'OP_DUP — duplicate pubkey', stack:['sig','pubkey','pubkey']},
+    {op:'OP_HASH160 — hash the copy', stack:['sig','pubkey','hash160']},
+    {op:'Push witness program (expected hash)', stack:['sig','pubkey','hash160','hash160\'']},
+    {op:'OP_EQUALVERIFY — hashes match!', stack:['sig','pubkey']},
+    {op:'OP_CHECKSIG → TRUE', stack:['TRUE']},
+  ];
+  const COLORS = {sig:'#e68214',pubkey:'#191970','pubkey':'#191970',hash160:'#8000c8',"hash160'":'#8000c8',TRUE:'#28a745'};
+  let step = 0;
+  function render(){
+    const s = step > 0 ? OPS[step-1].stack : [];
+    const el = document.getElementById('p2wpkh-stack');
+    el.innerHTML = s.length === 0
+      ? '<div style="color:#807669;font-style:italic;font-size:0.82rem;text-align:center;padding:0.5rem">Empty stack</div>'
+      : s.map(item => {
+          const bg = COLORS[item] || '#787878';
+          return '<div style="background:'+bg+';color:#fff;padding:0.45rem 0.8rem;border-radius:5px;font-family:Courier New,monospace;font-size:0.85rem;font-weight:600;text-align:right">'+item+'</div>';
+        }).join('');
+    document.getElementById('p2wpkh-op').textContent = step > 0 ? 'Step '+step+': '+OPS[step-1].op : 'Click Step to begin';
+    document.getElementById('p2wpkh-counter').textContent = 'Step '+step+' / 7';
+    document.getElementById('p2wpkh-btn').disabled = step >= 7;
+  }
+  window.p2wpkhStep = function(){ if(step<7){step++;render();} };
+  window.p2wpkhReset = function(){ step=0;render(); };
+  render();
+})();
+</script>
+<p>The result is cryptographically identical to P2PKH: the public key's Hash160 must match the committed value, and the signature must be valid for that key under <a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a>'s digest algorithm.</p>
 <div class="box warning">
-<div class="box-title">BIP 143 Digest, Not Legacy</div>
-<p>P2WPKH always uses BIP 143's transaction digest for signature verification—the new algorithm that precomputes shared components and eliminates quadratic hashing (Chapter 8, the relevant section).  A P2WPKH signature cannot be verified using the legacy sighash algorithm.  This is true even when P2WPKH is wrapped inside P2SH (Chapter 11).</p>
+<div class="box-title"><a href="https://bips.magicinternetmath.com/#/section/17" target="_blank" style="color:var(--bitcoin)" title="Study BIP 143 on Magic Internet Math">BIP 143</a> Digest, Not Legacy</div>
+<p>P2WPKH always uses BIP 143's transaction digest for signature verification—the new algorithm that precomputes shared components and eliminates quadratic hashing (see Chapter 8). A P2WPKH signature cannot be verified using the legacy sighash algorithm. This is true even when P2WPKH is wrapped inside P2SH (Chapter 11).</p>
 </div>
 <h2 id="parsing-the-witness"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.5</span>Parsing the Witness</h2>
 <p>Our specimen's witness contains two items:</p>
@@ -87,102 +150,110 @@
 <tr><th><strong>Hex</strong></th><th><strong>Element</strong></th><th><strong>Details</strong></th></tr>
 <tr><td><code>02</code></td><td>Item count</td><td>2 items</td></tr>
 <tr><td><code>47</code></td><td>Item 0 length</td><td>71 bytes</td></tr>
-<tr><td><code>3044… dc01</code></td><td>DER signature + SIGHASH_ALL</td><td><span class="math" title="r">r</span>: 32 bytes, <span class="math" title="s">s</span>: 32 bytes</td></tr>
+<tr><td><code>3044… dc01</code></td><td>DER signature + SIGHASH_ALL</td><td>\(r\): 32 bytes, \(s\): 32 bytes</td></tr>
 <tr><td><code>21</code></td><td>Item 1 length</td><td>33 bytes</td></tr>
-<tr><td><code>033f…0331</code></td><td>Compressed public key</td><td>Starts with <code>03</code> (odd <span class="math" title="y">y</span>)</td></tr>
+<tr><td><code>033f…0331</code></td><td>Compressed public key</td><td>Starts with <code>03</code> (odd \(y\))</td></tr>
 </table>
 </div>
-<p>Total witness: <span class="math" title="1 + 1 + 71 + 1 + 33 = 107">1 + 1 + 71 + 1 + 33 = 107</span> bytes.  The signature is 71 bytes rather than the maximum 72 because both the <span class="math" title="r">r</span> and <span class="math" title="s">s</span> values are 32 bytes—neither requires the <code>0x00</code> padding byte that DER demands when the most significant bit is set (Chapter 3).</p>
+<p>Total witness: \(1 + 1 + 71 + 1 + 33 = 107\) bytes. The signature is 71 bytes rather than the maximum 72 because both the \(r\) and \(s\) values are 32 bytes—neither requires the <code>0x00</code> padding byte that DER demands when the most significant bit is set (Chapter 3).</p>
 <div class="box insight">
 <div class="box-title">DER Signature Length Varies</div>
-<p>A DER-encoded ECDSA signature ranges from 70 to 72 bytes (plus the 1-byte SIGHASH flag, giving 71–73 total).  The <span class="math" title="r">r</span> and <span class="math" title="s">s</span> integers are each 32 bytes, but if the high bit is set (<code>0x80–0xFF</code>), DER requires a leading <code>0x00</code> to indicate a positive integer, adding 1 byte per padded value.  Our specimen's <span class="math" title="r">r</span> starts with <code>0x5a</code> and <span class="math" title="s">s</span> with <code>0x5f</code>—both below <code>0x80</code>, so neither needs padding.</p>
-<p>Chapter 8's specimen had a 72-byte signature because its <span class="math" title="r">r</span> value started with <code>0xaa</code> (<span class="math" title="≥">≥</span> <code>0x80</code>), requiring one padding byte.</p>
+<p>A DER-encoded ECDSA signature ranges from 70 to 72 bytes (plus the 1-byte SIGHASH flag, giving 71–73 total). The \(r\) and \(s\) integers are each 32 bytes, but if the high bit is set (<code>0x80–0xFF</code>), DER requires a leading <code>0x00</code> to indicate a positive integer, adding 1 byte per padded value. Our specimen's \(r\) starts with <code>0x5a</code> and \(s\) with <code>0x5f</code>—both below <code>0x80</code>, so neither needs padding.</p>
+<p>Chapter 8's specimen had a 72-byte signature because its \(r\) value started with <code>0xaa</code> (\(\geq\) <code>0x80</code>), requiring one padding byte.</p>
 </div>
 <p>We can verify the witness by confirming that the public key's Hash160 matches the witness program in the output being spent:</p>
-<p>\[</p>
 <p>HASH160(<code>033fed…0331</code>) = <code>6a3511333f288787cad59d7b21339b2c95094520</code></p>
-<p>\]</p>
 <p>This is exactly the 20-byte witness program embedded in the scriptPubKey.</p>
 <h2 id="bech32-addresses"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.6</span>Bech32 Addresses</h2>
-<p>Native SegWit outputs use <strong>bech32</strong> addresses (BIP 173), a new encoding designed specifically for witness programs.  Our specimen's input address is:</p>
+<p>Native SegWit outputs use <strong>bech32</strong> addresses (<a href="https://bips.magicinternetmath.com/#/section/53" target="_blank" style="color:var(--bitcoin)" title="Study BIP 173 on Magic Internet Math">BIP 173</a>), a new encoding designed specifically for witness programs. Our specimen's input address is:</p>
 <p style="text-align:center"><code>bc1qdg63zvel9zrc0jk4n4ajzvum9j2sj3fqzpj8um</code></p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.6.1</span>Anatomy of a Bech32 Address</h3>
 <p>A bech32 address has three components:</p>
-<p><strong>Component</strong> | <strong>Value</strong> | <strong>Purpose</strong></p>
-<p>Human-readable part (HRP) | <code>bc</code> | Identifies the network (mainnet).  Testnet uses <code>tb</code>.</p>
-<p>Separator | <code>1</code> | Always the character "1"</p>
-<p>Data part | <code>qdg63z… j8um</code> | Witness version + program + 6-char checksum</p>
+<table>
+<tr><th>Component</th><th>Value</th><th>Purpose</th></tr>
+<tr><td>Human-readable part (HRP)</td><td><code>bc</code></td><td>Identifies the network (mainnet). Testnet uses <code>tb</code>.</td></tr>
+<tr><td>Separator</td><td><code>1</code></td><td>Always the character "1"</td></tr>
+<tr><td>Data part</td><td><code>qdg63z… j8um</code></td><td>Witness version + program + 6-char checksum</td></tr>
+</table>
 <p>The data part encodes:</p>
 <ol>
-<li><strong>Witness version</strong>: the first character.  For version 0, this is <code>q</code> (the bech32 character for the value 0).</li>
+<li><strong>Witness version</strong>: the first character. For version 0, this is <code>q</code> (the bech32 character for the value 0).</li>
 <li><strong>Witness program</strong>: the next 32 characters encode the 20-byte Hash160, converted from 8-bit groups to 5-bit groups.</li>
 <li><strong>Checksum</strong>: the last 6 characters (<code>zpj8um</code>), computed using a BCH error-detecting code.</li>
 </ol>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.6.2</span>Why Bech32?</h3>
 <p>Bech32 was designed to address specific limitations of Base58Check (used by P2PKH and P2SH addresses):</p>
-<p><strong>Property</strong> | <strong>Base58Check</strong> | <strong>Bech32</strong></p>
-<p>Case sensitivity | Mixed case | <strong>Lowercase only</strong></p>
-<p>Error detection | Detects up to 1 error | <strong>Detects up to 4 errors</strong></p>
-<p>Ambiguous characters | Excludes <code>0OIl</code> | Not applicable (no mixed case)</p>
-<p>QR code efficiency | Byte mode (mixed case) | <strong>Alphanumeric mode</strong> (smaller QR)</p>
-<p>Address length (20-byte hash) | <span class="math" title=""></span>34 chars | 42 chars</p>
+<table>
+<tr><th>Property</th><th>Base58Check</th><th>Bech32</th></tr>
+<tr><td>Case sensitivity</td><td>Mixed case</td><td><strong>Lowercase only</strong></td></tr>
+<tr><td>Error detection</td><td>Detects up to 1 error</td><td><strong>Detects up to 4 errors</strong></td></tr>
+<tr><td>Ambiguous characters</td><td>Excludes <code>0OIl</code></td><td>Not applicable (no mixed case)</td></tr>
+<tr><td>QR code efficiency</td><td>Byte mode (mixed case)</td><td><strong>Alphanumeric mode</strong> (smaller QR)</td></tr>
+<tr><td>Address length (20-byte hash)</td><td>34 chars</td><td>42 chars</td></tr>
+</table>
 <div class="box history">
-<div class="box-title">BIP 173 and the Bech32 Name</div>
-<p>Bech32 was proposed by Pieter Wuille and Greg Maxwell in BIP 173<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 173, &quot;Base32 address format for native v0–16 witness outputs,&quot; https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki.">†</a></sup> (March 2017) and named after the BCH error-correcting code family (Bose–Chaudhuri–Hocquenghem) combined with "32" for the 32-character alphabet.  The address format was finalized before SegWit activated in August 2017, but wallet adoption was slow—many services did not support sending to <code>bc1</code> addresses until 2018 or later.  This is why the earliest SegWit transactions (including Chapter 8's specimen from block 481,824) used P2SH-wrapped SegWit with <code>3</code>-addresses rather than native bech32.</p>
+<div class="box-title"><a href="https://bips.magicinternetmath.com/#/section/53" target="_blank" style="color:var(--bitcoin)" title="Study BIP 173 on Magic Internet Math">BIP 173</a> and the Bech32 Name</div>
+<p>Bech32 was proposed by Pieter Wuille and Greg Maxwell in <a href="https://bips.magicinternetmath.com/#/section/53" target="_blank" style="color:var(--bitcoin)" title="Study BIP 173 on Magic Internet Math">BIP 173</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 173, &quot;Base32 address format for native v0–16 witness outputs,&quot; https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki.">†</a></sup> (March 2017) and named after the BCH error-correcting code family (Bose–Chaudhuri–Hocquenghem) combined with "32" for the 32-character alphabet. The address format was finalized before SegWit activated in August 2017, but wallet adoption was slow—many services did not support sending to <code>bc1</code> addresses until 2018 or later. This is why the earliest SegWit transactions (including Chapter 8's specimen from block 481,824) used P2SH-wrapped SegWit with <code>3</code>-addresses rather than native bech32.</p>
 </div>
 <h2 id="weight-and-fee-savings"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.7</span>Weight and Fee Savings</h2>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.7.1</span>Our Specimen's Weight</h3>
-<p><strong>Component</strong> | <strong>Value</strong></p>
-<p>Total size | 222 bytes</p>
-<p>Marker + flag | 2 bytes</p>
-<p>Witness data | 107 bytes</p>
-<p>Stripped size | <span class="math" title="222 - 2 - 107 = 113">222 - 2 - 107 = 113</span> bytes</p>
-<p>Weight | <span class="math" title="113 × 3 + 222 = 339 + 222 = 561">113 × 3 + 222 = 339 + 222 = 561</span> WU</p>
-<p>Virtual size | <span class="math" title=" 561 / 4  = 141"> 561 / 4  = 141</span> vbytes</p>
-<p>Fee | 10,500 sats</p>
-<p>Fee rate | <span class="math" title="10,500  141 ≈ 74.5">10,500  141 ≈ 74.5</span> sat/vbyte</p>
+<table>
+<tr><th>Component</th><th>Value</th></tr>
+<tr><td>Total size</td><td>222 bytes</td></tr>
+<tr><td>Marker + flag</td><td>2 bytes</td></tr>
+<tr><td>Witness data</td><td>107 bytes</td></tr>
+<tr><td>Stripped size</td><td>\(222 - 2 - 107 = 113\) bytes</td></tr>
+<tr><td>Weight</td><td>\(113 \times 3 + 222 = 339 + 222 = 561\) WU</td></tr>
+<tr><td>Virtual size</td><td>\(\lceil 561/4 \rceil = 141\) vbytes</td></tr>
+<tr><td>Fee</td><td>10,500 sats</td></tr>
+<tr><td>Fee rate</td><td>\(10{,}500 \div 141 \approx 74.5\) sat/vbyte</td></tr>
+</table>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.7.2</span>P2PKH vs P2WPKH: The Full Comparison</h3>
-<p><strong>Component</strong> | <strong>P2PKH</strong> | <strong>P2WPKH</strong> | <strong>Difference</strong></p>
-<p>ScriptSig | 107 bytes | 0 bytes | <span class="math" title="-107">-107</span></p>
-<p>Witness | 0 bytes | 107 bytes | <span class="math" title="+107">+107</span></p>
-<p>ScriptPubKey | 25 bytes | 22 bytes | <span class="math" title="-3">-3</span></p>
-<p>Total input | 148 bytes | 41 bytes | <span class="math" title="-107">-107</span></p>
-<p>Total tx (1-in-2-out) | 226 bytes | 222 bytes | <span class="math" title="-4">-4</span></p>
-<p>Weight | 904 WU | 561 WU | <span class="math" title="-343">-343</span></p>
-<p>Virtual size | 226 vbytes | 141 vbytes | <span class="math" title="-85">-85</span></p>
-<p><strong>Fee savings</strong> |  |  | <strong>37.6%</strong></p>
-<p>The raw byte savings are modest (<span class="math" title="-4">-4</span> bytes) because the same signature and public key data exists in both transactions.  The <em>weight</em> savings are dramatic (<span class="math" title="-343">-343</span> WU, or <span class="math" title="-38">-38</span>%) because those bytes move from the expensive non-witness region (4 WU each) to the discounted witness region (1 WU each).</p>
+<table>
+<tr><th>Component</th><th>P2PKH</th><th>P2WPKH</th><th>Difference</th></tr>
+<tr><td>ScriptSig</td><td>107 bytes</td><td>0 bytes</td><td>\(-107\)</td></tr>
+<tr><td>Witness</td><td>0 bytes</td><td>107 bytes</td><td>\(+107\)</td></tr>
+<tr><td>ScriptPubKey</td><td>25 bytes</td><td>22 bytes</td><td>\(-3\)</td></tr>
+<tr><td>Total input</td><td>148 bytes</td><td>41 bytes</td><td>\(-107\)</td></tr>
+<tr><td>Total tx (1-in-2-out)</td><td>226 bytes</td><td>222 bytes</td><td>\(-4\)</td></tr>
+<tr><td>Weight</td><td>904 WU</td><td>561 WU</td><td>\(-343\)</td></tr>
+<tr><td>Virtual size</td><td>226 vbytes</td><td>141 vbytes</td><td>\(-85\)</td></tr>
+<tr><td><strong>Fee savings</strong></td><td></td><td></td><td><strong>37.6%</strong></td></tr>
+</table>
+<p>The raw byte savings are modest (\(-4\) bytes) because the same signature and public key data exists in both transactions. The <em>weight</em> savings are dramatic (\(-343\) WU, or \(-38\)%) because those bytes move from the expensive non-witness region (4 WU each) to the discounted witness region (1 WU each).</p>
 <div class="box insight">
 <div class="box-title">The 3-Byte ScriptPubKey Savings</div>
-<p>P2WPKH's scriptPubKey is 22 bytes (<code>OP_0 <20></code>) versus P2PKH's 25 bytes (<code>OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG</code>).  This 3-byte difference in non-witness data saves an additional <span class="math" title="3 × 4 = 12">3 × 4 = 12</span> WU per output.  For a 2-output transaction, that is 24 WU of savings beyond the witness discount.</p>
+<p>P2WPKH's scriptPubKey is 22 bytes (<code>OP_0 <20></code>) versus P2PKH's 25 bytes (<code>OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG</code>). This 3-byte difference in non-witness data saves an additional \(3 \times 4 = 12\) WU per output. For a 2-output transaction, that is 24 WU of savings beyond the witness discount.</p>
 </div>
 <h2 id="the-change-output"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.8</span>The Change Output</h2>
 <p>Our specimen sends 100,000 sats (the full value of the input) to two outputs:</p>
-<p><strong>Output</strong> | <strong>Address</strong> | <strong>Value</strong></p>
-<p>0 | <code>bc1qdg63zvel9zrc0jk4n4ajzvum9j2sj3fqzpj8um</code> | 64,680 sats</p>
-<p>1 | <code>bc1q7mvaz0faxk2u9h5hja2stnsgj77ve6p63q33sf</code> | 24,820 sats</p>
-<p>2lFee (input <span class="math" title="-">-</span> outputs) | 10,500 sats</p>
+<table>
+<tr><th>Output</th><th>Address</th><th>Value</th></tr>
+<tr><td>0</td><td><code>bc1qdg63zvel9zrc0jk4n4ajzvum9j2sj3fqzpj8um</code></td><td>64,680 sats</td></tr>
+<tr><td>1</td><td><code>bc1q7mvaz0faxk2u9h5hja2stnsgj77ve6p63q33sf</code></td><td>24,820 sats</td></tr>
+<tr><td>Fee (input \(-\) outputs)</td><td></td><td>10,500 sats</td></tr>
+</table>
 <p>Output 0 goes to the <em>same address</em> as the input (<code>bc1qdg63… j8um</code>)—this is the change output.</p>
 <div class="box warning">
 <div class="box-title">Address Reuse and Privacy</div>
-<p>Sending change back to the same address is a privacy anti-pattern.  As noted in Satoshi's whitepaper (Section 10): "a new key pair should be used for each transaction to keep them from being linked to a common owner."  When change returns to the input address, an observer can trivially identify which output is the payment and which is change.  Modern wallets generate a new address for each change output to preserve transaction ambiguity.</p>
+<p>Sending change back to the same address is a privacy anti-pattern. As noted in Satoshi's whitepaper (Section 10): "a new key pair should be used for each transaction to keep them from being linked to a common owner." When change returns to the input address, an observer can trivially identify which output is the payment and which is change. Modern wallets generate a new address for each change output to preserve transaction ambiguity.</p>
 </div>
 <h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.9</span>What We Learned</h2>
 <ul>
-<li><strong>P2WPKH</strong> is the native SegWit equivalent of P2PKH.  It performs the same cryptographic validation but moves the signature and public key entirely to the witness.</li>
-<li>The <strong>scriptSig is empty</strong> (0 bytes).  This is the hallmark of native SegWit inputs and is essential for the malleability fix—there is nothing in the scriptSig to malleate.</li>
-<li>The <strong>scriptPubKey</strong> is 22 bytes: <code>OP_0 <20-byte Hash160></code>.  The witness version (<code>OP_0</code>) and program length (20 bytes) identify it as P2WPKH under BIP 141.</li>
-<li>Validation follows the <strong>implicit P2PKH script</strong>: the node constructs <code>OP_DUP OP_HASH160 <span class="math" title=""></span>hash<span class="math" title=""></span> OP_EQUALVERIFY OP_CHECKSIG</code> and executes it with the witness items.</li>
-<li><strong>Bech32 addresses</strong> (<code>bc1q…</code>) encode the witness version and program.  They are lowercase-only, have stronger error detection than Base58Check, and produce smaller QR codes.</li>
+<li><strong>P2WPKH</strong> is the native SegWit equivalent of P2PKH. It performs the same cryptographic validation but moves the signature and public key entirely to the witness.</li>
+<li>The <strong>scriptSig is empty</strong> (0 bytes). This is the hallmark of native SegWit inputs and is essential for the malleability fix—there is nothing in the scriptSig to malleate.</li>
+<li>The <strong>scriptPubKey</strong> is 22 bytes: <code>OP_0 <20-byte Hash160></code>. The witness version (<code>OP_0</code>) and program length (20 bytes) identify it as P2WPKH under <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a>.</li>
+<li>Validation follows the <strong>implicit P2PKH script</strong>: the node constructs <code>OP_DUP OP_HASH160 hash OP_EQUALVERIFY OP_CHECKSIG</code> and executes it with the witness items.</li>
+<li><strong>Bech32 addresses</strong> (<code>bc1q…</code>) encode the witness version and program. They are lowercase-only, have stronger error detection than Base58Check, and produce smaller QR codes.</li>
 <li>The <strong>fee savings</strong> are approximately 38% compared to P2PKH for a standard 1-input, 2-output payment (141 vbytes vs 226 vbytes).</li>
-<li>DER signature lengths vary (71–73 bytes including SIGHASH flag) depending on whether the <span class="math" title="r">r</span> and <span class="math" title="s">s</span> values require <code>0x00</code> padding.</li>
+<li>DER signature lengths vary (71–73 bytes including SIGHASH flag) depending on whether the \(r\) and \(s\) values require <code>0x00</code> padding.</li>
 </ul>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">9.9.1</span>Looking Ahead</h3>
-<p>P2WPKH handles the single-key case.  Chapter 10 introduces <strong>P2WSH</strong>—Pay to Witness Script Hash—which extends the SegWit model to arbitrary scripts: multisig, timelocks, and any spending condition that exceeds a single key.  Where P2WPKH commits to a 20-byte Hash160, P2WSH commits to a 32-byte SHA-256 hash of the witness script, enabling a larger and more expressive script space.</p>
-<p>*Exercises</p>
+<p>P2WPKH handles the single-key case. Chapter 10 introduces <strong>P2WSH</strong>—Pay to Witness Script Hash—which extends the SegWit model to arbitrary scripts: multisig, timelocks, and any spending condition that exceeds a single key. Where P2WPKH commits to a 20-byte Hash160, P2WSH commits to a 32-byte SHA-256 hash of the witness script, enabling a larger and more expressive script space.</p>
+<p>Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>What is the size of a P2WPKH scriptPubKey in bytes?  How does it compare to P2PKH?</li>
+<li>What is the size of a P2WPKH scriptPubKey in bytes? How does it compare to P2PKH?</li>
 <li>How many items must a P2WPKH witness contain?</li>
 <li>What is the scriptSig of a native P2WPKH input?</li>
 <li>What does the <code>bc1q</code> prefix tell you about an address?</li>
@@ -190,40 +261,40 @@
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>From our specimen's hex, identify the marker, flag, and witness bytes.  Compute the stripped size, weight, and vsize.  Verify they match the stated values (222, 561, 141).</li>
+<li>From our specimen's hex, identify the marker, flag, and witness bytes. Compute the stripped size, weight, and vsize. Verify they match the stated values (222, 561, 141).</li>
 <li>Verify the Hash160 relationship: compute HASH160 of the public key <code>033fed…0331</code> and confirm it equals the witness program <code>6a3511…4520</code>.</li>
-<li>Decode both output scriptPubKeys.  What are the two witness programs?  What are the corresponding bech32 addresses?</li>
-<li>A P2WPKH transaction has 3 inputs (each with a 72-byte signature and 33-byte compressed public key) and 2 P2WPKH outputs.  Compute its total size, stripped size, weight, and vsize.</li>
+<li>Decode both output scriptPubKeys. What are the two witness programs? What are the corresponding bech32 addresses?</li>
+<li>A P2WPKH transaction has 3 inputs (each with a 72-byte signature and 33-byte compressed public key) and 2 P2WPKH outputs. Compute its total size, stripped size, weight, and vsize.</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why P2WPKH validation is defined as an implicit script rather than by executing the scriptPubKey directly on the stack.  What would happen if a pre-SegWit node tried to execute <code>OP_0 <20 bytes></code> as Script?</li>
-<li>Why does the witness program use HASH160 (20 bytes) rather than SHA-256 (32 bytes)?  What is the security trade-off?</li>
+<li>Explain why P2WPKH validation is defined as an implicit script rather than by executing the scriptPubKey directly on the stack. What would happen if a pre-SegWit node tried to execute <code>OP_0 <20 bytes></code> as Script?</li>
+<li>Why does the witness program use HASH160 (20 bytes) rather than SHA-256 (32 bytes)? What is the security trade-off?</li>
 <li>Prove that a P2WPKH input with the same signature and public key always produces a smaller vsize than the equivalent P2PKH input, regardless of DER signature length.</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li>Our specimen reuses the input address for its change output.  Describe the privacy implications and explain what a properly constructed transaction would do differently.</li>
-<li>Compare the bech32 checksum (BCH code, detects up to 4 errors) with Base58Check's checksum (double SHA-256, detects up to 1 error).  Why is stronger error detection important for Bitcoin addresses?</li>
+<li>Our specimen reuses the input address for its change output. Describe the privacy implications and explain what a properly constructed transaction would do differently.</li>
+<li>Compare the bech32 checksum (BCH code, detects up to 4 errors) with Base58Check's checksum (double SHA-256, detects up to 1 error). Why is stronger error detection important for Bitcoin addresses?</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>How would our specimen differ if it used P2SH-P2WPKH (Chapter 11) instead of native P2WPKH?  What changes in the scriptSig, scriptPubKey, address format, and total weight?</li>
-<li>Taproot (Chapter 12) introduces witness version 1 with 32-byte x-only public keys.  If our specimen were a P2TR key-path spend, how would the witness differ?</li>
+<li>How would our specimen differ if it used P2SH-P2WPKH (Chapter 11) instead of native P2WPKH? What changes in the scriptSig, scriptPubKey, address format, and total weight?</li>
+<li>Taproot (Chapter 12) introduces witness version 1 with 32-byte x-only public keys. If our specimen were a P2TR key-path spend, how would the witness differ?</li>
 </ol>
-<p>*Solutions</p>
-<p><strong>L1.</strong>   22 bytes: <code>OP_0</code> (1 byte) + <code>OP_PUSHBYTES_20</code> (1 byte) + Hash160 (20 bytes).  P2PKH's scriptPubKey is 25 bytes (5 opcodes + 20-byte hash), so P2WPKH saves 3 bytes per output.</p>
-<p><strong>L2.</strong>   Exactly 2 items: the signature and the public key.  BIP 141 requires this for version 0, 20-byte witness programs.  Any other item count causes validation to fail.</p>
-<p><strong>L3.</strong>   Empty—0 bytes.  The scriptSig length varint is <code>0x00</code>.  In native SegWit, the signature and public key live entirely in the witness field.</p>
-<p><strong>L4.</strong>   The address is a native SegWit version 0 output on Bitcoin mainnet.  <code>bc</code> is the human-readable part (mainnet), <code>1</code> is the separator, and <code>q</code> is the bech32 character for witness version 0.  The <code>q</code> prefix (version 0) indicates either P2WPKH (20-byte program) or P2WSH (32-byte program).</p>
-<p><strong>L5.</strong>   The DER signature has <span class="math" title="r = 32">r = 32</span> bytes (starting with <code>0x5a</code>) and <span class="math" title="s = 32">s = 32</span> bytes (starting with <code>0x5f</code>).  Neither value has its most significant bit set (<span class="math" title="<code>0x5a</code> < <code>0x80</code>"><code>0x5a</code> < <code>0x80</code></span> and <span class="math" title="<code>0x5f</code> < <code>0x80</code>"><code>0x5f</code> < <code>0x80</code></span>), so neither requires the <code>0x00</code> padding byte.  The total is <span class="math" title="6 + 32 + 32 + 1 = 71">6 + 32 + 32 + 1 = 71</span> bytes (6 DER overhead + 1 SIGHASH flag).</p>
-<p><strong>H1.</strong>   From the 222-byte hex:</p>
+<p>Solutions</p>
+<p><strong>L1.</strong> 22 bytes: <code>OP_0</code> (1 byte) + <code>OP_PUSHBYTES_20</code> (1 byte) + Hash160 (20 bytes). P2PKH's scriptPubKey is 25 bytes (5 opcodes + 20-byte hash), so P2WPKH saves 3 bytes per output.</p>
+<p><strong>L2.</strong> Exactly 2 items: the signature and the public key. <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a> requires this for version 0, 20-byte witness programs. Any other item count causes validation to fail.</p>
+<p><strong>L3.</strong> Empty—0 bytes. The scriptSig length varint is <code>0x00</code>. In native SegWit, the signature and public key live entirely in the witness field.</p>
+<p><strong>L4.</strong> The address is a native SegWit version 0 output on Bitcoin mainnet. <code>bc</code> is the human-readable part (mainnet), <code>1</code> is the separator, and <code>q</code> is the bech32 character for witness version 0. The <code>q</code> prefix (version 0) indicates either P2WPKH (20-byte program) or P2WSH (32-byte program).</p>
+<p><strong>L5.</strong> The DER signature has \(r = 32\) bytes (starting with <code>0x5a</code>) and \(s = 32\) bytes (starting with <code>0x5f</code>). Neither value has its most significant bit set (\(\texttt{0x5a} < \texttt{0x80}\) and \(\texttt{0x5f} < \texttt{0x80}\)), so neither requires the <code>0x00</code> padding byte. The total is \(6 + 32 + 32 + 1 = 71\) bytes (6 DER overhead + 1 SIGHASH flag).</p>
+<p><strong>H1.</strong> From the 222-byte hex:</p>
 <ul>
 <li>Marker (<code>00</code>) + flag (<code>01</code>): 2 bytes.</li>
-<li>Witness: item count (<code>02</code>, 1 byte) + push 71 (<code>47</code>, 1 byte) + 71-byte sig + push 33 (<code>21</code>, 1 byte) + 33-byte pubkey <span class="math" title="= 1+1+71+1+33 = 107">= 1+1+71+1+33 = 107</span> bytes.</li>
-<li>Stripped: <span class="math" title="222 - 2 - 107 = 113">222 - 2 - 107 = 113</span> bytes.</li>
-<li>Weight: <span class="math" title="113 × 3 + 222 = 339 + 222 = 561">113 × 3 + 222 = 339 + 222 = 561</span> WU. <span class="math" title=""></span></li>
-<li>vsize: <span class="math" title=" 561/4  = 141"> 561/4  = 141</span> vbytes. <span class="math" title=""></span></li>
+<li>Witness: item count (<code>02</code>, 1 byte) + push 71 (<code>47</code>, 1 byte) + 71-byte sig + push 33 (<code>21</code>, 1 byte) + 33-byte pubkey \(= 1+1+71+1+33 = 107\) bytes.</li>
+<li>Stripped: \(222 - 2 - 107 = 113\) bytes.</li>
+<li>Weight: \(113 \times 3 + 222 = 339 + 222 = 561\) WU. </li>
+<li>vsize: \(\lceil 561/4 \rceil = 141\) vbytes. </li>
 </ul>
 <p><strong>H2.</strong></p>
 <ol>
@@ -231,54 +302,54 @@
 <li>RIPEMD-160 of the SHA-256 result</li>
 <li>Result: <code>6a3511333f288787cad59d7b21339b2c95094520</code></li>
 </ol>
-<p>This matches the 20-byte witness program in the scriptPubKey <code>0014\-6a3511…4520</code>. <span class="math" title=""></span></p>
-<p><strong>H3.</strong>   Both scriptPubKeys follow the pattern <code>0014<20 bytes></code>:</p>
+<p>This matches the 20-byte witness program in the scriptPubKey <code>0014\-6a3511…4520</code>. </p>
+<p><strong>H3.</strong> Both scriptPubKeys follow the pattern <code>0014<20 bytes></code>:</p>
 <ul>
 <li>Output 0 program: <code>6a3511333f288787cad59d7b21339b2c95094520</code></li>
-<p><span class="math" title=""></span> <code>bc1qdg63zvel9zrc0jk4n4ajzvum9j2sj3fqzpj8um</code> Output 1 program: <code>f6d9d13d3d3595c2de97975505ce0897bccce83a</code></p>
-<p><span class="math" title=""></span> <code>bc1q7mvaz0faxk2u9h5hja2stnsgj77ve6p63q33sf</code></p>
+<p> <code>bc1qdg63zvel9zrc0jk4n4ajzvum9j2sj3fqzpj8um</code> Output 1 program: <code>f6d9d13d3d3595c2de97975505ce0897bccce83a</code></p>
+<p> <code>bc1q7mvaz0faxk2u9h5hja2stnsgj77ve6p63q33sf</code></p>
 </ul>
-<p>The bech32 encoding converts each 20-byte program to 5-bit groups, prepends the witness version (<code>q</code> <span class="math" title="=">=</span> 0), and appends a 6-character BCH checksum.</p>
-<p><strong>H4.</strong>   With 3 inputs (72-byte sig each) and 2 P2WPKH outputs:</p>
+<p>The bech32 encoding converts each 20-byte program to 5-bit groups, prepends the witness version (<code>q</code> \(=\) 0), and appends a 6-character BCH checksum.</p>
+<p><strong>H4.</strong> With 3 inputs (72-byte sig each) and 2 P2WPKH outputs:</p>
 <ul>
-<li>Non-witness per input: <span class="math" title="32 + 4 + 1 + 0 + 4 = 41">32 + 4 + 1 + 0 + 4 = 41</span> bytes.</li>
-<li>Non-witness: version (4) + marker/flag (not counted in stripped) + varint_in (1) + <span class="math" title="3 × 41">3 × 41</span> (123) + varint_out (1) + <span class="math" title="2 × 31">2 × 31</span> (62) + locktime (4) <span class="math" title="= 195">= 195</span> bytes stripped.</li>
-<li>Witness per input: <span class="math" title="1 + 1 + 72 + 1 + 33 = 108">1 + 1 + 72 + 1 + 33 = 108</span> bytes.  Three inputs: <span class="math" title="3 × 108 = 324">3 × 108 = 324</span> bytes.</li>
-<li>Total: <span class="math" title="195 + 2 + 324 = 521">195 + 2 + 324 = 521</span> bytes.</li>
-<li>Weight: <span class="math" title="195 × 3 + 521 = 585 + 521 = 1,106">195 × 3 + 521 = 585 + 521 = 1,106</span> WU.</li>
-<li>vsize: <span class="math" title=" 1,106/4  = 277"> 1,106/4  = 277</span> vbytes.</li>
+<li>Non-witness per input: \(32 + 4 + 1 + 0 + 4 = 41\) bytes.</li>
+<li>Non-witness: version (4) + marker/flag (not counted in stripped) + varint_in (1) + \(3 \times 41\) (123) + varint_out (1) + \(2 \times 31\) (62) + locktime (4) \(= 195\) bytes stripped.</li>
+<li>Witness per input: \(1 + 1 + 72 + 1 + 33 = 108\) bytes. Three inputs: \(3 \times 108 = 324\) bytes.</li>
+<li>Total: \(195 + 2 + 324 = 521\) bytes.</li>
+<li>Weight: \(195 \times 3 + 521 = 585 + 521 = 1,106\) WU.</li>
+<li>vsize: \(\lceil 1,106/4 \rceil = 277\) vbytes.</li>
 </ul>
-<p><strong>P1.</strong>   If a pre-SegWit node executed <code>OP_0 <20 bytes></code> as Script, <code>OP_0</code> would push an empty byte array (falsy) and <code>OP_PUSHBYTES_20</code> would push the 20-byte hash.  The stack would contain [<code><empty></code>, <code><20 bytes></code>].  Under the clean stack rule, this would fail (two items remain).  But without the clean stack rule (which was only a relay policy, not consensus, before SegWit), the top stack element is the 20-byte hash (truthy), so old nodes accept it as valid—making SegWit a soft fork.  BIP 141 makes the clean stack rule a consensus requirement <em>only</em> for witness programs, not for legacy scripts, preserving backward compatibility.  The implicit script approach avoids this ambiguity: validation is handled by special-case consensus code, not by Script execution.</p>
-<p><strong>P2.</strong>   P2WPKH uses HASH160 (20 bytes) to match P2PKH's existing security model and to keep witness programs compact.  Using SHA-256 (32 bytes) would provide 256-bit collision resistance, but for a single-key scheme, the relevant attack is a <em>preimage</em> attack (finding a different public key with the same hash), not a collision.  HASH160 provides 160-bit preimage resistance, which requires <span class="math" title="2^160">2^160</span> operations—far beyond any foreseeable computational capability.  P2WSH (Chapter 10) uses SHA-256 because scripts can have multiple valid spending paths, making collision resistance more important.</p>
-<p><strong>P3.</strong>   A P2WPKH input has: non-witness <span class="math" title="= 41">= 41</span> bytes (costing <span class="math" title="41 × 4 = 164">41 × 4 = 164</span> WU), plus witness <span class="math" title="= 3 + L_sig + 33">= 3 + L_sig + 33</span> bytes at 1 WU each (<span class="math" title="L_sig ∈ \71, 72, 73\">L_sig ∈ \71, 72, 73\</span> including SIGHASH flag).  A P2PKH input has: non-witness <span class="math" title="= 41 + 1 + L_sig + 1 + 33 = 76 + L_sig">= 41 + 1 + L_sig + 1 + 33 = 76 + L_sig</span> bytes (the 41-byte input shell plus push_sig, signature, push_pk, and pubkey), all at 4 WU.</p>
-<p>P2PKH input weight: <span class="math" title="(76 + L_sig) × 4 = 304 + 4L_sig">(76 + L_sig) × 4 = 304 + 4L_sig</span>.</p>
-<p>P2WPKH input weight: <span class="math" title="41 × 4 + (3 + L_sig + 33) × 1 = 164 + 36 + L_sig = 200 + L_sig">41 × 4 + (3 + L_sig + 33) × 1 = 164 + 36 + L_sig = 200 + L_sig</span>.</p>
-<p>Difference: <span class="math" title="(304 + 4L_sig) - (200 + L_sig) = 104 + 3L_sig">(304 + 4L_sig) - (200 + L_sig) = 104 + 3L_sig</span>.  Since <span class="math" title="L_sig ≥ 71">L_sig ≥ 71</span>, the difference is at least <span class="math" title="104 + 213 = 317">104 + 213 = 317</span> WU, which is always positive.  P2WPKH always has smaller weight (and therefore smaller vsize) than P2PKH. <span class="math" title=""></span></p>
-<p><strong>C1.</strong>   Address reuse reveals the transaction graph.  When Output 0 returns to the same address as the input, an observer knows: (a) Output 0 is change (not a payment to a third party); (b) the remaining balance is 64,680 sats; (c) Output 1 (24,820 sats) is the payment; (d) any future spend of Output 0 can be linked to this same entity.  A properly constructed transaction uses a fresh key pair for the change output, making it ambiguous which output is change and which is the payment.  This is BIP 32 (HD wallets) in practice: derive a new change address from the wallet's internal chain for each transaction.</p>
-<p><strong>C2.</strong>   Base58Check uses the first 4 bytes of a double-SHA-256 hash as a checksum.  This detects any single-character error (and most multi-character errors), but SHA-256 is designed for cryptographic security, not for optimized error detection.  Bech32 uses a BCH code specifically optimized for error detection: it is <em>guaranteed</em> to detect any combination of up to 4 errors in addresses up to 89 characters long, with less than a 1 in <span class="math" title="10^9">10^9</span> chance of failing to detect more.  For Bitcoin addresses, where a single mistyped character could send funds to an unrecoverable address, this stronger guarantee is critical.  Additionally, bech32's error-locating properties can tell the user <em>which</em> characters are wrong, aiding manual correction.</p>
-<p><strong>B1.</strong>   In P2SH-P2WPKH:</p>
+<p><strong>P1.</strong> If a pre-SegWit node executed <code>OP_0 <20 bytes></code> as Script, <code>OP_0</code> would push an empty byte array (falsy) and <code>OP_PUSHBYTES_20</code> would push the 20-byte hash. The stack would contain [<code><empty></code>, <code><20 bytes></code>]. Under the clean stack rule, this would fail (two items remain). But without the clean stack rule (which was only a relay policy, not consensus, before SegWit), the top stack element is the 20-byte hash (truthy), so old nodes accept it as valid—making SegWit a soft fork. <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a> makes the clean stack rule a consensus requirement <em>only</em> for witness programs, not for legacy scripts, preserving backward compatibility. The implicit script approach avoids this ambiguity: validation is handled by special-case consensus code, not by Script execution.</p>
+<p><strong>P2.</strong> P2WPKH uses HASH160 (20 bytes) to match P2PKH's existing security model and to keep witness programs compact. Using SHA-256 (32 bytes) would provide 256-bit collision resistance, but for a single-key scheme, the relevant attack is a <em>preimage</em> attack (finding a different public key with the same hash), not a collision. HASH160 provides 160-bit preimage resistance, which requires \(2^{160}\) operations—far beyond any foreseeable computational capability. P2WSH (Chapter 10) uses SHA-256 because scripts can have multiple valid spending paths, making collision resistance more important.</p>
+<p><strong>P3.</strong> A P2WPKH input has: non-witness \(= 41\) bytes (costing \(41 \times 4 = 164\) WU), plus witness \(= 3 + L_{sig} + 33\) bytes at 1 WU each (\(L_{\text{sig}} \in \{71, 72, 73\}\) including SIGHASH flag). A P2PKH input has: non-witness \(= 41 + 1 + L_{sig} + 1 + 33 = 76 + L_{sig}\) bytes (the 41-byte input shell plus push_sig, signature, push_pk, and pubkey), all at 4 WU.</p>
+<p>P2PKH input weight: \((76 + L_{sig}) \times 4 = 304 + 4L_{sig}\).</p>
+<p>P2WPKH input weight: \(41 \times 4 + (3 + L_{sig} + 33) \times 1 = 164 + 36 + L_{sig} = 200 + L_{sig}\).</p>
+<p>Difference: \((304 + 4L_{sig}) - (200 + L_{sig}) = 104 + 3L_{sig}\). Since \(L_{sig} \geq 71\), the difference is at least \(104 + 213 = 317\) WU, which is always positive. P2WPKH always has smaller weight (and therefore smaller vsize) than P2PKH. </p>
+<p><strong>C1.</strong> Address reuse reveals the transaction graph. When Output 0 returns to the same address as the input, an observer knows: (a) Output 0 is change (not a payment to a third party); (b) the remaining balance is 64,680 sats; (c) Output 1 (24,820 sats) is the payment; (d) any future spend of Output 0 can be linked to this same entity. A properly constructed transaction uses a fresh key pair for the change output, making it ambiguous which output is change and which is the payment. This is <a href="https://bips.magicinternetmath.com/#/section/23" target="_blank" style="color:var(--bitcoin)" title="Study BIP 32 on Magic Internet Math">BIP 32</a> (HD wallets) in practice: derive a new change address from the wallet's internal chain for each transaction.</p>
+<p><strong>C2.</strong> Base58Check uses the first 4 bytes of a double-SHA-256 hash as a checksum. This detects any single-character error (and most multi-character errors), but SHA-256 is designed for cryptographic security, not for optimized error detection. Bech32 uses a BCH code specifically optimized for error detection: it is <em>guaranteed</em> to detect any combination of up to 4 errors in addresses up to 89 characters long, with less than a 1 in \(10^9\) chance of failing to detect more. For Bitcoin addresses, where a single mistyped character could send funds to an unrecoverable address, this stronger guarantee is critical. Additionally, bech32's error-locating properties can tell the user <em>which</em> characters are wrong, aiding manual correction.</p>
+<p><strong>B1.</strong> In P2SH-P2WPKH:</p>
 <ul>
-<li>The scriptSig would contain a 23-byte push of the witness program (<code>160014…</code>), costing <span class="math" title="23 × 4 = 92">23 × 4 = 92</span> WU of non-witness weight.</li>
+<li>The scriptSig would contain a 23-byte push of the witness program (<code>160014…</code>), costing \(23 \times 4 = 92\) WU of non-witness weight.</li>
 <li>The scriptPubKey would be P2SH format: <code>OP_HASH160 <20> OP_EQUAL</code> (23 bytes) instead of <code>OP_0 <20></code> (22 bytes).</li>
 <li>The address would start with <code>3</code> (Base58Check P2SH) instead of <code>bc1q</code> (bech32).</li>
 <li>The witness (sig + pubkey) would be identical.</li>
-<li>Weight increase: the 23-byte scriptSig adds <span class="math" title="23 × 4 = 92">23 × 4 = 92</span> WU.  The 1-byte larger output adds <span class="math" title="1 × 4 = 4">1 × 4 = 4</span> WU per P2SH output.  For a 2-output transaction with one P2SH output, total weight <span class="math" title="≈ 561 + 92 + 4 = 657">≈ 561 + 92 + 4 = 657</span> WU, vsize <span class="math" title="≈ 165">≈ 165</span> vbytes (vs 141 for native P2WPKH).</li>
+<li>Weight increase: the 23-byte scriptSig adds \(23 \times 4 = 92\) WU. The 1-byte larger output adds \(1 \times 4 = 4\) WU per P2SH output. For a 2-output transaction with one P2SH output, total weight \(\approx 561 + 92 + 4 = 657\) WU, vsize \(\approx 165\) vbytes (vs 141 for native P2WPKH).</li>
 </ul>
-<p><strong>B2.</strong>   In a P2TR key-path spend (witness version 1):</p>
+<p><strong>B2.</strong> In a P2TR key-path spend (witness version 1):</p>
 <ul>
 <li>The witness would contain a single item: a 64-byte Schnorr signature (no DER encoding, no SIGHASH byte for the default SIGHASH_ALL).</li>
 <li>No public key in the witness—the output already commits to the x-only public key (32 bytes) in the scriptPubKey.</li>
-<li>Total witness: <span class="math" title="1 + 1 + 64 = 66">1 + 1 + 64 = 66</span> bytes (item count + push + signature), compared to our specimen's 107 bytes.</li>
+<li>Total witness: \(1 + 1 + 64 = 66\) bytes (item count + push + signature), compared to our specimen's 107 bytes.</li>
 <li>The scriptPubKey would be <code>OP_1 <32></code> (34 bytes, witness version 1) instead of <code>OP_0 <20></code> (22 bytes).</li>
-<li>The address would start with <code>bc1p</code> (bech32m, BIP 350<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 350, &quot;Bech32m format for v1+ witness addresses,&quot; https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki.">†</a></sup>) instead of <code>bc1q</code>.</li>
+<li>The address would start with <code>bc1p</code> (bech32m, <a href="https://bips.magicinternetmath.com/#/section/54" target="_blank" style="color:var(--bitcoin)" title="Study BIP 350 on Magic Internet Math">BIP 350</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 350, &quot;Bech32m format for v1+ witness addresses,&quot; https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki.">†</a></sup>) instead of <code>bc1q</code>.</li>
 </ul>
-  <div class="chapter-nav">
-    <a href="ch08.html">← Ch. 8</a>
-    <a href="ch10.html">Ch. 10 →</a>
-  </div>
+ <div class="chapter-nav">
+ <a href="ch08.html">← Ch. 8</a>
+ <a href="ch10.html">Ch. 10 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 <script src="tools/specimen-hex.js"></script>
 </body>

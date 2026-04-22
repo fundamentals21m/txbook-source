@@ -108,8 +108,17 @@ h4 {
   color: var(--midnight-50);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  margin-bottom: -0.5rem;
+  margin-bottom: 0.2rem;
   display: block;
+}
+.chapter-number {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--bitcoin);
+  letter-spacing: 0.04em;
+  display: block;
+  margin-bottom: -0.3rem;
 }
 
 p { margin: 0.8rem 0; }
@@ -437,4 +446,26 @@ dd {
   }
   .toc-chapter { padding: 0.5rem 0; }
   .chapter-nav a { padding: 0.6rem 1rem; }
+}
+
+/* Keyboard focus indicators (accessibility) */
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--bitcoin, #f7931a);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

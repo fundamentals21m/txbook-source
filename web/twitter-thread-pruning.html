@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Twitter Thread: Why You Can't Selectively Prune Inscription Data</title>
+<style>
+:root { --bg: #000; --text: #e7e9ea; --dim: #71767b; --blue: #1d9bf0; --border: #2f3336; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+.container { max-width: 600px; margin: 0 auto; border-left: 1px solid var(--border); border-right: 1px solid var(--border); min-height: 100vh; }
+.header { padding: 1rem; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 1.2rem; position: sticky; top: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(12px); z-index: 10; }
+
+.tweet { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; }
+.tweet:hover { background: rgba(255,255,255,0.03); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #f7931a 0%, #e68214 100%); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; color: #fff; }
+.tweet-body { flex: 1; min-width: 0; }
+.tweet-header { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem; }
+.name { font-weight: 700; font-size: 0.94rem; }
+.handle { color: var(--dim); font-size: 0.94rem; }
+.dot { color: var(--dim); font-size: 0.8rem; }
+.time { color: var(--dim); font-size: 0.94rem; }
+.tweet-text { font-size: 0.94rem; line-height: 1.45; white-space: pre-wrap; }
+.tweet-text code { background: #1a1a2e; color: #e0ddd6; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85rem; font-family: 'Courier New', monospace; }
+.tweet-text .code-block { display: block; background: #1a1a2e; color: #e0ddd6; padding: 0.6rem 0.8rem; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 0.82rem; margin: 0.5rem 0; line-height: 1.6; white-space: pre; overflow-x: auto; }
+.tweet-text a { color: var(--blue); text-decoration: none; }
+.tweet-text a:hover { text-decoration: underline; }
+.thread-line { width: 2px; background: var(--border); margin: 0.3rem auto 0; flex-shrink: 0; min-height: calc(100% - 48px); }
+.tweet .avatar-col { display: flex; flex-direction: column; align-items: center; }
+.tweet:last-child .thread-line { display: none; }
+.counter { color: var(--dim); font-size: 0.82rem; margin-bottom: 0.1rem; }
+.actions { display: flex; gap: 3.5rem; margin-top: 0.6rem; color: var(--dim); font-size: 0.82rem; }
+.actions span { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+
+.copy-all { position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--blue); color: #fff; border: none; padding: 0.7rem 1.2rem; border-radius: 9999px; font-size: 0.88rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(29,155,240,0.4); z-index: 20; font-family: inherit; }
+.copy-all:hover { background: #1a8cd8; }
+.copied { background: #00ba7c !important; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<div class="header">Thread</div>
+
+<div id="thread"></div>
+</div>
+
+<button class="copy-all" id="copy-btn" onclick="copyAll()">Copy all tweets</button>
+
+<script>
+const TWEETS = [
+`"Just prune the inscription data if you don't want it."
+
+I hear this constantly. It sounds reasonable. It's also impossible with Bitcoin Core. Here's why — with the actual source code.
+
+🧵`,
+
+`Bitcoin Core stores blocks in flat files: blk00000.dat, blk00001.dat, etc. Each file holds up to 128 MiB. Blocks are packed contiguously — no gaps, no padding.
+
+Each block is preceded by 8 bytes (network magic + size), then the entire block is written as one blob.`,
+
+`Here's the actual write function from Bitcoin Core (src/node/blockstorage.cpp):
+<span class="code-block">fileout << TX_WITH_WITNESS(block);</span>
+That single line serializes the ENTIRE block — headers, transactions, AND all witness data — as one contiguous byte stream. There is no separation between "the block" and "the witness."`,
+
+`The block index (a LevelDB database) stores each block's location as just two numbers:
+
+• Which blk*.dat file (e.g., file 428)
+• Byte offset within that file (e.g., position 83,291,648)
+
+That's it. No per-transaction index. No "witness starts here" pointer.`,
+
+`Here's the problem. Witness data is not appended at the end of the block. It's INTERLEAVED inside each transaction:
+<span class="code-block">[version][inputs][outputs][WITNESS][locktime]</span>
+The witness sits between the outputs and the locktime. You can't cut it out without re-serializing the entire transaction.`,
+
+`Say block 785,002 contains a 3.9 MB inscription and starts at byte offset 1,228,808. Block 785,003 starts at 5,210,128 — immediately after.
+
+Strip the 3.9 MB witness from 785,002 and its size shrinks. Block 785,003's index entry now points into garbage. Every block after it is wrong too.`,
+
+`To selectively prune ONE block's witness data, you'd need to:
+
+1. Re-serialize every transaction in that block
+2. Update the block's size header
+3. Rewrite the blk*.dat file from that point forward
+4. Update every subsequent block's byte offset in LevelDB
+
+For the whole chain? Rewrite 650+ GB.`,
+
+`Bitcoin Core gives you exactly two options:
+
+<code>-prune=0</code>  →  Keep everything forever (650+ GB)
+<code>-prune=550</code>  →  Delete entire old blocks (~5 GB)
+
+There is no middle option. No "keep blocks but strip witness." All or nothing.`,
+
+`Could someone build selective witness pruning? Yes. Two approaches:
+
+A) External tool: read blk*.dat, strip witnesses, rewrite files, rebuild the index. But requires rewriting the entire blockchain on disk.
+
+B) Store witness in separate files (wit*.dat). Clean deletion. But requires modifying Core's serialization layer.`,
+
+`The irony: the witness discount (75% cheaper fees) was designed for signatures — 64-73 bytes per input.
+
+Inscriptions exploit it to store megabytes of JPEGs at 1/4 the fee rate.
+
+The discount that was supposed to make Bitcoin more efficient is what makes arbitrary data storage economical.`,
+
+`The deeper irony: OP_RETURN was designed as the "clean" way to put data on-chain. No UTXO entry, fully prunable. But it's capped at 80 bytes by policy.
+
+So inscriptions use the witness instead — no size cap, 75% discount. The protocol designed for data is too small; the field designed for signatures is used instead.`,
+
+`Full deep-dive with the actual Bitcoin Core source code, annotated line by line:
+
+<a href="https://txbook.magicinternetmath.com/tools/pruning-explained.html">txbook.magicinternetmath.com/tools/pruning-explained.html</a>
+
+From "Every Byte Tells a Story" — a free interactive guide to Bitcoin transaction anatomy.`
+];
+
+const thread = document.getElementById('thread');
+
+TWEETS.forEach((text, i) => {
+  const tweet = document.createElement('div');
+  tweet.className = 'tweet';
+  tweet.innerHTML = `
+    <div class="avatar-col">
+      <div class="avatar">₿</div>
+      ${i < TWEETS.length - 1 ? '<div class="thread-line"></div>' : ''}
+    </div>
+    <div class="tweet-body">
+      <div class="tweet-header">
+        <span class="name">Brian Hirschfield</span>
+        <span class="handle">@brianhirschfield</span>
+        <span class="dot">·</span>
+        <span class="counter">${i + 1}/${TWEETS.length}</span>
+      </div>
+      <div class="tweet-text">${text}</div>
+    </div>
+  `;
+  thread.appendChild(tweet);
+});
+
+function copyAll() {
+  const plain = TWEETS.map((t, i) => {
+    const clean = t.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    return `${i + 1}/${TWEETS.length}\n${clean}`;
+  }).join('\n\n---\n\n');
+
+  navigator.clipboard.writeText(plain).then(() => {
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy all tweets'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+</script>
+</body>
+</html>

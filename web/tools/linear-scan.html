@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linear Scan Visualizer — OP_CHECKMULTISIG Key Ordering</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+/* ── Signature picker ─────────────────────────────────── */
+.picker{margin-bottom:1rem}
+.picker-label{font-weight:700;font-size:0.82rem;color:var(--midnight);margin-bottom:0.4rem}
+.picker-hint{font-size:0.72rem;color:var(--warm-gray);margin-bottom:0.6rem}
+.combos{display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.8rem}
+.combo-btn{padding:0.45rem 0.9rem;border:2px solid var(--border);border-radius:6px;font-size:0.8rem;font-weight:600;font-family:'Courier New',monospace;cursor:pointer;background:#fff;color:var(--midnight);transition:all 0.15s}
+.combo-btn:hover{border-color:var(--midnight);background:rgba(25,25,112,0.04)}
+.combo-btn.active{border-color:var(--bitcoin);background:rgba(247,147,26,0.08);color:var(--bitcoin)}
+.combo-btn.invalid{border-color:var(--danger);color:var(--danger)}
+.combo-btn.invalid:hover{background:rgba(220,53,69,0.06)}
+.combo-btn.invalid.active{background:rgba(220,53,69,0.08)}
+.order-tag{font-size:0.6rem;display:block;font-family:'Inter',sans-serif;font-weight:400;margin-top:0.1rem}
+.order-valid{color:var(--success)}
+.order-invalid{color:var(--danger)}
+
+/* ── Scan visualization ───────────────────────────────── */
+.scan-area{background:#fff;border:2px solid var(--border);border-radius:8px;padding:1.2rem;flex:1;overflow-y:auto;min-height:0}
+
+.row-label{font-size:0.7rem;font-weight:700;color:var(--warm-gray);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem}
+
+.key-row,.sig-row{display:flex;gap:0.6rem;margin-bottom:1rem;align-items:center}
+.slot{width:100px;padding:0.6rem 0.3rem;border-radius:6px;text-align:center;font-family:'Courier New',monospace;font-size:0.85rem;font-weight:700;border:2px solid var(--border);position:relative;transition:all 0.3s}
+.slot-key-a{background:rgba(21,101,192,0.08);border-color:var(--key-a);color:var(--key-a)}
+.slot-key-b{background:rgba(106,27,154,0.08);border-color:var(--key-b);color:var(--key-b)}
+.slot-key-c{background:rgba(183,28,28,0.08);border-color:var(--key-c);color:var(--key-c)}
+.slot-sig{background:rgba(230,130,20,0.06);border-color:var(--scriptsig-orange);color:var(--scriptsig-orange)}
+.slot-empty{background:var(--field-bg);border-color:var(--border);color:var(--warm-gray);opacity:0.4}
+
+/* ── Pointers ─────────────────────────────────────────── */
+.pointer{position:absolute;font-size:0.6rem;font-weight:700;font-family:'Inter',sans-serif;padding:0.15rem 0.4rem;border-radius:3px;white-space:nowrap}
+.ptr-key{bottom:-22px;left:50%;transform:translateX(-50%);background:var(--midnight);color:#fff}
+.ptr-sig{top:-22px;left:50%;transform:translateX(-50%);background:var(--scriptsig-orange);color:#fff}
+
+/* ── Active pointer highlight ─────────────────────────── */
+.slot.active-key{box-shadow:0 0 0 3px rgba(25,25,112,0.3);transform:scale(1.05)}
+.slot.active-sig{box-shadow:0 0 0 3px rgba(230,130,20,0.3);transform:scale(1.05)}
+
+/* ── Match/skip indicators ────────────────────────────── */
+.match-line{display:flex;align-items:center;gap:0.5rem;margin:0.8rem 0;padding:0.5rem 0.8rem;border-radius:6px;font-size:0.8rem;animation:fadeIn 0.3s}
+.match-yes{background:rgba(40,167,69,0.08);border-left:3px solid var(--success);color:var(--success);font-weight:600}
+.match-no{background:rgba(220,53,69,0.06);border-left:3px solid var(--danger);color:var(--danger)}
+.match-skip{background:rgba(128,128,128,0.06);border-left:3px solid var(--warm-gray);color:var(--warm-gray)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Result ───────────────────────────────────────────── */
+.result-banner.pass{background:rgba(40,167,69,0.1);color:var(--success);border:2px solid var(--success)}
+.result-banner.fail{background:rgba(220,53,69,0.1);color:var(--danger);border:2px solid var(--danger)}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="tool-header">
+    <h1>Linear Scan <span class="accent">Visualizer</span></h1>
+    <a class="back" href="../ch07.html">← Back to Chapter 7</a>
+  </div>
+
+  <div class="container">
+    <div class="picker">
+      <div class="picker-label">Script keys: [A, B, C] — Pick a signature pair and order:</div>
+      <div class="picker-hint">Green = valid order (matches key sequence). Red = invalid order (violates linear scan).</div>
+      <div class="combos" id="combos"></div>
+    </div>
+
+    <div class="narration" id="narration">Select a signature combination above, then click <strong>Step</strong> to watch the linear scan.</div>
+
+    <div class="controls">
+      <button class="btn btn-step" id="btn-step" onclick="step()" disabled>Step &rarr;</button>
+      <button class="btn btn-step" id="btn-run" onclick="runAll()" disabled>Run All &blacktriangleright;</button>
+      <button class="btn btn-reset" onclick="reset()">Reset</button>
+    </div>
+
+    <div class="scan-area" id="scan-area">
+      <div class="row-label">Keys (from script)</div>
+      <div class="key-row" id="key-row"></div>
+      <div class="row-label">Signatures (from scriptSig)</div>
+      <div class="sig-row" id="sig-row"></div>
+      <div id="match-log"></div>
+    </div>
+
+    <div id="result"></div>
+  </div>
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+const KEYS = ['A','B','C'];
+const KEY_COLORS = {A:'slot-key-a', B:'slot-key-b', C:'slot-key-c'};
+
+// All 6 possible 2-of-3 orderings
+const COMBOS = [
+  {sigs:['A','B'], valid:true},
+  {sigs:['A','C'], valid:true},
+  {sigs:['B','C'], valid:true},
+  {sigs:['B','A'], valid:false},
+  {sigs:['C','A'], valid:false},
+  {sigs:['C','B'], valid:false},
+];
+
+let selected = null;
+let keyPtr = 0;
+let sigPtr = 0;
+let matched = 0;
+let stepping = false;
+let log = [];
+
+function buildCombos() {
+  const el = document.getElementById('combos');
+  el.innerHTML = COMBOS.map((c,i) =>
+    `<button class="combo-btn ${c.valid?'':'invalid'}" onclick="selectCombo(${i})" id="cb${i}">
+      sig_${c.sigs[0]}, sig_${c.sigs[1]}
+      <span class="order-tag ${c.valid?'order-valid':'order-invalid'}">${c.valid?'valid order':'wrong order'}</span>
+    </button>`
+  ).join('');
+}
+
+function selectCombo(idx) {
+  selected = idx;
+  document.querySelectorAll('.combo-btn').forEach((b,i) => b.classList.toggle('active', i===idx));
+  reset();
+  document.getElementById('btn-step').disabled = false;
+  document.getElementById('btn-run').disabled = false;
+  const c = COMBOS[idx];
+  document.getElementById('narration').innerHTML = `Selected <strong>sig_${c.sigs[0]}, sig_${c.sigs[1]}</strong>. ${c.valid ? 'This is a valid ordering — signatures follow key order.' : 'This violates key order — the scanner cannot backtrack.'} Click <strong>Step</strong> to watch.`;
+  renderScan();
+}
+
+function renderScan() {
+  const kr = document.getElementById('key-row');
+  const sr = document.getElementById('sig-row');
+
+  kr.innerHTML = KEYS.map((k,i) => {
+    let cls = `slot ${KEY_COLORS[k]}`;
+    let ptr = '';
+    if (stepping && i === keyPtr && matched < 2) {
+      cls += ' active-key';
+      ptr = '<span class="pointer ptr-key">key ptr &darr;</span>';
+    }
+    return `<div class="${cls}">Key ${k}${ptr}</div>`;
+  }).join('');
+
+  if (selected === null) {
+    sr.innerHTML = '<div class="slot slot-empty">?</div><div class="slot slot-empty">?</div>';
+    return;
+  }
+
+  const sigs = COMBOS[selected].sigs;
+  sr.innerHTML = sigs.map((s,i) => {
+    let cls = `slot slot-sig`;
+    let ptr = '';
+    if (stepping && i === sigPtr && matched < 2) {
+      cls += ' active-sig';
+      ptr = '<span class="pointer ptr-sig">sig ptr &uarr;</span>';
+    }
+    if (stepping && i < sigPtr) cls = `slot ${KEY_COLORS[s]}`;
+    return `<div class="${cls}">sig_${s}${ptr}</div>`;
+  }).join('');
+
+  document.getElementById('match-log').innerHTML = log.join('');
+}
+
+function step() {
+  if (selected === null) return;
+  const c = COMBOS[selected];
+
+  if (!stepping) { stepping = true; }
+
+  if (matched >= 2 || keyPtr >= 3 || sigPtr >= 2) {
+    finish();
+    return;
+  }
+
+  const currentKey = KEYS[keyPtr];
+  const currentSig = c.sigs[sigPtr];
+
+  if (currentSig === currentKey) {
+    log.push(`<div class="match-line match-yes">sig_${currentSig} matches Key ${currentKey} &mdash; advance both pointers. (${matched+1} of 2 matched)</div>`);
+    matched++;
+    keyPtr++;
+    sigPtr++;
+    document.getElementById('narration').innerHTML = `<strong>Match!</strong> sig_${currentSig} is valid for Key ${currentKey}. Both pointers advance. ${matched}/2 signatures matched.`;
+  } else {
+    log.push(`<div class="match-line match-no">sig_${currentSig} does not match Key ${currentKey} &mdash; skip key, advance key pointer only.</div>`);
+    keyPtr++;
+    document.getElementById('narration').innerHTML = `<strong>No match.</strong> sig_${currentSig} is not for Key ${currentKey}. Key pointer advances past ${currentKey} — <em>it can never come back</em>.`;
+  }
+
+  // Check for early failure: remaining keys < remaining sigs
+  if (sigPtr < 2 && (3 - keyPtr) < (2 - sigPtr)) {
+    log.push(`<div class="match-line match-skip">Not enough keys remaining (${3-keyPtr}) for unmatched signatures (${2-sigPtr}). Scan fails.</div>`);
+    document.getElementById('narration').innerHTML = `<strong>Failure.</strong> Only ${3-keyPtr} key(s) remain but ${2-sigPtr} signature(s) still need matching. The linear scan never backtracks — it's over.`;
+    renderScan();
+    const sa = document.getElementById('scan-area');
+    sa.scrollTop = sa.scrollHeight;
+    finish();
+    return;
+  }
+
+  renderScan();
+
+  // Auto-scroll scan area to show latest match line
+  const scanEl = document.getElementById('scan-area');
+  scanEl.scrollTop = scanEl.scrollHeight;
+
+  if (matched >= 2) {
+    finish();
+  }
+}
+
+function finish() {
+  const c = COMBOS[selected];
+  const el = document.getElementById('result');
+  document.getElementById('btn-step').disabled = true;
+  document.getElementById('btn-run').disabled = true;
+
+  if (matched >= 2) {
+    el.innerHTML = `<div class="result-banner pass">OP_CHECKMULTISIG pushes TRUE &mdash; 2 of 2 signatures matched in key order</div>`;
+    document.getElementById('narration').innerHTML = `<strong>Success.</strong> Both signatures matched their keys in order. <code>OP_CHECKMULTISIG</code> pushes <code>TRUE</code>.`;
+  } else {
+    el.innerHTML = `<div class="result-banner fail">OP_CHECKMULTISIG pushes FALSE &mdash; signatures were in wrong order (no backtracking)</div>`;
+  }
+  renderScan();
+}
+
+function runAll() {
+  if (selected === null) return;
+  const iv = setInterval(() => {
+    if (document.getElementById('btn-step').disabled) { clearInterval(iv); return; }
+    step();
+  }, 800);
+}
+
+function reset() {
+  keyPtr = 0; sigPtr = 0; matched = 0; stepping = false; log = [];
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('match-log').innerHTML = '';
+  if (selected !== null) {
+    document.getElementById('btn-step').disabled = false;
+    document.getElementById('btn-run').disabled = false;
+    const c = COMBOS[selected];
+    document.getElementById('narration').innerHTML = `Selected <strong>sig_${c.sigs[0]}, sig_${c.sigs[1]}</strong>. Click <strong>Step</strong> to watch the linear scan.`;
+  }
+  renderScan();
+}
+
+buildCombos();
+renderScan();
+</script>
+</body>
+</html>

@@ -4,117 +4,53 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Script VM — Bitcoin Script Execution Visualizer</title>
+<link rel="stylesheet" href="shared/styles.css">
 <style>
-:root {
-  --midnight: #191970; --bitcoin: #f7931a; --scriptsig-orange: #e68214;
-  --spk-lime: #50a000; --field-bg: #fafaf5; --warm-gray: #807669;
-  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
-  --success: #28a745; --danger: #dc3545; --stack-blue: #2962ff;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
-
-.tool-header{background:var(--midnight);color:#fff;padding:1rem 1.5rem;display:flex;align-items:center;gap:1rem}
-.tool-header h1{font-size:1.2rem;font-weight:700}
-.tool-header .accent{color:var(--bitcoin)}
-
-.container{max-width:1100px;margin:0 auto;padding:1.5rem}
-
-.controls{display:flex;gap:0.5rem;margin:1rem 0;flex-wrap:wrap;align-items:center}
-.btn{padding:0.45rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s}
-.btn-primary{background:var(--midnight);color:#fff}
-.btn-primary:hover{background:#2a2a8a}
-.btn-step{background:var(--bitcoin);color:#fff;font-size:0.9rem;padding:0.5rem 1.5rem}
-.btn-step:hover{background:#e07e00}
-.btn-step:disabled{opacity:0.4;cursor:default}
-.btn-reset{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border)}
-.btn-specimen{background:var(--field-bg);color:var(--midnight);border:1px solid var(--border);font-size:0.75rem;padding:0.35rem 0.8rem}
-.btn-specimen:hover,.btn-specimen.active{background:var(--midnight);color:#fff}
-
-.vm-layout{display:grid;grid-template-columns:1fr 280px;gap:1.5rem;margin-top:1rem}
-@media(max-width:800px){.vm-layout{grid-template-columns:1fr}}
-
-.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
-.panel-body{padding:1rem}
-
-/* Script display */
-.script-line{display:flex;align-items:center;padding:0.3rem 0.5rem;border-radius:4px;font-family:'Courier New',monospace;font-size:0.82rem;gap:0.5rem;margin:2px 0;transition:background 0.2s}
-.script-line.executed{opacity:0.45}
-.script-line.current{background:rgba(247,147,26,0.15);font-weight:700}
-.script-line.pending{opacity:0.7}
-.script-line .idx{color:var(--warm-gray);font-size:0.7rem;min-width:1.5rem;text-align:right}
-.script-line .opcode{color:var(--midnight);font-weight:600}
-.script-line .data{color:var(--scriptsig-orange);word-break:break-all;font-size:0.75rem}
-.script-phase{font-size:0.75rem;font-weight:700;padding:0.3rem 0.5rem;margin:0.5rem 0 0.2rem;border-radius:3px}
-.phase-sig{background:rgba(230,130,20,0.1);color:var(--scriptsig-orange)}
-.phase-pubkey{background:rgba(80,160,0,0.1);color:var(--spk-lime)}
-
-/* Stack display */
-.stack-container{min-height:300px;display:flex;flex-direction:column;justify-content:flex-end}
-.stack-item{background:var(--stack-blue);color:#fff;padding:0.4rem 0.7rem;margin:2px 0;border-radius:4px;font-family:'Courier New',monospace;font-size:0.72rem;word-break:break-all;animation:stackPush 0.3s ease-out;position:relative}
-.stack-item .stack-label{position:absolute;right:4px;top:2px;font-size:0.6rem;opacity:0.7;font-family:'Inter',sans-serif}
-.stack-item.true-val{background:var(--success)}
-.stack-item.false-val{background:var(--danger)}
-.stack-item.hash-val{background:#8000c8}
-.stack-item.sig-val{background:var(--scriptsig-orange)}
-.stack-item.key-val{background:var(--midnight)}
-.stack-empty{color:var(--warm-gray);font-style:italic;font-size:0.8rem;text-align:center;padding:1rem}
-
-@keyframes stackPush{from{transform:translateY(-20px);opacity:0}to{transform:translateY(0);opacity:1}}
-
-/* Result */
-.result-banner{padding:0.8rem 1rem;border-radius:6px;font-weight:700;font-size:0.9rem;margin-top:1rem;text-align:center}
-.result-banner.valid{background:rgba(40,167,69,0.1);color:var(--success);border:2px solid var(--success)}
-.result-banner.invalid{background:rgba(220,53,69,0.1);color:var(--danger);border:2px solid var(--danger)}
-
-/* Narration */
-.narration{background:var(--field-bg);padding:0.8rem 1rem;border-radius:6px;font-size:0.82rem;margin-top:0.8rem;min-height:3rem;border-left:3px solid var(--bitcoin)}
-
-/* Step counter */
-.step-counter{font-family:'Courier New',monospace;font-size:0.85rem;color:var(--warm-gray)}
+/* Tool-specific overrides */
+.script-line .opcode { color: var(--midnight); }
+.script-line .data { color: var(--scriptsig-orange); opacity: 1; }
+.stack-item { background: var(--version-blue); }
+.container { padding-top: 0.5rem; }
 </style>
 </head>
 <body>
-
-<div class="tool-header">
-  <h1>Script <span class="accent">VM</span></h1>
-</div>
+<div class="app">
 
 <div class="container">
   <div class="controls">
     <button class="btn btn-step" id="btn-step" onclick="step()">Step →</button>
     <button class="btn btn-step" id="btn-run" onclick="runAll()">Run All ▶</button>
     <button class="btn btn-reset" onclick="reset()">Reset</button>
-    <span class="step-counter" id="step-counter">Step 0</span>
+    <span class="step-ctr" id="step-ctr">Step 0</span>
     <div style="flex-grow:1"></div>
-    <button class="btn btn-specimen" onclick="loadScript('p2pk')">P2PK (Block 170)</button>
-    <button class="btn btn-specimen active" onclick="loadScript('p2pkh')">P2PKH</button>
-    <button class="btn btn-specimen" onclick="loadScript('p2sh_multisig')">P2SH 2-of-3</button>
-    <button class="btn btn-specimen" onclick="loadScript('p2wpkh')">P2WPKH</button>
+    <button class="btn btn-preset" onclick="loadScript('p2pk')">P2PK</button>
+    <button class="btn btn-preset active" onclick="loadScript('p2pkh')">P2PKH</button>
+    <button class="btn btn-preset" onclick="loadScript('p2sh_multisig')">P2SH 2-of-3</button>
+    <button class="btn btn-preset" onclick="loadScript('p2wpkh')">P2WPKH</button>
   </div>
+  <div class="narration" id="narration">Load a script and click <strong>Step →</strong> to begin execution.</div>
 
-  <div class="vm-layout">
-    <!-- Script listing -->
-    <div>
-      <div class="panel">
-        <div class="panel-hdr">Script Execution <span id="phase-label" style="font-weight:400;color:var(--warm-gray);font-size:0.75rem"></span></div>
-        <div class="panel-body" id="script-display"></div>
+  <div class="two-col">
+    <div class="col-script">
+      <div class="panel script-panel">
+        <div class="panel-hdr">Script Execution <span id="phase-label" style="font-weight:400;color:var(--warm-gray);font-size:0.72rem"></span></div>
+        <div class="script-scroll" id="script-scroll">
+          <div id="script-display"></div>
+        </div>
       </div>
-      <div class="narration" id="narration">Load a script and click <strong>Step →</strong> to begin execution.</div>
       <div id="result-banner"></div>
     </div>
 
-    <!-- Stack -->
-    <div class="panel" style="position:sticky;top:70px;align-self:start">
-      <div class="panel-hdr">Stack <span id="stack-count" style="font-weight:400;color:var(--warm-gray);font-size:0.75rem">0 items</span></div>
-      <div class="panel-body">
+    <div class="col-stack">
+      <div class="panel stack-panel">
+        <div class="panel-hdr">Stack <span id="stack-count" style="font-weight:400;color:var(--warm-gray);font-size:0.72rem">0 items</span></div>
         <div class="stack-container" id="stack-display">
           <div class="stack-empty">Empty stack</div>
         </div>
       </div>
     </div>
   </div>
+</div>
 </div>
 
 <script>
@@ -347,7 +283,12 @@ function step() {
   narrate(execIndex - 1);
   renderScript();
   renderStack();
-  document.getElementById('step-counter').textContent = `Step ${execIndex} / ${allOps.length}`;
+  document.getElementById('step-ctr').textContent = `Step ${execIndex} / ${allOps.length}`;
+
+  // Auto-scroll script listing to current step
+  const scrollBox = document.getElementById('script-scroll');
+  const cur = scrollBox && scrollBox.querySelector('.script-line.current');
+  if (cur) cur.scrollIntoView({block:'nearest',behavior:'smooth'});
 
   // Check if done
   if (execIndex >= allOps.length) {
@@ -380,18 +321,23 @@ function loadScript(name) {
 
   document.getElementById('btn-step').disabled = false;
   document.getElementById('result-banner').innerHTML = '';
-  document.getElementById('step-counter').textContent = 'Step 0';
+  document.getElementById('step-ctr').textContent = 'Step 0';
   document.getElementById('narration').innerHTML = `<strong>${def.name}</strong> — Click <strong>Step →</strong> to execute one opcode at a time, or <strong>Run All</strong> to animate the full execution.`;
 
-  document.querySelectorAll('.btn-specimen').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
   if (event && event.target) event.target.classList.add('active');
 
   renderScript();
   renderStack();
 }
 
-// Init
-loadScript('p2pkh');
+// Init — check URL params for preset and compact mode
+const params = new URLSearchParams(window.location.search);
+const initPreset = params.get('preset') || 'p2pkh';
+if (params.get('compact') === '1') {
+  document.querySelectorAll('.btn-preset').forEach(b => b.style.display = 'none');
+}
+loadScript(initPreset);
 </script>
 </body>
 </html>

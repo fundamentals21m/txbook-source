@@ -4,6 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ch. 0: Preface — Every Byte Tells a Story</title>
+<meta name="description" content="Preface for Every Byte Tells a Story — an interactive web book that parses real Bitcoin transactions byte by byte.">
+<meta property="og:title" content="Preface — Every Byte Tells a Story">
+<meta property="og:description" content="Interactive web book: parse real Bitcoin transactions byte by byte. 20 chapters, 13 real blockchain specimens, 10 interactive tools.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/frontmatter.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Preface — Every Byte Tells a Story">
+<meta name="twitter:description" content="Interactive Bitcoin transaction anatomy guide with real blockchain specimens">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<link rel="canonical" href="https://txbook.magicinternetmath.com/frontmatter.html">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,7 +24,7 @@
 <body>
 <header class="site-header">
   <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
   <span class="chapter-label">Front Matter</span>
@@ -37,7 +49,47 @@
 <p>If you've read <em>The Quantum Threat</em> (the companion volume on quantum computing and Bitcoin cryptography), you'll find the mathematical background for Chapters 3, 12, and 18 already familiar.  But neither book requires the other.</p>
 <p>*How This Book Is Organized</p>
 <p>The six parts follow Bitcoin's chronological evolution.  Each part introduces a new era of transaction types, building on the parsing skills established in earlier parts.</p>
-<p><em>[Diagram — see PDF edition]</em></p>
+<div style="margin:1.5rem auto;max-width:700px;padding:1rem 0">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem 2.5rem">
+    <!-- Left column -->
+    <div style="display:flex;flex-direction:column;gap:0.6rem">
+      <div style="background:rgba(41,98,255,0.08);border:2px solid #2962ff;border-radius:8px;padding:0.8rem 1rem;text-align:center">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part I: Foundations</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 1–3 · Raw bytes, Script, Hashing</div>
+      </div>
+      <div style="text-align:center;color:#191970;font-size:1.2rem;line-height:1">↓</div>
+      <div style="background:rgba(220,50,50,0.06);border:2px solid #dc3232;border-radius:8px;padding:0.8rem 1rem;text-align:center">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part II: Classic Era</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 4–7 · P2PK, P2PKH, P2SH, Multisig</div>
+      </div>
+      <div style="text-align:center;color:#191970;font-size:1.2rem;line-height:1">↓</div>
+      <div id="p3-box" style="background:rgba(0,150,70,0.06);border:2px solid #009646;border-radius:8px;padding:0.8rem 1rem;text-align:center">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part III: SegWit</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 8–11 · Witness, P2WPKH, P2WSH</div>
+      </div>
+    </div>
+    <!-- Right column -->
+    <div style="display:flex;flex-direction:column;gap:0.6rem">
+      <div style="background:rgba(128,0,200,0.06);border:2px solid #8000c8;border-radius:8px;padding:0.8rem 1rem;text-align:center;position:relative">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part IV: Taproot</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 12–13 · Schnorr, Tapscript</div>
+        <div style="font-size:0.68rem;color:#8000c8;font-style:italic;margin-top:0.3rem">← Requires Part III</div>
+      </div>
+      <div style="text-align:center;color:#191970;font-size:1.2rem;line-height:1">↓</div>
+      <div style="background:rgba(247,147,26,0.06);border:2px solid #f7931a;border-radius:8px;padding:0.8rem 1rem;text-align:center">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part V: Special Txs</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 14–17 · Coinbase, OP_RETURN, Timelocks, RBF</div>
+        <div style="font-size:0.68rem;color:#f7931a;font-style:italic;margin-top:0.3rem">← Can be read after Parts I–II</div>
+      </div>
+      <div style="text-align:center;color:#191970;font-size:1.2rem;line-height:1">↓</div>
+      <div style="background:rgba(230,130,20,0.06);border:2px solid #e68214;border-radius:8px;padding:0.8rem 1rem;text-align:center">
+        <div style="font-weight:700;color:#191970;font-size:0.95rem">Part VI: Protocol Layer</div>
+        <div style="font-size:0.8rem;color:#807669;margin-top:0.15rem">Ch 18–20 · Lightning, Ordinals, Runes</div>
+        <div style="font-size:0.68rem;color:#e68214;font-style:italic;margin-top:0.3rem">← Requires all previous parts</div>
+      </div>
+    </div>
+  </div>
+</div>
 <p>*Reading Paths</p>
 <p><strong>The linear path</strong> (recommended): Read Parts I through VI in order.  Each chapter builds on the previous one, and the progression mirrors Bitcoin's own evolution.  This is the path that gives you the deepest understanding.</p>
 <p><strong>The practitioner's path</strong>: If you already understand Bitcoin Script and just want to parse modern transactions, start at Part I (Chapters 1–3 for the fundamentals), then skip to Part III (SegWit) and continue forward.</p>

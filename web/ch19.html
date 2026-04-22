@@ -3,235 +3,453 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 19: Runes — Every Byte Tells a Story</title>
+<title>Ch. 19: Ordinals and Inscriptions — Every Byte Tells a Story</title>
+<meta name="description" content="Ordinal theory, satoshi numbering, rarity tiers, and how inscriptions use Taproot script-path spends to embed data.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 19: Ordinals and Inscriptions">
+<meta property="og:description" content="Ordinal theory, satoshi numbering, rarity tiers, and how inscriptions use Taproot script-path spends to embed data.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch19.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 19: Ordinals and Inscriptions">
+<meta name="twitter:description" content="Ordinal theory, satoshi numbering, rarity tiers, and how inscriptions use Taproot script-path spends to embed data.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes" class="active">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals" class="active">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part VI · Protocol Layer</span>
-  <h1>Runes: Fungible Tokens on Bitcoin</h1>
-<div class="epigraph">"Runes allow Bitcoin transactions to etch, mint, and transfer Bitcoin-native digital commodities."<span class="source">—Ordinal Theory Handbook, Runes</span></div>
-<p class="lettrine">Chapter 19 showed how inscriptions create <strong>non-fungible</strong> digital artifacts—one inscription per sat, each unique.  <strong>Runes</strong> take the opposite approach: they create <strong>fungible</strong> tokens on Bitcoin, where every unit of a given rune is identical and interchangeable.<sup class="footnote-ref"><a href="https://docs.ordinals.com/runes.html" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Casey Rodarmor, &quot;Runes,&quot; Ordinal Theory Handbook, https://docs.ordinals.com/runes.html.  The ord reference implementation is the normative specification.">†</a></sup></p>
-<p>Where inscriptions live in the witness (Taproot script-path envelopes), runes live in <code>OP_RETURN</code> outputs.  Where inscriptions exploit the witness discount for cheap storage, runes exploit <code>OP_RETURN</code>'s compactness for efficient protocol messages.  The two protocols coexist cleanly: a single transaction can contain both an inscription (in the witness) and a runestone (in an <code>OP_RETURN</code> output) without conflict.</p>
-<p>The Runes protocol activated at block 840,000—the same block as Bitcoin's fourth halving (April 20, 2024).</p>
-<h2 id="the-runestone"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1</span>The Runestone</h2>
-<p>A rune protocol message is called a <strong>runestone</strong>.  It is stored in a transaction output whose scriptPubKey begins with:</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Runestone Decoder</div><iframe src="tools/runestone-decoder.html" title="Runestone Decoder" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
+ <span class="chapter-label">Part VI · Protocol Layer</span>
+ <span class="chapter-number">Chapter 19</span>
+ <h1>Ordinals and Inscriptions</h1>
+<div class="epigraph">"This document defines a scheme for assigning serial numbers to sats."<span class="source">—Casey Rodarmor, Ordinal Numbers</span></div>
+<p class="lettrine">Every previous chapter has treated satoshis as interchangeable. A sat is a sat—1/100,000,000 of a bitcoin, fungible by design. <strong>Ordinal theory</strong> upends this assumption: by assigning a unique serial number to every satoshi ever mined and tracking transfers via a deterministic first-in-first-out rule, it turns each sat into a distinct, identifiable object.</p>
+<p><strong>Inscriptions</strong> build on this foundation. Using a Taproot script-path spend (Chapter 13), arbitrary data—images, text, HTML, even programs—can be embedded in the witness of a reveal transaction. The inscription is permanently bound to a specific sat, which can then be transferred, sold, or held like any other UTXO.</p>
+<p>This chapter examines both the numbering scheme and the transaction anatomy that makes inscriptions possible.<sup class="footnote-ref"><a href="https://github.com/ordinals/ord/blob/0.24.0/bip.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Casey Rodarmor, &quot;Ordinal Numbers,&quot; BIP (Draft), https://github.com/ordinals/ord/blob/master/bip.mediawiki.">†</a></sup></p>
+<h2 id="ordinal-theory-numbering-every-sat"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1</span>Ordinal Theory: Numbering Every Sat</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.1</span>The Assignment Algorithm</h3>
+<p>Every sat receives a serial number based on the order in which it is mined. The algorithm is remarkably simple (from the BIP, in pseudocode):</p>
 <div class="box parsebox">
-<div class="box-title">Runestone Output Prefix</div>
-<p><code>OP_RETURN</code>  <code>OP_13</code></p>
+<div class="box-title">Ordinal Assignment (BIP pseudocode)</div>
+<p><code>def subsidy(height):</code><br></p>
+<p><code>return 50 * 100_000_000 >> height // 210_000</code><br> </p>
+<p><code>def first_ordinal(height):</code><br></p>
+<p><code>start = 0</code><br></p>
+<p><code>for h in range(height):</code><br></p>
+<p><code>start += subsidy(h)</code><br></p>
+<p><code>return start</code></p>
 </div>
-<p>The <code>OP_13</code> opcode (<code>0x5d</code>) identifies the output as a runestone, distinguishing it from other <code>OP_RETURN</code> protocols.  The remaining data pushes in the scriptPubKey are concatenated into a <strong>payload buffer</strong>, which is decoded as a sequence of 128-bit LEB128 integers and parsed into the runestone's fields.</p>
+<p>The first sat of block 0 is ordinal 0. The first sat of block 1 is ordinal 5,000,000,000 (the Genesis block's full 50 BTC subsidy). Each halving epoch shifts the numbering:</p>
+<table>
+<tr><th>Epoch</th><th>Blocks</th><th>Subsidy</th><th>First Ordinal of Epoch</th></tr>
+<tr><td>0</td><td>0–209,999</td><td>50 BTC</td><td>0</td></tr>
+<tr><td>1</td><td>210,000–419,999</td><td>25 BTC</td><td>1,050,000,000,000,000</td></tr>
+<tr><td>2</td><td>420,000–629,999</td><td>12.5 BTC</td><td>1,575,000,000,000,000</td></tr>
+<tr><td>3</td><td>630,000–839,999</td><td>6.25 BTC</td><td>1,837,500,000,000,000</td></tr>
+<tr><td>4</td><td>840,000–1,049,999</td><td>3.125 BTC</td><td>1,968,750,000,000,000</td></tr>
+</table>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.2</span>Transfer: First-In-First-Out</h3>
+<p>When sats move through a transaction, ordinals are assigned to outputs in <strong>FIFO order</strong>: the sats from input 0 fill output 0 first, then output 1, and so on. Any sats left over (the fee) flow to the coinbase transaction of the block.</p>
 <div class="box insight">
-<div class="box-title">OP_RETURN, Not Witness</div>
-<p>Unlike inscriptions (which use the witness discount via Taproot script-path spends), runestones are <code>OP_RETURN</code> outputs—non-witness data at 4 WU/byte.  This is acceptable because runestone payloads are <strong>small</strong> (typically <span class="math" title="<"><</span>80 bytes), so the absolute weight cost is modest.  The <code>OP_RETURN</code> approach has a key advantage: the runestone is visible in the transaction's output list without parsing witness data.</p>
+<div class="box-title">No Protocol Change Required</div>
+<p>Ordinal theory is purely <strong>interpretive</strong>—it requires no changes to Bitcoin's consensus rules, transaction format, or network protocol. Any node can independently compute the ordinal number of any sat by replaying the blockchain. Ordinals exist in the same sense that block height exists: as a deterministic function of the chain's history.</p>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.1</span>LEB128 Encoding</h3>
-<p>The payload is a sequence of <strong>LEB128</strong> (Little-Endian Base 128) variable-length integers, each up to 128 bits.  Each byte uses bit 7 as a continuation flag: if set, more bytes follow.</p>
-<p><strong>Value</strong> | <strong>LEB128 Encoding</strong></p>
-<p>7 | <code>07</code></p>
-<p>127 | <code>7f</code></p>
-<p>128 | <code>80 01</code></p>
-<p>300 | <code>ac 02</code></p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.2</span>Tag/Value Pairs</h3>
-<p>The decoded integers are interpreted as a sequence of <strong>tag/value pairs</strong>.  Each tag identifies a field:</p>
-<p><strong>Tag</strong> | <strong>Field</strong> | <strong>Parity</strong></p>
-<p>0 | Body (edicts follow) | even</p>
-<p>1 | Divisibility | odd</p>
-<p>2 | Flags | even</p>
-<p>3 | Spacers | odd</p>
-<p>4 | Rune (name) | even</p>
-<p>5 | Symbol | odd</p>
-<p>6 | Premine | even</p>
-<p>8 | Cap | even</p>
-<p>10 | Amount | even</p>
-<p>12 | HeightStart | even</p>
-<p>14 | HeightEnd | even</p>
-<p>20 | Mint | even</p>
-<p>22 | Pointer | even</p>
-<p>126 | Cenotaph | even</p>
-<p>Unrecognized <strong>odd</strong> tags are safely ignored.  Unrecognized <strong>even</strong> tags produce a <strong>cenotaph</strong> (malformed runestone)—an upgrade mechanism that ensures old clients do not misinterpret new features.</p>
-<h2 id="etching-creating-a-rune"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2</span>Etching: Creating a Rune</h2>
-<p>A rune is <strong>etched</strong> (created) by a transaction whose runestone has the Etching flag set (bit 0 of the Flags field).  Etching defines the rune's immutable properties:</p>
-<p><strong>Property</strong> | <strong>Description</strong></p>
-<p>Name | 1–26 letters (A–Z), encoded as modified base-26 integer</p>
-<p>Symbol | Unicode codepoint displayed after amounts (e.g., $, <code>U+16A0</code>)</p>
-<p>Divisibility | Decimal places (0 = indivisible, 2 = 0.01 precision)</p>
-<p>Spacers | Bullet characters (•) between letters for readability</p>
-<p>Premine | Units allocated to the etcher at creation</p>
-<p>Terms | Open-mint parameters: cap, amount, height/offset limits</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2.1</span>Rune Names</h3>
-<p>Names are encoded as <strong>modified base-26</strong> integers: A = 0, B = 1, …, Z = 25, AA = 26, AB = 27, and so on.  Names are between 1 and 26 letters long.  To prevent front-running, etching a non-reserved name requires a <strong>commitment</strong>: a data push of the name in an input's tapscript, where the committed output has at least six confirmations.</p>
-<p>Initially, only names of 13+ characters are unlocked.  Shorter names unlock progressively: every 17,500 blocks (<span class="math" title=""></span>4 months), the next shorter length becomes available.  One-character names will unlock between blocks 1,032,500 and 1,050,000 (<span class="math" title=""></span>2028).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2.2</span>Rune IDs</h3>
-<p>Each rune is identified by its <strong>block height</strong> and <strong>transaction index</strong> within that block, written as <code>BLOCK:TX</code>.  For example, the rune etched in the 2nd transaction of block 840,000 has ID <code>840000:1</code>.</p>
-<h2 id="minting"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.3</span>Minting</h2>
-<p>If an etching includes the Terms flag (bit 1), it creates an <strong>open mint</strong>.  Anyone can mint units of that rune by including a Mint field (tag 20) with the rune's ID in their runestone.  Minting is subject to the etcher's terms:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.1.3</span>Rarity</h3>
+<p>Bitcoin's periodic events create natural rarity tiers:</p>
+<table>
+<tr><th>Rarity</th><th>Definition</th><th>Total Supply</th></tr>
+<tr><td>Common</td><td>Any sat not first in its block</td><td>2.1 quadrillion</td></tr>
+<tr><td>Uncommon</td><td>First sat of each block (excl.\ higher tiers)</td><td>6,926,535</td></tr>
+<tr><td>Rare</td><td>First sat of each difficulty adjustment</td><td>3,432</td></tr>
+<tr><td>Epic</td><td>First sat of each halving epoch</td><td>27</td></tr>
+<tr><td>Legendary</td><td>First sat of each cycle (6 halvings)</td><td>5</td></tr>
+<tr><td>Mythic</td><td>First sat of the genesis block</td><td>1</td></tr>
+</table>
+<p>A <strong>cycle</strong> is the period between conjunctions of a halving and a difficulty adjustment (\(6 \times 210,000 = 1,260,000\) blocks, 24 years). The first conjunction has not yet occurred.</p>
+<h2 id="the-inscription-envelope"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.2</span>The Inscription Envelope</h2>
+<p>Inscriptions embed data inside a Taproot witness script using a construct called an <strong>envelope</strong>: an <code>OP_FALSE OP_IF</code> block that is syntactically valid but never executed.</p>
+<div class="box parsebox">
+<div class="box-title">Inscription Envelope Structure</div>
+<p><code>OP_FALSE</code><br></p>
+<p><code>OP_IF</code><br></p>
+<p><code>OP_PUSH "ord"</code> protocol tag<br></p>
+<p><code>OP_PUSH 1</code> content-type tag<br></p>
+<p><code>OP_PUSH "<MIME type>"</code> e.g., "image/png"<br></p>
+<p><code>OP_PUSH 0</code> body separator<br></p>
+<p><code>OP_PUSH &lt;data&gt;</code> content (may span multiple pushes)<br></p>
+<p><code>OP_ENDIF</code></p>
+</div>
+<p>Key design properties:</p>
 <ul>
-<li><strong>Amount:</strong> Fixed number of units per mint transaction.</li>
-<li><strong>Cap:</strong> Maximum number of mint transactions allowed.</li>
-<li><strong>Height/Offset:</strong> Starting and ending block heights (absolute or relative to etching).</li>
+<li><strong>No-op semantics.</strong> <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is never entered during script execution. The envelope does not affect the spending condition—it can be combined with any locking script.</li>
+<li><strong>The "ord" marker.</strong> The 3-byte string <code>0x6f7264</code> (ASCII "ord") disambiguates inscriptions from other uses of envelopes.</li>
+<li><strong>Field tags.</strong> Tag 1 = content type (MIME), tag 2 = pointer, tag 3 = parent, tag 5 = metadata, tag 7 = metaprotocol, tag 9 = content encoding, tag 11 (<code>0x0b</code>) = delegate (inscription inherits its content from another inscription). Tag 0 signals the start of the body. Odd-numbered tags are unrecognized-safe; see the Ordinals specification for the full registry.</li>
+<li><strong>520-byte push limit.</strong> Taproot's only restriction on data pushes is that each individual push cannot exceed 520 bytes. Large inscriptions split their content across multiple pushes within the envelope.</li>
 </ul>
-<p>A mint is <strong>open</strong> when all terms are satisfied and <strong>closed</strong> when any term is violated.</p>
-<h2 id="transferring-edicts"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.4</span>Transferring: Edicts</h2>
-<p>Runes are transferred by <strong>edicts</strong>—instructions within the runestone that assign rune balances to specific outputs.  Each edict contains:</p>
-<p><strong>Field</strong> | <strong>Description</strong></p>
-<p>Rune ID | Block height + transaction index (delta-encoded)</p>
-<p>Amount | Number of units to transfer</p>
-<p>Output | Index of the destination output</p>
-<p>Edicts appear after tag 0 (Body) in the integer sequence and are encoded in groups of four integers: block delta, tx delta, amount, output.  The <strong>delta encoding</strong> compresses rune IDs: sorted by rune ID, each edict stores only the difference from the previous one.</p>
-<p>After all edicts are processed, any <strong>unallocated</strong> runes transfer to the first non-<code>OP_RETURN</code> output (or the output designated by the optional Pointer field).</p>
-<h2 id="specimen-block-840"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5</span>Specimen: Block 840,</h2>
-<div class="specimen-hex" data-specimen="runes_840k"></div>
-
-<p>The Runes protocol activated alongside Bitcoin's fourth halving at block 840,000 (April 20, 2024).  The competition to etch the first runes was fierce: transactions paid extraordinary fees to secure inclusion in this historic block.</p>
-<p>0.5em</p>
-<p><strong>Field</strong> | <strong>Value</strong></p>
-<p>txid | <code>2bb85f4b… c69e</code></p>
-<p>Block | 840,000 (April 20, 2024 00:09 UTC)</p>
-<p>Version | 2</p>
-<p>nLockTime | 0</p>
-<p>Input | 1 (P2TR, 2,471,128,002 sats)</p>
-<p>Output 0 | P2TR, 1,797,928,002 sats</p>
-<p>Output 1 | OP_RETURN (runestone), 0 sats</p>
-<p>Fee | 673,200,000 sats (6.732 BTC)</p>
-<p>Size / Weight / vsize | 330 B / 747 WU / 187 vB</p>
-<p>Feerate | <span class="math" title=""></span>3,600,000 sat/vB</p>
 <div class="box warning">
-<p>A fee of <strong>6.732 BTC</strong> (<span class="math" title=""></span>3.6 million sat/vB) reflects the extreme competition for inclusion in the runes activation block.  Block 840,000 collected over 37.6 BTC in total fees—more than the 3.125 BTC subsidy by a factor of twelve.  This was a one-time event; typical rune transactions pay normal market feerates.</p>
+<p>A common misconception is that the inscription data "runs" on-chain. It does not. The <code>OP_FALSE</code> ensures the <code>OP_IF</code> branch is <strong>never entered</strong>. The data pushes inside the envelope are parsed by indexers (like <code>ord</code>) but ignored by Bitcoin's script interpreter. The actual spending condition—typically a simple <code>&lt;pubkey&gt; OP_CHECKSIG</code>—appears <em>before</em> the envelope.</p>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.1</span>The Runestone Output</h3>
-<p>Output 1's scriptPubKey in hex:</p>
-<div class="box parsebox">
-<p><code>6a</code> OP_RETURN<br></p>
-<p><code>5d</code> OP_13 (Runes protocol tag)<br></p>
-<p><code>21</code> OP_PUSHBYTES_33<br></p>
-<p><code>02 07 04 b5 e1 d8 e1 c8 ee b7 88 a3 07 05 a0 2d</code><br></p>
-<p><code>03 9f 3e 01 02 06 80 dc 9a fd 28 08 c7 e8 43 0a 64</code> 33-byte payload</p>
-</div>
-<p>The 33-byte payload decodes as LEB128 tag/value pairs:</p>
-<p><strong>Tag</strong> | <strong>Field</strong> | <strong>Value</strong> | <strong>Meaning</strong></p>
-<p>2 | Flags | 7 | Etching + Terms + Turbo</p>
-<p>4 | Rune | (128-bit int) | Rune name (modified base-26)</p>
-<p>5 | Symbol | 5,792 | Runic letter <span style="font-variant:small-caps">fehu</span> (U+16A0)</p>
-<p>3 | Spacers | 7,967 | Bullet placement bitmap</p>
-<p>1 | Divisibility | 2 | Two decimal places</p>
-<p>6 | Premine | 11,000,000,000 | 110,000,000.00 units (div. 2)</p>
-<p>8 | Cap | 1,111,111 | Max 1,111,111 mints</p>
-<p>10 | Amount | 100 | 1.00 unit per mint (div. 2)</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.2</span>Dual Protocol: Inscription + Rune</h3>
-<p>This transaction also contains an inscription in its witness—the "ord" envelope with a delegate field (tag <code>0x0b</code>).  The two protocols coexist without conflict:</p>
-<ul>
-<li>The <strong>inscription</strong> lives in the <strong>witness</strong> (Taproot script-path spend, 1 WU/byte).</li>
-<li>The <strong>runestone</strong> lives in the <strong>OP_RETURN output</strong> (non-witness, 4 WU/byte).</li>
-</ul>
-<p>This separation is by design: inscriptions and runes occupy different parts of the transaction, enabling a single transaction to perform both operations simultaneously.</p>
-<h2 id="cenotaphs-burn-on-error"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6</span>Cenotaphs: Burn on Error</h2>
-<p>A malformed runestone is called a <strong>cenotaph</strong> (an empty tomb).  A cenotaph is produced when the runestone contains:</p>
-<ul>
-<li>An unrecognized <strong>even</strong> tag (potential new protocol semantics).</li>
-<li>An edict with an output index exceeding the transaction's output count.</li>
-<li>A truncated varint, overflowing LEB128, or non-data-push opcode.</li>
-<li>An unrecognized flag in the Flags field.</li>
-</ul>
-<p>The consequences are severe:</p>
+<h2 id="the-commit-reveal-pattern"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.3</span>The Commit/Reveal Pattern</h2>
+<p>Inscriptions require a two-phase process because Taproot script-path spends can only be made from <strong>existing</strong> Taproot outputs. You cannot create and spend a Taproot output in the same transaction.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.3.1</span>Phase 1: Commit</h3>
+<p>The <strong>commit transaction</strong> creates a P2TR output whose internal key or script tree commits to the inscription content. From the outside, this looks like an ordinary Taproot output—nothing reveals the inscription until the output is spent.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.3.2</span>Phase 2: Reveal</h3>
+<p>The <strong>reveal transaction</strong> spends the commit output via <strong>script-path</strong> (Chapter 13). The witness contains:</p>
 <ol>
-<li>All rune balances entering the transaction are <strong>burned</strong> (permanently destroyed).</li>
-<li>Any etching in the cenotaph creates an <strong>unmintable</strong> rune with zero supply.</li>
-<li>Mints in a cenotaph count toward the mint cap, but the minted runes are burned.</li>
+<li>A <strong>signature</strong> satisfying the script's spending condition.</li>
+<li>The <strong>tapscript</strong> containing the envelope (the full inscription data).</li>
+<li>The <strong>control block</strong> (parity byte + internal public key + Merkle proof).</li>
 </ol>
-<div class="box insight">
-<div class="box-title">Cenotaphs as an Upgrade Mechanism</div>
-<p>The burn-on-error design is intentional.  When the protocol evolves (new tags, new flags), old clients cannot correctly interpret the new semantics.  Rather than silently misrouting runes, old clients treat the unknown fields as a cenotaph and burn everything.  This ensures users are never misled about where their runes are: either the client understands the transaction fully, or all runes are visibly destroyed.  It is a strong incentive to keep software updated.</p>
+<p>The inscription content becomes visible on-chain only in the reveal transaction's witness—permanently recorded in the blockchain.</p>
+
+<div style="display:flex;justify-content:center;align-items:center;gap:0.5rem;flex-wrap:wrap;margin:1.5rem 0;padding:1rem;font-family:sans-serif;font-size:0.85rem">
+ <div style="border:2px solid #191970;border-radius:6px;padding:0.7rem;text-align:center;background:rgba(25,25,112,0.05);min-width:140px">
+  <div style="font-weight:700;color:#191970">Commit Tx</div>
+  <div style="font-size:0.72rem;color:#807669">P2TR output</div>
+  <div style="font-size:0.7rem;color:#807669;font-style:italic;margin-top:0.2rem">Looks like normal P2TR</div>
+ </div>
+ <div style="color:#f7931a;font-size:0.8rem;display:flex;flex-direction:column;align-items:center">
+  <span style="font-size:0.65rem;color:#807669;font-style:italic">spends</span>
+  <span>→</span>
+ </div>
+ <div style="border:2px solid #191970;border-radius:6px;padding:0.7rem;text-align:center;background:rgba(25,25,112,0.05);min-width:140px">
+  <div style="font-weight:700;color:#191970">Reveal Tx</div>
+  <div style="font-size:0.72rem;color:#807669">Script-path spend</div>
+  <div style="font-size:0.7rem;color:#807669;font-style:italic;margin-top:0.2rem">Envelope in tapscript</div>
+ </div>
+ <div style="color:#f7931a;font-size:0.8rem;display:flex;flex-direction:column;align-items:center">
+  <span style="font-size:0.65rem;color:#807669;font-style:italic">witness data</span>
+  <span>→</span>
+ </div>
+ <div style="border:2px solid #f7931a;border-radius:6px;padding:0.7rem;text-align:center;background:rgba(247,147,26,0.08);min-width:140px">
+  <div style="font-weight:700;color:#f7931a">On-Chain</div>
+  <div style="font-size:0.72rem;color:#807669">Inscription visible</div>
+ </div>
 </div>
-<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.7</span>What We Learned</h2>
+
+<div style="margin:1.5rem auto;max-width:450px;background:#fafaf5;border:1px solid #e0ddd6;border-radius:6px;padding:1rem;font-family:monospace;font-size:0.78rem">
+ <div style="font-family:sans-serif;font-weight:700;color:#191970;font-size:0.85rem;margin-bottom:0.6rem">Reveal Transaction Witness Stack</div>
+ <div style="padding:0.3rem 0;color:#e68214">Item 0: &lt;Schnorr signature&gt; <span style="color:#807669;font-family:sans-serif;font-size:0.7rem">64 bytes</span></div>
+ <div style="padding:0.3rem 0;border:1px solid #f7931a;border-radius:4px;padding:0.5rem;margin:0.3rem 0;background:rgba(247,147,26,0.04)">
+ <div style="color:#807669;font-family:sans-serif;font-size:0.7rem;margin-bottom:0.3rem">Item 1: Tapscript (the envelope)</div>
+ <div style="color:#50a000">OP_FALSE OP_IF</div>
+ <div style="color:#2962ff;padding-left:1rem">OP_PUSH "ord"</div>
+ <div style="color:#2962ff;padding-left:1rem">OP_PUSH 01 <span style="color:#807669;font-family:sans-serif">← content type tag</span></div>
+ <div style="color:#2962ff;padding-left:1rem">OP_PUSH "image/png"</div>
+ <div style="color:#2962ff;padding-left:1rem">OP_PUSH 00 <span style="color:#807669;font-family:sans-serif">← data separator</span></div>
+ <div style="color:#8000c8;padding-left:1rem">OP_PUSHDATA2 &lt;image data...&gt;</div>
+ <div style="color:#50a000">OP_ENDIF</div>
+ </div>
+ <div style="padding:0.3rem 0;color:#191970">Item 2: &lt;control block&gt; <span style="color:#807669;font-family:sans-serif;font-size:0.7rem">33+ bytes</span></div>
+</div>
+<h2 id="specimen-inscription-0"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.4</span>Specimen: Inscription #0</h2>
+<div class="specimen-hex" data-specimen="inscription_reveal"></div>
+
+<p>The very first Ordinals inscription—a 100\(\times\)100 pixel skull image—was inscribed by Casey Rodarmor on December 14, 2022 at 20:32 UTC in block 767,430.</p>
+<p>0.5em</p>
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>txid</td><td><code>274bda66… 6358</code></td></tr>
+<tr><td>Input</td><td>1 (P2WPKH, 111,794 sats)</td></tr>
+<tr><td>Output 0</td><td>P2TR, 10,000 sats (inscription commit)</td></tr>
+<tr><td>Output 1</td><td>P2WPKH, 101,531 sats (change)</td></tr>
+<tr><td>Fee</td><td>263 sats</td></tr>
+<tr><td>Size / Weight / vsize</td><td>234 B / 609 WU / 153 vB</td></tr>
+</table>
+<p>Output 0 is a standard-looking P2TR address. Nothing in the commit transaction reveals the inscription content.</p>
+<p>0.5em</p>
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>txid</td><td><code>6fb976ab… 2799</code></td></tr>
+<tr><td>Version</td><td>1</td></tr>
+<tr><td>nLockTime</td><td>0</td></tr>
+<tr><td>Input</td><td>1 (spends commit output, P2TR script-path)</td></tr>
+<tr><td>Output</td><td>1 (P2WPKH, 9,678 sats)</td></tr>
+<tr><td>Fee</td><td>322 sats</td></tr>
+<tr><td>nSequence</td><td><code>0xFFFFFFFD</code> (RBF-signaling)</td></tr>
+<tr><td>Size</td><td>1,040 bytes</td></tr>
+<tr><td>Weight</td><td>1,286 WU</td></tr>
+<tr><td>vsize</td><td>322 vB</td></tr>
+<tr><td>Feerate</td><td>1 sat/vB</td></tr>
+</table>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.4.1</span>Parsing the Witness</h3>
+<p>The reveal transaction's witness contains three items:</p>
+<table>
+<tr><th>Item</th><th>Content</th><th>Size</th></tr>
+<tr><td>0</td><td>Schnorr signature</td><td>64 bytes</td></tr>
+<tr><td>1</td><td>Tapscript (spending condition + envelope)</td><td>856 bytes</td></tr>
+<tr><td>2</td><td>Control block (<code>0xc0</code> + internal pubkey)</td><td>33 bytes</td></tr>
+</table>
+<p>Total witness payload ≈ 64 + 856 + 33 = 953 bytes, plus a length prefix per stack element. The <code>856</code> figure is the tapscript alone (spending condition + envelope), not the full witness.</p>
+<p>The tapscript (witness item 1) contains both the spending condition and the inscription envelope:</p>
+<div class="box parsebox">
+<div class="box-title">Inscription #0 — Tapscript Disassembly</div>
+<p><code>OP_PUSHBYTES_32 &lt;pubkey&gt;</code> 33 bytes<br></p>
+<p><code>OP_CHECKSIG</code> spending condition<br> </p>
+<p><code>OP_0</code> OP_FALSE<br></p>
+<p><code>OP_IF</code> begin envelope<br></p>
+<p><code>OP_PUSHBYTES_3</code> <code>6f 72 64</code> "ord"<br></p>
+<p><code>OP_PUSHBYTES_1</code> <code>01</code> tag 1: content type<br></p>
+<p><code>OP_PUSHBYTES_9</code> <code>69 6d 61 67 65 2f 70 6e 67</code> "image/png"<br></p>
+<p><code>OP_0</code> tag 0: body begins<br></p>
+<p><code>OP_PUSHDATA2</code> <code>08 02</code> <code>89 50 4e 47 …</code> 520 bytes (PNG data)<br></p>
+<p><code>OP_PUSHDATA2</code> <code>XX XX</code> <code>09 b1 6c 4b …</code> remaining PNG data<br></p>
+<p><code>OP_ENDIF</code> end envelope</p>
+</div>
 <ul>
-<li><strong>Runes</strong> are fungible tokens on Bitcoin, stored in <code>OP_RETURN</code> outputs prefixed with <code>OP_13</code>.</li>
-<li>Protocol messages (<strong>runestones</strong>) are encoded as LEB128 128-bit integers, parsed as tag/value pairs.</li>
-<li>Runes are <strong>etched</strong> (created) with immutable properties: name, symbol, divisibility, mint terms.</li>
-<li><strong>Open mints</strong> allow anyone to create units subject to the etcher's terms (cap, amount, height limits).</li>
-<li>Runes are <strong>transferred</strong> via edicts (rune ID, amount, output), with delta-encoded IDs for compression.</li>
-<li>Malformed runestones (<strong>cenotaphs</strong>) burn all rune balances—a deliberate upgrade mechanism.</li>
-<li>The Runes protocol activated at block 840,000 (April 20, 2024), the same block as Bitcoin's fourth halving.</li>
+<li>The <strong>spending condition</strong> (<code>&lt;pubkey&gt; OP_CHECKSIG</code>) comes first. The Schnorr signature in witness item 0 satisfies it.</li>
+<li><code>OP_0 OP_IF</code> opens the envelope. Since the top of the stack is zero, the <code>OP_IF</code> branch is <strong>never entered</strong>—the script interpreter jumps straight to <code>OP_ENDIF</code>.</li>
+<li>The PNG data begins with the magic bytes <code>89 50 4e 47 0d 0a 1a 0a</code> (the standard PNG file header). It is split across two <code>OP_PUSHDATA2</code> pushes because each push is limited to 520 bytes.</li>
+<li>The control block starts with <code>0xc0</code>: the Tapscript leaf version byte (<a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a> defines <code>0xc0</code> as the Tapscript leaf version; the low bit encodes even output-key parity), followed by the 32-byte internal public key. No Merkle proof is needed because this is the only leaf in the script tree.</li>
 </ul>
+<h2 id="why-taproot-makes-this-possible"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5</span>Why Taproot Makes This Possible</h2>
+<p>Inscriptions exploit three properties of the Taproot upgrade that converge to make on-chain data storage economical:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.1</span>The Witness Discount</h3>
+<p>Witness data is counted at 1 WU per byte (vs. 4 WU per byte for non-witness data). For inscription #0:</p>
+<table>
+<tr><th></th><th>Non-witness</th><th>Witness</th></tr>
+<tr><td>Bytes</td><td>82</td><td>958</td></tr>
+<tr><td>Weight contribution</td><td>\(82 \times 4 = 328\) WU</td><td>\(958 \times 1 = 958\) WU</td></tr>
+<tr><td><strong>Total weight</strong></td><td>1,286 WU (322 vB)</td><td></td></tr>
+</table>
+<p>Without the witness discount, the same 1,040 bytes would cost \(1,040 \times 4 = 4,160\) WU (1,040 vB)—more than three times the actual cost. The witness discount provides a <strong>69% fee reduction</strong> for data-heavy transactions like inscriptions.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.2</span>No Script Size Limit (<a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a>)</h3>
+<p>Pre-Taproot scripts were limited to 10,000 bytes (the <code>MAX_SCRIPT_SIZE</code> consensus rule). <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a> (Tapscript) <strong>removed this limit</strong> for Taproot script-path spends. The only remaining constraint is the 4,000,000 WU block weight limit—a single inscription can theoretically consume nearly an entire block.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.5.3</span>Unexecuted Branches Are Valid</h3>
+<p>Because <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is never entered during script execution, the data inside the envelope is not subject to script-execution rules (like the stack element size limit for operations). The 520-byte push limit still applies at the <em>serialization</em> level, but arbitrarily large content can be split across multiple pushes.</p>
+<h2 id="the-storage-debate"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6</span>The Storage Debate</h2>
+<p>Inscriptions reignited a long-standing argument about what data belongs on the Bitcoin blockchain. The technical reality is more nuanced than either side typically acknowledges.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.1</span>The Seven Layers of Pruning</h3>
+<p>"Pruning" in Bitcoin is not a single operation — it operates at several distinct layers, each discarding different data with different trade-offs:</p>
+<table>
+<tr><th>Layer</th><th>What gets discarded</th><th>Who does it</th><th>User-facing?</th></tr>
+<tr><td><strong>Block file pruning</strong></td><td>Old <code>blk*.dat</code> and <code>rev*.dat</code> files after validation</td><td><code>-prune=N</code> flag</td><td>Yes — the primary meaning of "pruned node"</td></tr>
+<tr><td><strong>UTXO pruning</strong></td><td>OP_RETURN outputs — provably unspendable, never enter the UTXO set</td><td>Every node, automatically</td><td>No — invisible to the operator</td></tr>
+<tr><td><strong>Mempool pruning</strong></td><td>Lowest-feerate unconfirmed transactions when mempool exceeds <code>-maxmempool</code> (default 300 MB)</td><td>Every node, automatically</td><td>No — happens silently under load</td></tr>
+<tr><td><strong>Manual pruning</strong></td><td>Blocks below a specified height via <code>pruneblockchain</code> RPC</td><td>Operator via RPC call</td><td>Yes — fine-grained control</td></tr>
+<tr><td><strong>Ultraprune</strong> (v0.8.0)</td><td>The old BerkeleyDB database — replaced with a lean UTXO-only LevelDB</td><td>Pieter Wuille, 2013</td><td>No — architectural prerequisite that made all other pruning possible</td></tr>
+<tr><td><strong>UTXO set pruning</strong> (Utreexo, proposed)</td><td>The UTXO set itself — replaced with a cryptographic accumulator; transactions carry their own existence proofs</td><td>Not yet implemented</td><td>Would eliminate the ~8 GB in-memory UTXO database</td></tr>
+<tr><td><strong>Witness pruning</strong> (never built)</td><td>Witness data stripped from blocks while keeping block structure</td><td>Not yet implemented</td><td>Would allow selective deletion of inscription data</td></tr>
+</table>
+<p>The common thread: at each layer, the question is <em>what data can the node discard and still validate fully?</em> Block pruning discards historical evidence. UTXO pruning discards provably dead outputs. Mempool pruning discards low-priority unconfirmed transactions. Utreexo would discard the UTXO set itself. Witness pruning would discard signatures and inscription data. They are all "pruning," but they operate on completely different data structures — and only the first is available as a user setting today.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.2</span>What "Prunable" Actually Means</h3>
+<p>"Prunable" is used loosely in the Bitcoin community, but it refers to two completely different operations that happen at different layers:</p>
+<div class="box warning">
+<div class="box-title">Two Meanings of "Prunable"</div>
+<ul>
+<li><strong>UTXO-set pruning</strong>: the output is never added to the in-memory UTXO database (~8 GB, queried on every transaction validation). This happens <strong>automatically on every node</strong> for OP_RETURN outputs. It is the most important form of pruning because the UTXO set is the bottleneck — it must be fast, always available, and grows permanently with every unspent output.</li>
+<li><strong>Block-file pruning</strong>: the raw block data on disk (<code>blk*.dat</code> files) is deleted after validation. This only happens if the operator sets <code>-prune=N</code>, and it deletes <strong>entire blocks</strong> — not individual outputs or fields. Archive nodes (the default) never delete block files.</li>
+</ul>
+</div>
+<p>With this distinction, the storage picture becomes more precise:</p>
+<table>
+<tr><th>Component</th><th>Where it lives</th><th>UTXO-set pruned?</th><th>Block-file pruned?</th></tr>
+<tr><td>Inscription content (image, text)</td><td>Witness field in <code>blk*.dat</code></td><td>N/A — never in UTXO set</td><td>Only if <code>-prune</code> is on (deletes whole block)</td></tr>
+<tr><td>OP_RETURN metadata</td><td>Output script in <code>blk*.dat</code></td><td><strong>Yes — automatically excluded</strong>, every node</td><td>Only if <code>-prune</code> is on (deletes whole block)</td></tr>
+<tr><td>Fake P2WSH output (data as script hash)</td><td>UTXO set + <code>blk*.dat</code></td><td><strong>No — appears spendable, permanent</strong></td><td>Only if <code>-prune</code> is on (but UTXO entry remains)</td></tr>
+<tr><td>Inscription output (carries the inscribed sat)</td><td>UTXO set + <code>blk*.dat</code></td><td><strong>No — persists until spent</strong></td><td>Only if <code>-prune</code> is on (but UTXO entry remains)</td></tr>
+</table>
+<p>When gmaxwell says OP_RETURN data is "completely prunable and pruned," he means <strong>UTXO-set pruning</strong> — the output never enters the expensive in-memory database. The raw bytes still sit in <code>blk*.dat</code> on every archive node's disk. On a pruned node, those bytes eventually disappear when the entire block is deleted — but that's not special to OP_RETURN; every byte in the block goes with it.</p>
+<p>The real advantage of OP_RETURN is not that the data vanishes from disk. It's that the data <strong>never touches the UTXO set</strong>. Block files are cheap sequential storage. The UTXO set is a live database queried on every transaction validation, held in RAM or fast SSD, growing permanently with every unspent output. An OP_RETURN output creates zero burden on this critical resource. A fake P2WSH output creates a permanent entry that every full node on the network must maintain — forever, or until someone "spends" it (which, for a fake script hash, is never).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.3</span>The Costs That Pruning Does Not Eliminate</h3>
+<ul>
+<li><strong>Initial sync.</strong> A new node must download and validate every block in full — including all witness data — before it can prune anything. A blockchain with 200 GB of inscription witness data means every new node downloads that 200 GB even if it immediately discards it afterward.</li>
+<li><strong>Block space is zero-sum.</strong> A block containing a 3.9 MB inscription leaves roughly 100 KB for financial transactions. During that block, every other user pays higher fees.</li>
+<li><strong>Archive nodes cannot prune.</strong> Block explorers, Lightning watchtowers, and any service that serves historical blocks must store everything. More witness data means higher infrastructure costs for shared ecosystem infrastructure.</li>
+<li><strong>UTXO dust accumulation.</strong> Millions of inscription outputs that are never spent — because the owner lost interest, lost their keys, or the inscription has no market value — bloat the UTXO set permanently. Unlike witness data, UTXO entries cannot be pruned by anyone.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.4</span>The Witness Discount Mismatch</h3>
+<p>The 75% witness discount (1 WU per witness byte vs. 4 WU per non-witness byte) was designed to incentivize SegWit adoption. The economic rationale: witness data is prunable and does not affect the UTXO set, so it <em>should</em> be cheaper. The discount assumed witness data would consist of signatures (64–73 bytes per input). Inscriptions exploit the same discount to store megabytes of arbitrary content at one-quarter the effective fee rate — an application the discount's designers did not anticipate.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.5</span>Can Node Operators Selectively Prune Inscription Data?</h3>
+<p>Not with Bitcoin Core's current tools. The <code>-prune</code> flag operates at the block level — it discards entire old blocks after validation, keeping only the most recent blocks (minimum 550, approximately 4 days). There is no option to selectively strip witness data while preserving the rest of the block.</p>
+<p>The options available to a node operator are:</p>
+<ol>
+<li><strong>Full pruned node</strong> (<code>-prune=550</code>): Discards all block data older than ~4 days. Disk usage stays around 5–10 GB. All inscription witness data is eventually deleted — but so is everything else. The node cannot serve historical blocks to peers.</li>
+<li><strong>Full archive node</strong> (default): Keeps every byte ever confirmed — currently 650+ GB and growing. No selective deletion is possible.</li>
+</ol>
+<p>There is no middle option in Bitcoin Core. A node operator who wants to validate the full chain <em>and</em> serve blocks to peers, but does not want to store hundreds of gigabytes of inscription images, has no recourse.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.6</span>Could You Build Selective Pruning?</h3>
+<p>There is no configuration option, no RPC call, and no plugin system for custom pruning rules. Building selective witness pruning would require modifying Bitcoin Core's source code — or writing an external tool that operates on the block files directly.</p>
+<p>The relevant code lives in <code>src/node/blockstorage.cpp</code>, where blocks are serialized to and read from the <code>blk*.dat</code> files on disk. A selective pruning implementation would need to:</p>
+<ol>
+<li><strong>Strip witness data after validation.</strong> Once a block is validated and buried under sufficient proof-of-work, rewrite its transactions with witness fields zeroed out or removed.</li>
+<li><strong>Preserve block headers and non-witness data</strong> so the node can still serve compact block headers and non-witness transaction data to peers.</li>
+<li><strong>Rely on the witness commitment</strong> (the <code>OP_RETURN</code> output in the coinbase transaction) to prove the witness data existed. This commitment is already computed and stored in every post-SegWit block — verification works even after the witness is deleted.</li>
+</ol>
+<p>The hard part is not the deletion itself — it is the storage format. Bitcoin Core packs transactions contiguously in <code>blk*.dat</code> files. Stripping the witness from a single transaction changes its serialized size, which shifts every subsequent byte offset in the file. The block index (<code>blocks/index/</code>, a LevelDB database that maps block hashes to file positions) would need to be rebuilt.</p>
+<p>A more practical approach would be a <strong>post-processing tool</strong> that operates outside of Core entirely: read the <code>blk*.dat</code> files, strip witness data from blocks older than some threshold, rewrite the files with updated offsets, and rebuild the LevelDB index. This would not require modifying any consensus code. But no one has built and maintained such a tool for production use.</p>
+<div class="box history">
+<div class="box-title">Proposals and Alternatives</div>
+<p>The Bitcoin Knots client (Luke Dashjr's fork of Core) has explored some transaction filtering options. There have also been periodic mailing list proposals for witness pruning and for <strong>Utreexo</strong> — a cryptographic accumulator that would allow nodes to verify UTXO existence without storing the full UTXO set. These proposals address different facets of the storage problem but none have reached mainline Core. As of 2026, the choice for node operators remains binary: keep everything, or prune entire blocks.</p>
+</div>
+<div style="text-align:center;margin:1rem 0"><a href="tools/pruning-explained.html" style="display:inline-flex;align-items:center;gap:0.5rem;padding:0.6rem 1.2rem;background:var(--midnight);color:#fff;text-decoration:none;border-radius:6px;font-size:0.85rem;font-weight:600;font-family:inherit;transition:background 0.2s" onmouseover="this.style.background='#2a2a8a'" onmouseout="this.style.background='var(--midnight)'">Appendix: Why Selective Pruning Is Not Possible — The Code <span style="color:var(--bitcoin)">→</span></a></div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.7</span>The Three Doors</h3>
+<p>In the BitcoinTalk thread "Why Bitcoin 30 Will Probably Not Lead to More Spam in the Blockchain" (September 2025), developer d5000 framed the data embedding problem as a choice between three doors — each representing a method of putting arbitrary data on-chain, ranked by harm to the network:</p>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.8rem;margin:1rem 0">
+  <div style="background:rgba(220,50,50,0.06);border:2px solid var(--input-red);border-radius:8px;padding:0.8rem;text-align:center">
+    <div style="font-weight:700;color:var(--input-red);font-size:0.9rem;margin-bottom:0.3rem">Door 1</div>
+    <div style="font-weight:700;font-size:0.82rem;margin-bottom:0.3rem">Fake Public Keys</div>
+    <div style="font-size:0.72rem;color:var(--warm-gray)">Fake P2WSH outputs encoding data as script hashes. Appear spendable to every node. Enter the UTXO set permanently — <strong>cannot be pruned at any layer.</strong> The data is in the UTXO set (never removed) AND in block files (removed only if you prune entire blocks). Most harmful by far.</div>
+  </div>
+  <div style="background:rgba(230,130,20,0.06);border:2px solid var(--scriptsig-orange);border-radius:8px;padding:0.8rem;text-align:center">
+    <div style="font-weight:700;color:var(--scriptsig-orange);font-size:0.9rem;margin-bottom:0.3rem">Door 2</div>
+    <div style="font-weight:700;font-size:0.82rem;margin-bottom:0.3rem">Taproot Witness</div>
+    <div style="font-size:0.72rem;color:var(--warm-gray)">Inscriptions in the witness via <code>OP_FALSE OP_IF</code> envelopes. Creates a permanent UTXO entry (~43 bytes). Witness data is <em>theoretically</em> prunable but no tool exists to prune it selectively. On archive nodes, the data stays forever. On pruned nodes, the whole block is eventually deleted — but the UTXO entry remains.</div>
+  </div>
+  <div style="background:rgba(40,167,69,0.06);border:2px solid var(--output-green);border-radius:8px;padding:0.8rem;text-align:center">
+    <div style="font-weight:700;color:var(--output-green);font-size:0.9rem;margin-bottom:0.3rem">Door 3</div>
+    <div style="font-weight:700;font-size:0.82rem;margin-bottom:0.3rem">OP_RETURN</div>
+    <div style="font-size:0.72rem;color:var(--warm-gray)">Data in an unspendable output. <strong>Never enters the UTXO set</strong> (automatically excluded by every node). Data stays in block files on archive nodes but is deleted with the block on pruned nodes. <strong>Least harmful</strong> — but capped at 80 bytes by standardness policy.</div>
+  </div>
+</div>
+<p>d5000's argument: you cannot eliminate the impulse to store data on-chain. But you can channel it toward the least destructive method. The 80-byte OP_RETURN limit keeps Door 3 too small, forcing data embedders through Door 2 (inscriptions) or worse, Door 1 (fake outputs that pollute the UTXO set permanently). Opening Door 3 wider would reduce harm to the network, not increase it.</p>
+<p>Greg Maxwell made the same point in the "Removing OP_RETURN Limits" thread (April 2025, 341+ replies): the 80-byte limit is "actively harmful" because it pushes embedders toward fake P2WSH outputs that "permanently pollute the UTXO set." OP_RETURN data, by contrast, is "completely prunable and pruned."</p>
+<div class="box warning">
+<div class="box-title">The Missing Door: Witness Pruning</div>
+<p>The Three Doors framework reveals a gap in Bitcoin's tooling. Door 2 (witness data) is <em>theoretically</em> prunable — the witness commitment in the coinbase transaction allows verification that witness data existed even after deletion. The witness discount was partly justified by this prunability. But no one has formally proposed "witness pruning" as a BIP or implemented it in any mainline client. The discount exists; the pruning capability it was premised on does not. Until selective witness pruning is built, Door 2 data (inscriptions) imposes the full storage burden on every archive node and every new node performing initial sync — despite being architecturally deletable.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.6.8</span>Interrogating the Arguments</h3>
+<p>The debate around on-chain data storage is full of claims that sound technical but collapse under scrutiny. A rigorous reader should challenge each one:</p>
+<table style="font-size:0.88rem">
+<tr><th style="width:40%">Claim</th><th>Reality</th></tr>
+<tr><td><em>"OP_RETURN data is fully prunable"</em></td><td>Half true. It is automatically excluded from the UTXO set (the expensive part). But the raw bytes persist in <code>blk*.dat</code> on every archive node forever. Only full block pruning (<code>-prune=N</code>) removes them — and that removes everything else too. There is no way to selectively delete OP_RETURN data while keeping the block.</td></tr>
+<tr><td><em>"Witness data is prunable"</em></td><td>Theoretically. The witness commitment in the coinbase makes it architecturally safe to delete witness data. But no Bitcoin client has ever implemented selective witness pruning. The only way to "prune" witness data today is to prune entire blocks. The discount was priced on a prunability that was never built.</td></tr>
+<tr><td><em>"Inscriptions don't affect the UTXO set because the data is in the witness"</em></td><td>The inscription <strong>content</strong> doesn't affect the UTXO set. But every inscription creates at least one <strong>spendable output</strong> — the UTXO that carries the inscribed sat. That output entry (~43 bytes) sits in the UTXO set of every full node on the planet until it is spent. Millions of abandoned inscriptions mean millions of permanent UTXO entries.</td></tr>
+<tr><td><em>"Just run a pruned node if you don't want the data"</em></td><td>Pruned nodes cannot serve historical blocks to peers. If everyone prunes, new nodes cannot sync. The network requires a sufficient number of archive nodes. Pruning shifts the burden — it doesn't eliminate it.</td></tr>
+<tr><td><em>"Miners already filter transactions they don't like"</em></td><td>Miners can choose not to include data transactions, but they cannot prevent other miners from including them. And rational miners will include any transaction that pays a sufficient fee. Filtering is a unilateral decision with no network effect — it just means the filtering miner earns less revenue.</td></tr>
+<tr><td><em>"The 80-byte OP_RETURN limit protects the network"</em></td><td>It protects the network from 80+ byte OP_RETURN outputs. It does not protect the network from data storage — it merely redirects embedders to the witness (Door 2) or fake outputs (Door 1), both of which are more harmful. The limit displaces the problem; it does not solve it.</td></tr>
+</table>
+<p>The honest conclusion: there is no free lunch. Every method of embedding data on-chain has costs. The question is not whether data storage should be prevented (it can't be — the bytes are valid transactions) but which costs are acceptable and who bears them. OP_RETURN imposes the least cost (no UTXO burden, block-file only). Witness inscriptions impose moderate cost (UTXO entry + block-file data). Fake outputs impose the highest cost (permanent UTXO entry + block-file data, with no way to ever remove the UTXO entry). The tooling to prune witness data — the middle option — was never built, despite the witness discount being justified by its theoretical prunability.</p>
+<div class="box insight">
+<div class="box-title">The Irony of OP_RETURN</div>
+<p>OP_RETURN was explicitly designed as the "clean" way to put data on-chain: unspendable, no UTXO entry, prunable. But its 80-byte standardness limit (a policy rule, not consensus) makes it useless for large content. Inscriptions bypass this limit entirely by using the witness, which has no standardness cap and gets the 75% discount. If inscriptions used OP_RETURN, they would be limited to 80 bytes — no images, no HTML, no games. The protocol that was designed for data storage is too small; the field that was designed for signatures is used instead.</p>
+</div>
+<h2 id="inscription-identity-and-transfer"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.7</span>Inscription Identity and Transfer</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.7.1</span>Inscription IDs</h3>
+<p>Each inscription is identified by its reveal transaction's txid and an index:</p>
+<p style="text-align:center"><code>6fb976ab49dcec017f1e201e84395983204ae1a7c2abf7ced0a85d692e442799<strong>i0</strong></code></p>
+<p>The <code>i0</code> suffix indicates this is the first (index 0) inscription in the reveal transaction. A single transaction can contain multiple inscriptions across its inputs.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.7.2</span>Ordinal-Aware Transfer</h3>
+<p>The inscription is bound to the <strong>first sat</strong> of the reveal transaction's first input. From that point, the sat (and its inscription) follows the FIFO transfer rule through subsequent transactions.</p>
+<p><strong>Ordinal-aware wallets</strong> must carefully control input/output ordering to avoid accidentally sending an inscribed sat to an unintended recipient—or worse, losing it to fees. A standard (non-ordinal-aware) wallet treats all sats as fungible and may inadvertently relinquish a valuable inscribed sat.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.8</span>What We Learned</h2>
+<ul>
+<li><strong>Ordinal theory</strong> assigns a unique serial number to every sat, based on mining order, with FIFO transfer through transactions.</li>
+<li><strong>Inscriptions</strong> embed arbitrary data in a Taproot script-path witness using an <strong>envelope</strong>: <code>OP_FALSE OP_IF …\ OP_ENDIF</code>.</li>
+<li>The <strong>commit/reveal</strong> pattern uses two transactions: the commit creates a P2TR output; the reveal spends it via script-path, exposing the inscription.</li>
+<li>Three Taproot properties make inscriptions economical: the <strong>witness discount</strong> (69% savings), <strong>no script size limit</strong> (<a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a>), and <strong>unexecuted branch validity</strong>.</li>
+<li>Inscriptions are identified by <strong>txid + index</strong> (e.g., <code>...i0</code>) and are bound to the first sat of the reveal input.</li>
+<li>Inscription #0 was a PNG skull inscribed by Casey Rodarmor in block 767,430 (December 14, 2022).</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">19.8.1</span>Looking Ahead</h3>
+<p>Inscriptions use the witness to embed <em>non-fungible</em> content—one inscription per sat. Chapter 20 examines <strong>Runes</strong>, a protocol that uses <code>OP_RETURN</code> to create <em>fungible</em> tokens on Bitcoin, with an entirely different transaction anatomy.</p>
 <p>*Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>How is a runestone output identified in a transaction?</li>
-<li>What encoding is used for integers in the runestone payload?</li>
-<li>What is a cenotaph, and what happens to runes entering a transaction with one?</li>
-<li>How are rune names encoded?</li>
-<li>What block activated the Runes protocol?</li>
+<li>How are ordinal numbers assigned to satoshis?</li>
+<li>What does the "ord" marker in an inscription envelope signify?</li>
+<li>Why does the inscription protocol use a two-phase commit/reveal pattern?</li>
+<li>What is the maximum size of a single data push in a Taproot script?</li>
+<li>What happens to sats that are not claimed by any output (i.e., the fee)?</li>
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>Encode the integer 300 in LEB128 format.  Show your work.</li>
-<li>A rune has divisibility 3, symbol #, and an amount of 12,345 atomic units.  How is this displayed to the user?</li>
-<li>In the specimen transaction, the fee is 673,200,000 sats for 187 vB.  Compare this to the feerate of Inscription #0 (Chapter 19: 322 sats for 322 vB).  What accounts for the difference?</li>
+<li>Calculate the ordinal number of the first sat mined in block 767,430 (Inscription #0's block). Show your work by epoch.</li>
+<li>A "Hello, world!" text inscription (13 bytes of content, MIME type <code>text/ plain; charset= utf-8</code>) is revealed in a transaction with 82 bytes of non-witness data. Estimate the total witness size and the transaction's weight.</li>
+<li>In Inscription #0's reveal transaction, the stripped size is 82 bytes and the total size is 1,040 bytes. Verify the weight (1,286 WU) and vsize (322 vB) using the <a href="https://bips.magicinternetmath.com/#/section/16" target="_blank" style="color:var(--bitcoin)" title="Study BIP 141 on Magic Internet Math">BIP 141</a> weight formula.</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why the Runes protocol uses <code>OP_RETURN</code> instead of witness data for its protocol messages.  What are the tradeoffs compared to the inscription approach?</li>
-<li>Why does the Runes protocol burn all runes on cenotaph rather than falling back to a default behavior (e.g., returning runes to the sender)?  Analyze the game-theoretic implications.</li>
-<li>Why does etching a non-reserved rune name require a commitment in a tapscript with six confirmations?  What attack does this prevent?</li>
+<li>Explain why <code>OP_FALSE OP_IF …\ OP_ENDIF</code> is a <strong>no-op</strong> in Bitcoin Script. Why is this property essential for inscriptions?</li>
+<li>Why did <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a>'s removal of the 10,000-byte script size limit have a larger practical impact on inscriptions than the witness discount?</li>
+<li>The ordinal transfer rule is FIFO. Construct a scenario where a 3-input, 2-output transaction results in an inscribed sat ending up in the fee (lost to the miner).</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li><strong>OP_RETURN evolution.</strong>   Compare the <code>OP_RETURN</code> usage in Runes (Chapter 20) with the simple data embedding in Chapter 15.  How does adding <code>OP_13</code> and LEB128 encoding transform <code>OP_RETURN</code> from a raw data field into a structured protocol layer?</li>
-<li><strong>Weight comparison.</strong>   A rune mint transaction has a 40-byte runestone in an <code>OP_RETURN</code> output plus a standard P2TR input and output.  Estimate its weight.  Compare to a minimal inscription (Ch. 19) with 40 bytes of content.</li>
+<li><strong>Taproot dependency.</strong> Compare the inscription mechanism (Taproot script-path, witness envelope) with the OP_RETURN data embedding from Chapter 15. Why can't inscriptions use OP_RETURN? What are the size and cost tradeoffs?</li>
+<li><strong>Block weight economics.</strong> A 400,000-byte JPEG inscription fills nearly an entire block's witness budget. Calculate its weight and the percentage of the 4,000,000 WU block limit it consumes. What does this imply for other transactions in that block?</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>The Runes protocol and the Lightning Network (Chapter 18) both build complex functionality from Bitcoin's existing transaction primitives—without any consensus changes.  Compare their approaches: what parts of the transaction anatomy does each protocol exploit?</li>
-<li>If Bitcoin's <code>OP_RETURN</code> size limit were reduced to 40 bytes (as some proposals have suggested), how would this affect the Runes protocol?  Could runestones still function?</li>
+<li>Chapter 20 covers Runes (fungible tokens via OP_RETURN). Compare the on-chain footprint of an inscription (witness data) vs. a Rune etching (OP_RETURN). Which is more efficient per byte of protocol data, and why?</li>
+<li>Could the inscription envelope format work with pre-Taproot transaction types (e.g., P2WSH)? What consensus or relay-policy constraints would prevent it?</li>
 </ol>
 <p>*Solutions</p>
-<p><strong>L1.</strong>   A runestone output is identified by a scriptPubKey beginning with <code>OP_RETURN OP_13</code> (bytes <code>6a 5d</code>).  The <code>OP_13</code> distinguishes it from other <code>OP_RETURN</code> protocols.</p>
-<p><strong>L2.</strong>   <strong>LEB128</strong> (Little-Endian Base 128).  Each byte uses 7 bits for data and bit 7 as a continuation flag.  Values up to 128 bits (the width of rune amounts) can be encoded.</p>
-<p><strong>L3.</strong>   A cenotaph is a <strong>malformed runestone</strong>—one containing unrecognized even tags, invalid varints, out-of-range outputs, or other errors.  All runes entering the transaction are <strong>burned</strong> (permanently destroyed).  This ensures old clients never silently misroute runes when the protocol evolves.</p>
-<p><strong>L4.</strong>   As <strong>modified base-26 integers</strong>: A = 0, B = 1, …, Z = 25, AA = 26, AB = 27, and so on.  The 128-bit encoding allows names up to 26 characters.</p>
-<p><strong>L5.</strong>   Block <strong>840,</strong>000 (April 20, 2024)—the same block as Bitcoin's fourth halving.</p>
-<p><strong>H1.</strong>   <span class="math" title="300 = 256 + 44 = 2 × 128 + 44">300 = 256 + 44 = 2 × 128 + 44</span>.</p>
-<p>LEB128 encoding: take 7 bits at a time from the least significant end.</p>
+<p><strong>L1.</strong> Ordinals are assigned <strong>sequentially in the order sats are mined</strong>. The first sat of the genesis block is ordinal 0. Each block's subsidy adds the next batch. The first sat of block \(h\) has ordinal \(\sum_{i=0}^{h-1} \texttt{subsidy}(i)\).</p>
+<p><strong>L2.</strong> The "ord" marker (<code>0x6f7264</code>) <strong>disambiguates</strong> Ordinals inscriptions from other potential uses of the <code>OP_FALSE OP_IF</code> envelope pattern. It is the first push inside the envelope and identifies the protocol.</p>
+<p><strong>L3.</strong> Taproot script-path spends can only be made from <strong>existing</strong> Taproot outputs. The commit transaction creates the P2TR output that commits to the script tree containing the inscription. The reveal transaction then spends it, exposing the tapscript (and the embedded data) in the witness. You cannot create and spend a Taproot output in the same transaction.</p>
+<p><strong>L4.</strong> <strong>520 bytes.</strong> This is a Taproot consensus rule inherited from the original script push limit. Larger content is split across multiple pushes within the envelope.</p>
+<p><strong>L5.</strong> Unclaimed sats (the transaction fee) flow to the <strong>coinbase transaction</strong> of the block. In ordinal theory, the coinbase has implicit inputs for fees, so these sats are assigned to the miner's coinbase outputs following the standard FIFO rule.</p>
+<p><strong>H1.</strong> Block 767,430 is in epoch 3 (blocks 630,000–839,999).</p>
+<table>
+<tr><th>Epoch</th><th>Sats Contributed</th><th>Calculation</th></tr>
+<tr><td>0</td><td>1,050,000,000,000,000</td><td>\(210,000 \times 5,000,000,000\)</td></tr>
+<tr><td>1</td><td>525,000,000,000,000</td><td>\(210,000 \times 2,500,000,000\)</td></tr>
+<tr><td>2</td><td>262,500,000,000,000</td><td>\(210,000 \times 1,250,000,000\)</td></tr>
+<tr><td>3 (partial)</td><td>85,893,750,000,000</td><td>\(137,430 \times 625,000,000\)</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>1,</strong>923,393,750,000,000</td><td></td></tr>
+</table>
+<p>The first sat of block 767,430 is ordinal <strong>1,</strong>923,393,750,000,000. The 137,430 partial-epoch blocks come from \(767,430 - 630,000\).</p>
+<p><strong>H2.</strong> The tapscript contains:</p>
 <ul>
-<li><span class="math" title="300  128 = 44">300  128 = 44</span> (binary: <code>0101100</code>). More bytes follow, so set bit 7: <span class="math" title="44 + 128 = 172 = <code>0xac</code>">44 + 128 = 172 = <code>0xac</code></span>.</li>
-<li><span class="math" title="300  128 = 2">300  128 = 2</span> (binary: <code>0000010</code>). Last byte, so bit 7 stays clear: <span class="math" title="2 = <code>0x02</code>">2 = <code>0x02</code></span>.</li>
+<li>Spending condition: 33 bytes (<code>&lt;pubkey&gt;</code>) + 1 byte (<code>OP_CHECKSIG</code>) = 34 bytes</li>
+<li>Envelope overhead: <code>OP_0</code>(1) + <code>OP_IF</code>(1) + push "ord"(1+3) + push tag 1(1+1) + push MIME(1+24) + <code>OP_0</code>(1) + <code>OP_ENDIF</code>(1) = 36 bytes</li>
+<li>Body: 1 + 13 = 14 bytes (single push, fits in one <code>OP_PUSHBYTES_13</code>)</li>
 </ul>
-<p>Result: <code>ac 02</code>.</p>
-<p><strong>H2.</strong>   Divisibility 3 means three decimal places.  <span class="math" title="12,345">12,345</span> atomic units <span class="math" title="= 12,345 / 10^3 = 12.345">= 12,345 / 10^3 = 12.345</span>.  With symbol #: displayed as <strong>12.345 #</strong>.</p>
-<p><strong>H3.</strong>   Inscription #0 paid <span class="math" title=""></span>1 sat/vB (322 sats for 322 vB, block 767,430, December 2022).  The rune specimen paid <span class="math" title=""></span>3,600,000 sat/vB (6.732 BTC for 187 vB, block 840,000, April 2024).  The difference is <strong>not</strong> a protocol cost—it reflects the extreme competition for inclusion in block 840,000, which simultaneously activated the Runes protocol and the fourth halving.  Both events attracted massive demand for block space.  Normal rune transactions pay market feerates comparable to any other Bitcoin transaction.</p>
-<p>=800 <strong>P1.</strong>   Runestone payloads are small (<span class="math" title="<"><</span>80 bytes for typical operations), so the 4<span class="math" title="×">×</span> weight penalty of non-witness data is modest in absolute terms (<span class="math" title="<"><</span>320 WU).  Using <code>OP_RETURN</code> makes the protocol message visible in the transaction's output list without parsing witness data—simpler for indexers and light clients.  Inscriptions use the witness because their payloads are <em>large</em> (images, media), where the 4<span class="math" title="×">×</span> discount matters enormously.  Runes are optimized for <em>compact protocol messages</em>; inscriptions are optimized for <em>bulk data storage</em>.</p>
-<p><strong>P2.</strong>   "Returning to sender" requires knowing which input owns which runes—a complex, potentially ambiguous operation.  A default fallback would create situations where old clients <em>think</em> runes went to one place while new clients know they went to another, breaking consensus on rune state.  Burning is <strong>unambiguous</strong>: all parties agree the runes are destroyed.  This creates a strong incentive for users to keep software updated (protecting their runes) while ensuring the protocol can safely evolve by adding new even tags.  The harshness of the penalty is the mechanism's strength—it eliminates ambiguity entirely.</p>
-<p><strong>P3.</strong>   Without a commitment requirement, an attacker could observe a pending etching transaction in the mempool, extract the desired rune name, and submit a competing etching at higher feerate to claim the name first (front-running).  The six-confirmation tapscript commitment means the name must be committed to a confirmed UTXO <em>before</em> the etching transaction appears.  Six confirmations (<span class="math" title=""></span>60 minutes) make it impractical to front-run because the commitment must be buried deep enough that reorganizing it out would require significant hashrate.</p>
-<p><strong>C1.</strong>   Chapter 15's <code>OP_RETURN</code> is raw data embedding—arbitrary bytes with no structure beyond what the application imposes.  Runes adds the <code>OP_13</code> prefix as a protocol discriminator, LEB128 encoding for compact 128-bit integer representation, and a defined tag/value schema that gives the data <em>semantics</em> (etching, minting, transferring).  This transforms <code>OP_RETURN</code> from a "write arbitrary bytes" mechanism into a <em>structured protocol layer</em> with versioning (even/odd tag parity) and error handling (cenotaphs).</p>
-<p><strong>C2.</strong>   Rune mint (P2TR 1-in-2-out with 40-byte runestone):</p>
-<ul>
-<li>Non-witness (stripped): version(4) + vin(1) + txid(32) + vout(4) + scriptsig(1) + nseq(4) + vout(1) + out0[value(8)+spk(34)] + out1[value(8)+scriptPubKey(44)] + locktime(4) <span class="math" title="= 146">= 146</span> B.</li>
-<li>Witness + overhead: marker/flag(2) + item_count(1) + varint(1) + sig(64) <span class="math" title="= 68">= 68</span> B.  Total <span class="math" title="= 214">= 214</span> B.</li>
-<li>Weight: <span class="math" title="146 × 3 + 214 = 438 + 214 = 652">146 × 3 + 214 = 438 + 214 = 652</span> WU (<span class="math" title="≈">≈</span>163 vB).</li>
-</ul>
-<p>Minimal inscription with 40 bytes of content:</p>
-<ul>
-<li>Non-witness: <span class="math" title=""></span>82 bytes (same as Chapter 19 specimen structure).</li>
-<li>Witness: sig(64) + tapscript(<span class="math" title=""></span>90 bytes: pubkey + checksig + envelope with 40 bytes) + control(33) + overhead <span class="math" title="≈">≈</span> 191 bytes.</li>
-<li>Weight: <span class="math" title="82 × 4 + (82 + 191 + 2) = 328 + 275 = 603">82 × 4 + (82 + 191 + 2) = 328 + 275 = 603</span> WU (<span class="math" title="≈">≈</span>151 vB).</li>
-</ul>
-<p>The inscription is slightly lighter (<span class="math" title=""></span>151 vB vs.\ <span class="math" title=""></span>163 vB) because the 40-byte payload benefits from the witness discount.  For small payloads, the difference is modest.  As payload size grows, the witness discount favors inscriptions increasingly.</p>
-<p><strong>B1.</strong>   Lightning exploits <strong>P2WSH</strong> (funding output), <strong>multisig</strong> (2-of-2 control), <strong>timelocks</strong> (CSV, CLTV for revocation and HTLC timeouts), and <strong>SegWit</strong> (malleability fix for the commitment chain).  Runes exploit <strong>OP_RETURN</strong> (protocol messages), <strong>Taproot script commitments</strong> (name front-running protection), and the <strong>output ordering</strong> rules of standard transactions.  Lightning builds a persistent off-chain state machine; Runes builds a token ledger.  Both are purely interpretive—no consensus changes required—but they interpret different transaction fields for different purposes.</p>
-<p>=600 <strong>B2.</strong>   Most runestone payloads are <span class="math" title="<"><</span>40 bytes for simple mints and transfers, so a 40-byte limit would still accommodate basic operations.  However, complex etchings with multiple fields (name, symbol, divisibility, terms, premine) can exceed 40 bytes, and transactions with many edicts certainly would.  The protocol could adapt by splitting operations across multiple transactions, but this would increase complexity and cost.  More critically, the 40-byte limit would constrain future protocol evolution by limiting the number of tag/value pairs per runestone.</p>
-  <div class="chapter-nav">
-    <a href="ch18.html">← Ch. 18</a>
-    <a href="appA.html">Appendix A →</a>
-  </div>
+<p>Tapscript total: \(34 + 36 + 14 = 84\) bytes. Add Schnorr signature (64 bytes) and control block (33 bytes). Witness items with varints: \(1 + 64 + 1 + 84 + 1 + 33 = 184\) bytes. Add witness item count (1 byte) and marker+flag (2 bytes): total transaction \(\approx 82 + 2 + 1 + 184 = 269\) bytes.</p>
+<p>Weight: \(82 \times 3 + 269 = 246 + 269 = 515\) WU, or \(\lceil 515/4 \rceil = 129\) vB.</p>
+<p><strong>H3.</strong> Weight \(= \text{stripped\_size} \times 3 + \text{total\_size} = 82 \times 3 + 1{,}040 = 246 + 1{,}040 = 1{,}286\) WU.</p>
+<p>vsize \(= \lceil 1{,}286 / 4 \rceil = \lceil 321.5 \rceil = 322\) vB.</p>
+<p>Fee rate: \(322 \div 322 \approx 1\) sat/vB.</p>
+<p><strong>P1.</strong> In Bitcoin Script, <code>OP_IF</code> pops the top stack element and executes the following code <strong>only if</strong> the element is nonzero (true). <code>OP_FALSE</code> pushes zero, so <code>OP_IF</code> always takes the "else" branch—which, in the absence of an <code>OP_ELSE</code>, means jumping directly to <code>OP_ENDIF</code>. All data pushes between <code>OP_IF</code> and <code>OP_ENDIF</code> are <strong>parsed but never executed</strong>. This is essential because inscription data (binary images, HTML, etc.) would cause script failures if executed—they are not valid opcodes or stack elements in an execution context. The envelope ensures the data is <em>recorded</em> on-chain (in the witness) but <em>ignored</em> by the script interpreter.</p>
+<p>=1000 <strong>P2.</strong> The witness discount reduces the <em>cost per byte</em> of inscription data by 75% (1 WU vs. 4 WU). But the 10,000-byte script limit would have capped inscription size to 10 KB regardless of cost. <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a>'s removal of this limit changed the <em>maximum possible size</em> from 10 KB to 4 MB (the entire block weight budget). Without the size limit removal, inscriptions would be limited to small text or tiny images. The discount makes large inscriptions <em>affordable</em>; the size limit removal makes them <em>possible</em>.</p>
+<p><strong>P3.</strong> Suppose Alice holds three UTXOs: input 0 has 5,000 sats (with an inscription on sat 0), input 1 has 3,000 sats, input 2 has 2,000 sats. Total: 10,000 sats. She creates a transaction with output 0 = 4,000 sats and output 1 = 5,500 sats, paying a 500-sat fee.</p>
+<p>FIFO assignment: output 0 gets the first 4,000 sats from input 0 (ordinals 0–3,999). Output 1 gets the remaining 1,000 from input 0 (ordinals 4,000–4,999), then 3,000 from input 1, then 1,500 from input 2. The last 500 sats from input 2 are the fee.</p>
+<p>The inscription (on sat 0 of input 0) ends up in output 0. Now change the outputs: output 0 = 4,000 sats, output 1 = 5,000 sats, fee = 1,000. If Alice carelessly sets output 0 = 0 sats and output 1 = 9,000 sats, then the first 9,000 sats fill output 1 and the final 1,000 sats (from input 2) are the fee. The inscribed sat (sat 0 of input 0) goes to output 1.</p>
+<p>For the sat to be <em>lost</em>: Alice must set total outputs such that the inscribed sat's position exceeds the sum of all output values. For example: inputs = [5,000, 3,000, 2,000] (inscription on sat 0), output 0 = 0 sats is impossible (dust). A practical scenario: output values sum to 4,999 sats (below the inscribed sat's position of sat 5,000 from input 1). Actually the inscription is on input 0, sat 0—the very first sat. It can only be lost to fees if <strong>no output</strong> exists (all value goes to fees), which is pathological.</p>
+<p>A more realistic scenario: the inscription is on sat 4,999 of input 0 (the last sat). Output 0 = 4,999 sats, output 1 = 4,500 sats, fee = 501. FIFO: output 0 gets sats 0–4,998 from input 0. Output 1 gets sat 4,999 from input 0 plus 3,000 from input 1 plus 1,500 from input 2. The inscribed sat lands in output 1. For it to fall into the fee: outputs must sum to fewer sats than the inscribed sat's ordinal position in the combined input stream. If the inscription is on the <em>last</em> sat of the last input, and the fee is large enough, it can be lost.</p>
+<p><strong>C1.</strong> OP_RETURN (Chapter 15) embeds data in a <strong>scriptPubKey</strong> output, which is non-witness data (4 WU/byte). Maximum: 80 bytes of data. Inscriptions embed data in the <strong>witness</strong>, which costs 1 WU/byte, and have no practical size limit beyond the block weight.</p>
+<p>Tradeoffs: OP_RETURN is 4\(\times\) more expensive per byte but creates a provably unspendable output (no UTXO bloat). Inscriptions are 4\(\times\) cheaper per byte but require a spendable Taproot output, increasing UTXO set pressure. OP_RETURN is limited to 80 bytes; inscriptions can store megabytes. For small metadata (transaction timestamps, proof anchors), OP_RETURN is simpler and cheaper in absolute terms. For large data (images, media), only inscriptions are feasible.</p>
+<p><strong>C2.</strong> A 400,000-byte JPEG in the witness, with 82 bytes of non-witness data:</p>
+<p>Weight \(= 82 \times 3 + (82 + 2 + 400,000 + overhead) \approx 246 + 400,200 \approx 400,446\) WU.</p>
+<p>As a fraction of the 4,000,000 WU block limit: \(400,446 / 4,000,000 \approx 10.0%\). A single large inscription consumes roughly 10% of a block's capacity, leaving 90% for other transactions. A 4 MB inscription (the theoretical maximum) would consume the <em>entire</em> block.</p>
+<p><strong>B1.</strong> Inscriptions store data in the <strong>witness</strong> at 1 WU/byte. Rune etchings store protocol data in <strong>OP_RETURN outputs</strong> at 4 WU/byte. Per byte of protocol data, inscriptions are 4\(\times\) more weight-efficient. However, Rune protocol messages are small (typically \(<\)80 bytes), so the absolute weight difference is modest. Inscriptions are designed for large payloads (images, media); Runes are designed for compact token operations (etch, mint, transfer) where the total data is tiny.</p>
+<p><strong>B2.</strong> The <code>OP_FALSE OP_IF</code> envelope is syntactically valid in any script context, so it <em>could</em> appear in a P2WSH witness script. However, pre-Taproot scripts have a 10,000-byte <code>MAX_SCRIPT_SIZE</code> consensus limit, capping inscription size to 10 KB. Additionally, P2WSH witness data still receives the SegWit discount (1 WU/byte), but the script size limit makes it impractical for anything beyond small text. <a href="https://bips.magicinternetmath.com/#/section/22" target="_blank" style="color:var(--bitcoin)" title="Study BIP 342 on Magic Internet Math">BIP 342</a> (Tapscript) removed this limit specifically for Taproot script-path spends, which is why inscriptions require Taproot.</p>
+ <div class="chapter-nav">
+ <a href="ch18.html">← Ch. 18</a>
+ <a href="ch20.html">Ch. 20 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 <script src="tools/specimen-hex.js"></script>
 </body>

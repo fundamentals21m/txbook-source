@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hash160 Pipeline — Live Computation</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+/* ── Tool-specific styles (not covered by shared/styles.css) ── */
+.input-area { margin-bottom: 1rem; }
+.input-area label { font-weight: 600; font-size: 0.85rem; color: var(--midnight); display: block; margin-bottom: 0.3rem; }
+.input-area textarea {
+  width: 100%;
+  font-family: 'Courier New', monospace;
+  font-size: 0.78rem;
+  padding: 0.7rem 0.8rem;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  resize: vertical;
+  min-height: 3.2rem;
+  line-height: 1.6;
+}
+.input-area textarea:focus { outline: none; border-color: var(--midnight); }
+
+.presets { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0 0.8rem; }
+
+.error {
+  color: var(--input-red);
+  padding: 0.8rem;
+  background: rgba(220,50,50,0.06);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  margin-top: 1rem;
+}
+
+.pipeline { margin-top: 1rem; }
+.pipeline-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--midnight);
+  margin-bottom: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.selftest {
+  font-size: 0.7rem;
+  color: var(--warm-gray);
+  margin-top: 1.2rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--field-bg);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.selftest .pass { color: var(--output-green); font-weight: 600; }
+.selftest .fail { color: var(--input-red); font-weight: 600; }
+
+/* Final address result box (larger font override) */
+.s-result .stage-hex { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; }
+</style>
+</head>
+<body>
+
+<div class="app">
+<div class="tool-header">
+  <h1>Hash160 <span class="accent">Pipeline</span></h1>
+  <a class="back" href="../ch05.html">← Back to Chapter 5</a>
+</div>
+
+<div class="container scrollable">
+  <div class="input-area">
+    <label>Public Key (hex)</label>
+    <textarea id="pubkey-input" rows="2" spellcheck="false">04f46db5e9d61a9dc27b8d64ad23e7383a4e6ca164593c2527c038c0857eb67ee8e825dca65046b82c9331586c82e0fd1f633f25f87c161bc6f8a630121df2b3d3</textarea>
+    <div class="presets">
+      <button class="btn btn-preset active" onclick="setPreset(this,0)">Ch.5 specimen (uncompressed)</button>
+      <button class="btn btn-preset" onclick="setPreset(this,1)">Genesis coinbase</button>
+      <button class="btn btn-preset" onclick="setPreset(this,2)">Block 9 coinbase</button>
+      <button class="btn btn-preset" onclick="setPreset(this,3)">Hal Finney (compressed)</button>
+    </div>
+    <button class="btn btn-primary" onclick="runPipeline()">Compute Hash160</button>
+  </div>
+
+  <div id="output"></div>
+  <div id="selftest"></div>
+</div>
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+/* ── Presets ─────────────────────────────────────────────── */
+const PRESETS = [
+  '04f46db5e9d61a9dc27b8d64ad23e7383a4e6ca164593c2527c038c0857eb67ee8e825dca65046b82c9331586c82e0fd1f633f25f87c161bc6f8a630121df2b3d3',
+  '04678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f',
+  '0411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3',
+  '0305584980367b321fad7f1c1f4d5d723d0ac80c1d80c8ba12343965b48364537a'
+];
+
+function setPreset(btn, idx) {
+  document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('pubkey-input').value = PRESETS[idx];
+  runPipeline();
+}
+
+/* ── Main pipeline ───────────────────────────────────────── */
+async function runPipeline() {
+  const raw = document.getElementById('pubkey-input').value.replace(/\s/g, '').toLowerCase();
+  const out = document.getElementById('output');
+
+  if (!/^[0-9a-f]{66}$/.test(raw) && !/^[0-9a-f]{130}$/.test(raw)) {
+    out.innerHTML = '<div class="error">Invalid public key. Expected 33 bytes (66 hex chars, compressed) or 65 bytes (130 hex chars, uncompressed).</div>';
+    return;
+  }
+
+  const pubkeyBytes = hexToBytes(raw);
+  const isCompressed = pubkeyBytes.length === 33;
+
+  // Step 1: SHA-256
+  const sha256Hash = await sha256(pubkeyBytes);
+  const sha256Hex = bytesToHex(sha256Hash);
+
+  // Step 2: RIPEMD-160
+  const ripemdHash = ripemd160(sha256Hash);
+  const ripemdHex = bytesToHex(ripemdHash);
+
+  // Step 3: Version byte
+  const versioned = new Uint8Array(21);
+  versioned[0] = 0x00;
+  versioned.set(ripemdHash, 1);
+  const versionedHex = bytesToHex(versioned);
+
+  // Step 4: Checksum (double SHA-256, first 4 bytes)
+  const hash1 = await sha256(versioned);
+  const hash2 = await sha256(hash1);
+  const checksum = hash2.slice(0, 4);
+  const checksumHex = bytesToHex(checksum);
+
+  // Step 5: Full payload (25 bytes)
+  const payload = new Uint8Array(25);
+  payload.set(versioned);
+  payload.set(checksum, 21);
+
+  // Step 6: Base58Check
+  const address = base58Encode(payload);
+
+  // Build HTML
+  let html = '<div class="pipeline">';
+  html += '<div class="pipeline-title">Hash160 + Base58Check Pipeline</div>';
+
+  html += pipelineStage(1, 'Public Key',
+    formatHex(raw, 8),
+    `${isCompressed ? 'Compressed' : 'Uncompressed'} SEC point on secp256k1`,
+    's-pubkey',
+    `${pubkeyBytes.length} bytes`);
+
+  html += pipelineArrow();
+
+  html += pipelineStage(2, 'SHA-256',
+    formatHex(sha256Hex, 8),
+    'First hash — reduces any-length input to a fixed 256-bit digest',
+    's-sha256',
+    '32 bytes');
+
+  html += pipelineArrow();
+
+  html += pipelineStage(3, 'RIPEMD-160',
+    formatHex(ripemdHex, 4),
+    'Second hash — compresses to 160 bits. This is the pubkey hash that lives in the scriptPubKey.',
+    's-ripemd',
+    '20 bytes');
+
+  html += pipelineArrow();
+
+  html += pipelineStage(4, 'Prepend Version Byte',
+    `<span class="h-version">00</span> <span class="h-hash">${formatHex(ripemdHex, 4)}</span>`,
+    '0x00 = mainnet P2PKH. This byte is why all P2PKH addresses start with "1".',
+    's-version',
+    '21 bytes');
+
+  html += pipelineArrow();
+
+  html += pipelineStage(5, 'Double-SHA-256 Checksum',
+    `<span class="h-checksum">${formatHex(checksumHex, 4)}</span>`,
+    `First 4 bytes of SHA-256(SHA-256(${formatHex(versionedHex.slice(0,8))}…)). Catches typos with 1-in-4.3-billion reliability.`,
+    's-checksum',
+    '4 bytes');
+
+  html += pipelineArrow();
+
+  const payloadHex = bytesToHex(payload);
+  html += pipelineStage(6, 'Full Payload',
+    `<span class="h-version">${payloadHex.slice(0,2)}</span> <span class="h-hash">${formatHex(payloadHex.slice(2,42), 4)}</span> <span class="h-checksum">${formatHex(payloadHex.slice(42), 4)}</span>`,
+    'Version (green) + Hash160 (purple) + Checksum (red) — ready for Base58 encoding',
+    's-payload',
+    '25 bytes');
+
+  html += pipelineArrow();
+
+  html += pipelineStage('&#10003;', 'P2PKH Address',
+    address,
+    '',
+    's-result',
+    `${address.length} characters`);
+
+  html += '</div>';
+
+  html += `<div class="final-addr">
+    <div class="lbl">Base58Check Address</div>
+    <div class="addr">${address}</div>
+  </div>`;
+
+  out.innerHTML = html;
+
+  // Cascade animation
+  animatePipeline(out);
+}
+
+/* ── Self-test on load ───────────────────────────────────── */
+async function selfTest() {
+  const el = document.getElementById('selftest');
+  const tests = [];
+
+  // RIPEMD-160("abc") should be 8eb208f7e05d987a9b044a8e98c6b087f15a0bfc
+  const abc = new TextEncoder().encode('abc');
+  const r1 = bytesToHex(ripemd160(abc));
+  const r1ok = r1 === '8eb208f7e05d987a9b044a8e98c6b087f15a0bfc';
+  tests.push(`RIPEMD-160("abc"): <span class="${r1ok?'pass':'fail'}">${r1ok?'PASS':'FAIL — '+r1}</span>`);
+
+  // SHA-256("abc") should be ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  const s1 = bytesToHex(await sha256(abc));
+  const s1ok = s1 === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  tests.push(`SHA-256("abc"): <span class="${s1ok?'pass':'fail'}">${s1ok?'PASS':'FAIL — '+s1}</span>`);
+
+  // Full pipeline: specimen key → 1BNwxHGaFbeUBitpjy2AsKpJ29Ybxntqvb
+  const pk = hexToBytes('04f46db5e9d61a9dc27b8d64ad23e7383a4e6ca164593c2527c038c0857eb67ee8e825dca65046b82c9331586c82e0fd1f633f25f87c161bc6f8a630121df2b3d3');
+  const h = ripemd160(await sha256(pk));
+  const v = new Uint8Array(21); v[0]=0; v.set(h,1);
+  const c = (await sha256(await sha256(v))).slice(0,4);
+  const p = new Uint8Array(25); p.set(v); p.set(c,21);
+  const addr = base58Encode(p);
+  const aok = addr === '1BNwxHGaFbeUBitpjy2AsKpJ29Ybxntqvb';
+  tests.push(`Full pipeline → address: <span class="${aok?'pass':'fail'}">${aok?'PASS':'FAIL — '+addr}</span>`);
+
+  el.innerHTML = `<div class="selftest">Self-test: ${tests.join(' · ')}</div>`;
+}
+
+// Run on load
+selfTest();
+runPipeline();
+</script>
+</body>
+</html>

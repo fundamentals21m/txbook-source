@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TapTweak Demo — Taproot Output Key Derivation</title>
+<style>
+  :root {
+    --midnight: #191970; --bitcoin: #f7931a;
+    --input-red: #dc3232; --output-green: #009646; --witness-violet: #8000c8;
+    --warm-gray: #807669; --field-bg: #fafaf5; --border: #e0ddd6;
+    --success: #28a745; --danger: #dc3545; --info: #2962ff;
+    --bg: #fefdfb; --text: #1a1a2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, sans-serif; font-size: 14px;
+    color: var(--text); background: var(--bg); line-height: 1.5; padding: 1rem;
+  }
+  .tool-header {
+    background: var(--midnight); color: #fff; padding: 0.75rem 1rem;
+    display: flex; align-items: baseline; gap: 0.5rem; border-radius: 6px;
+    margin-bottom: 1rem;
+  }
+  .tool-header h1 { font-size: 1rem; font-weight: 700; }
+  .tool-header .accent { color: var(--bitcoin); }
+  .tool-header .subtitle { font-size: 0.75rem; opacity: 0.8; margin-left: auto; }
+  .container { max-width: 900px; margin: 0 auto; }
+
+  .mode-row {
+    display: flex; gap: 0.4rem; margin-bottom: 0.9rem; flex-wrap: wrap;
+  }
+  .mode-btn {
+    background: var(--field-bg); color: var(--midnight);
+    border: 1px solid var(--border); padding: 0.4rem 0.9rem;
+    border-radius: 4px; font-family: inherit; font-size: 0.78rem;
+    font-weight: 600; cursor: pointer;
+  }
+  .mode-btn.active {
+    background: var(--bitcoin); color: #fff; border-color: transparent;
+  }
+  .mode-btn:hover:not(.active) { background: #eee; }
+
+  .inputs-section {
+    background: #fff; border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.9rem 1rem; margin-bottom: 1rem;
+  }
+  .inputs-section h2 {
+    font-size: 0.85rem; color: var(--midnight); margin-bottom: 0.6rem;
+    font-weight: 700;
+  }
+
+  .field-row {
+    display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem;
+    align-items: center; margin-bottom: 0.5rem; font-size: 0.82rem;
+  }
+  .field-row label {
+    font-family: 'Courier New', monospace; color: var(--midnight);
+    font-weight: 600;
+  }
+  input[type=text], textarea {
+    width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--border);
+    border-radius: 4px; font-family: 'Courier New', monospace; font-size: 0.76rem;
+    background: var(--field-bg); color: var(--text);
+  }
+  input[type=text]:focus, textarea:focus {
+    outline: none; border-color: var(--midnight);
+  }
+  input[type=text]:disabled { background: #f0f0f0; color: #999; cursor: not-allowed; }
+
+  button {
+    background: var(--bitcoin); color: #fff; border: none; border-radius: 4px;
+    padding: 0.4rem 0.9rem; font-family: inherit; font-size: 0.8rem;
+    font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: #e57a00; }
+  button.secondary {
+    background: var(--field-bg); color: var(--midnight);
+    border: 1px solid var(--border);
+  }
+  button.secondary:hover { background: #eee; }
+
+  .btn-row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.7rem; flex-wrap: wrap; }
+  .note { font-size: 0.73rem; color: var(--warm-gray); font-style: italic; }
+
+  .step {
+    background: #fff; border: 1px solid var(--border); border-radius: 6px;
+    margin-bottom: 0.6rem; overflow: hidden;
+  }
+  .step-hdr {
+    background: var(--field-bg); padding: 0.4rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700; color: var(--midnight); font-size: 0.8rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .step-num {
+    background: var(--bitcoin); color: #fff; width: 1.3rem; height: 1.3rem;
+    border-radius: 3px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 0.72rem; font-weight: 700;
+  }
+  .step-body { padding: 0.6rem 0.9rem; }
+  .step-body .eq {
+    font-family: 'Courier New', monospace; font-size: 0.78rem;
+    color: var(--text); word-break: break-all; margin-bottom: 0.25rem;
+  }
+  .step-body .eq .k { color: var(--midnight); font-weight: 700; }
+  .step-body .eq .v { color: var(--bitcoin); }
+  .step-body .explain {
+    font-size: 0.75rem; color: var(--warm-gray); margin-top: 0.25rem;
+  }
+
+  .output-box {
+    background: rgba(128,0,200,0.05); border: 2px solid var(--witness-violet);
+    border-radius: 8px; padding: 0.9rem 1rem; margin-top: 0.8rem;
+  }
+  .output-box h3 {
+    color: var(--witness-violet); font-size: 0.9rem; margin-bottom: 0.5rem;
+  }
+  .output-box .outkey {
+    font-family: 'Courier New', monospace; font-size: 0.82rem;
+    word-break: break-all; color: var(--witness-violet);
+    background: #fff; border: 1px solid rgba(128,0,200,0.25);
+    border-radius: 4px; padding: 0.4rem 0.6rem; margin-bottom: 0.3rem;
+  }
+  .output-box .scriptpk {
+    font-family: 'Courier New', monospace; font-size: 0.76rem;
+    color: var(--output-green); background: rgba(0,150,70,0.05);
+    border: 1px solid rgba(0,150,70,0.25); border-radius: 4px;
+    padding: 0.4rem 0.6rem;
+  }
+  .output-box .takeaway {
+    font-size: 0.78rem; color: var(--warm-gray); margin-top: 0.6rem;
+    font-style: italic;
+  }
+
+  .error {
+    background: rgba(220,53,69,0.08); border: 1px solid var(--danger);
+    color: var(--danger); padding: 0.5rem 0.7rem; border-radius: 4px;
+    font-size: 0.8rem; margin-top: 0.5rem;
+  }
+
+  @media (max-width: 600px) {
+    .field-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1><span class="accent">⊕</span> TapTweak Demo</h1>
+  <span class="subtitle">Internal key + script tree → output key Q</span>
+</div>
+
+<div class="container">
+
+<p style="font-size:0.82rem;margin-bottom:0.8rem;color:var(--warm-gray)">
+Taproot's output key <em>Q</em> is not the signer's raw public key. It is a
+<strong>tweaked</strong> key that commits to an optional script tree without
+revealing anything about it. This tool shows how <em>Q</em> is derived from
+an internal key <em>P</em> and (optionally) a Merkle root <em>c</em>.
+</p>
+
+<div class="mode-row">
+  <button class="mode-btn active" id="mode-nokey" onclick="setMode('nokey')">Key-path only (no script tree)</button>
+  <button class="mode-btn" id="mode-withtree" onclick="setMode('withtree')">With script tree</button>
+  <button class="mode-btn" id="mode-custom" onclick="setMode('custom')">Custom inputs</button>
+</div>
+
+<div class="inputs-section">
+  <h2>Inputs</h2>
+  <div class="field-row">
+    <label>P.x (internal key):</label>
+    <input type="text" id="in-px" spellcheck="false">
+  </div>
+  <div class="field-row">
+    <label>c (Merkle root):</label>
+    <input type="text" id="in-c" spellcheck="false" placeholder="(empty — no script tree)">
+  </div>
+  <div class="btn-row">
+    <button onclick="runTweak()">Compute Q →</button>
+    <span id="status" class="note"></span>
+  </div>
+  <div id="error-box"></div>
+</div>
+
+<div id="steps" style="display:none">
+  <div class="step">
+    <div class="step-hdr"><span class="step-num">1</span> Lift x-only <em>P.x</em> to full point <em>P</em></div>
+    <div class="step-body">
+      <div class="eq"><span class="k">P.y</span> = <span id="out-py" class="v">—</span></div>
+      <div class="explain">Solve <code>y² = x³ + 7 (mod p)</code> and pick the even-<em>y</em> solution (BIP 340 convention).</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-hdr"><span class="step-num">2</span> Build the tagged-hash input</div>
+    <div class="step-body">
+      <div class="eq"><span class="k">data</span> = <span id="out-data" class="v">—</span></div>
+      <div class="explain" id="data-explain">—</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-hdr"><span class="step-num">3</span> Compute the tweak scalar <em>t</em> — unpacking tagged_hash</div>
+    <div class="step-body">
+      <div class="explain" style="margin-bottom:0.5rem">
+        BIP 340 defines <code>tagged_hash(tag, x)</code> as
+        <code>SHA-256(SHA-256(tag) ‖ SHA-256(tag) ‖ x)</code>.
+        The double-prepended tag hash gives <strong>domain separation</strong> —
+        a hash computed with tag <code>"TapTweak"</code> can never collide with
+        one computed with tag <code>"BIP0340/challenge"</code> or
+        <code>"TapLeaf"</code>, even if the underlying <code>x</code> is identical.
+        Pre-hashing the tag (instead of prepending it raw) also aligns the
+        preimage to a 64-byte SHA-256 block boundary, so the first block is
+        cached across repeated calls with the same tag.
+      </div>
+
+      <div class="eq" style="border-top:1px dashed var(--border);padding-top:0.4rem;margin-top:0.4rem"><span class="k">3a.</span> tag_hash = SHA-256(<span style="color:var(--info)">"TapTweak"</span>)</div>
+      <div class="eq"><span class="k">tag_hash</span> = <span id="out-taghash" class="v">—</span></div>
+      <div class="explain">32 bytes. Constant <em>for this tag</em> — every TapTweak computation reuses it.</div>
+
+      <div class="eq" style="border-top:1px dashed var(--border);padding-top:0.4rem;margin-top:0.5rem"><span class="k">3b.</span> preimage = tag_hash ‖ tag_hash ‖ data</div>
+      <div class="eq"><span class="k">preimage</span> = <span id="out-preimage" class="v">—</span></div>
+      <div class="explain" id="out-preimage-len">—</div>
+
+      <div class="eq" style="border-top:1px dashed var(--border);padding-top:0.4rem;margin-top:0.5rem"><span class="k">3c.</span> raw hash = SHA-256(preimage)</div>
+      <div class="eq"><span class="k">t<sub>raw</sub></span> = <span id="out-traw" class="v">—</span></div>
+      <div class="explain">256-bit output interpreted as a big-endian integer.</div>
+
+      <div class="eq" style="border-top:1px dashed var(--border);padding-top:0.4rem;margin-top:0.5rem"><span class="k">3d.</span> reduce mod n (secp256k1 group order)</div>
+      <div class="eq"><span class="k">t</span> = t<sub>raw</sub> mod n = <span id="out-t" class="v">—</span></div>
+      <div class="explain" id="out-t-reduced">—</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-hdr"><span class="step-num">4</span> Scalar-multiply the tweak by <em>G</em></div>
+    <div class="step-body">
+      <div class="eq"><span class="k">tG.x</span> = <span id="out-tgx" class="v">—</span></div>
+      <div class="eq"><span class="k">tG.y</span> = <span id="out-tgy" class="v">—</span></div>
+      <div class="explain">Standard double-and-add on secp256k1. Same operation any Schnorr signer performs.</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-hdr"><span class="step-num">5</span> Point-add: <em>Q</em> = <em>P</em> + <em>t·G</em></div>
+    <div class="step-body">
+      <div class="eq"><span class="k">Q.x</span> = <span id="out-qx" class="v">—</span></div>
+      <div class="eq"><span class="k">Q.y</span> = <span id="out-qy" class="v">—</span></div>
+      <div class="explain"><em>Q</em> is a new curve point whose private scalar is <code>p + t</code> where <em>p</em> is the internal private key. The signer can still sign with <em>Q</em> because they know <em>p</em>; no one else knows either <em>P</em> or <em>c</em>.</div>
+    </div>
+  </div>
+</div>
+
+<div id="output-box" class="output-box" style="display:none">
+  <h3>Output key Q (what goes on-chain)</h3>
+  <div class="outkey" id="out-final">—</div>
+  <div style="font-size:0.76rem;color:var(--warm-gray);margin-bottom:0.4rem">The 32 bytes above are the <em>x</em>-only output key. The P2TR scriptPubKey is:</div>
+  <div class="scriptpk" id="out-spk">—</div>
+  <div class="takeaway" id="takeaway">—</div>
+</div>
+
+<div style="font-size:0.72rem;color:var(--warm-gray);text-align:center;margin-top:1rem;font-style:italic">
+  All computations run in-browser on real secp256k1.
+  Try changing <em>c</em> — the output key Q changes, but the scriptPubKey format stays identical.
+</div>
+
+</div>
+
+<script>
+/* --- secp256k1 primitives (shared with schnorr-verifier) --- */
+const P_ = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
+const N_ = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
+const GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+
+const mod = (a, m) => ((a % m) + m) % m;
+function modPow(b, e, m){ let r = 1n; b = mod(b, m); while (e > 0n){ if (e & 1n) r = (r*b)%m; e >>= 1n; b = (b*b)%m; } return r; }
+const modInv = (a, m) => modPow(mod(a, m), m - 2n, m);
+const modSqrt = a => modPow(a, (P_ + 1n) / 4n, P_);
+
+function liftX(x){
+  if (x <= 0n || x >= P_) throw new Error('x is not in the field');
+  const c = mod(mod(x*x*x, P_) + 7n, P_);
+  const yCand = modSqrt(c);
+  if (mod(yCand*yCand, P_) !== c) throw new Error('x is not on the curve');
+  return { x, y: (yCand & 1n) === 0n ? yCand : P_ - yCand };
+}
+
+function pointDouble(A){
+  if (A === null) return null;
+  const [x, y] = A;
+  if (y === 0n) return null;
+  const s = mod(3n*x*x * modInv(2n*y, P_), P_);
+  const x3 = mod(s*s - 2n*x, P_);
+  const y3 = mod(s*(x - x3) - y, P_);
+  return [x3, y3];
+}
+function pointAdd(A, B){
+  if (A === null) return B;
+  if (B === null) return A;
+  const [x1, y1] = A, [x2, y2] = B;
+  if (x1 === x2){
+    if (mod(y1 + y2, P_) === 0n) return null;
+    return pointDouble(A);
+  }
+  const s = mod((y2 - y1) * modInv(mod(x2 - x1, P_), P_), P_);
+  const x3 = mod(s*s - x1 - x2, P_);
+  const y3 = mod(s*(x1 - x3) - y1, P_);
+  return [x3, y3];
+}
+function scalarMul(k, Pt){
+  k = mod(k, N_);
+  if (k === 0n || Pt === null) return null;
+  let result = null; let addend = Pt;
+  while (k > 0n){
+    if (k & 1n) result = pointAdd(result, addend);
+    addend = pointDouble(addend);
+    k >>= 1n;
+  }
+  return result;
+}
+
+/* --- hex / BigInt --- */
+function hexToBytes(h){
+  h = h.replace(/^0x/, '').replace(/\s+/g, '');
+  if (h.length % 2) h = '0' + h;
+  const a = new Uint8Array(h.length / 2);
+  for (let i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i*2, 2), 16);
+  return a;
+}
+const bytesToHex = b => Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('');
+const bigIntToHex = (x, byteLen = 32) => x.toString(16).padStart(byteLen * 2, '0');
+const hexToBigInt = h => { h = h.replace(/^0x/, '').replace(/\s+/g, ''); return h ? BigInt('0x' + h) : 0n; };
+
+async function sha256(b){ const buf = await crypto.subtle.digest('SHA-256', b); return new Uint8Array(buf); }
+async function taggedHash(tag, data){
+  const tagHash = await sha256(new TextEncoder().encode(tag));
+  const msg = new Uint8Array(tagHash.length * 2 + data.length);
+  msg.set(tagHash, 0);
+  msg.set(tagHash, tagHash.length);
+  msg.set(data, tagHash.length * 2);
+  return await sha256(msg);
+}
+
+/* --- mode presets --- */
+const PRESETS = {
+  // "Key-path only" uses the Chapter 12 specimen's internal key
+  // as a realistic example. c is empty → output key commits to
+  // nothing but the key itself.
+  nokey: {
+    px: '50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0',
+    c:  '',
+    takeaway: 'No script tree: the output key Q = P + t·G where t hashes only P. This is the common key-path-only case — anyone spending must produce a Schnorr signature against Q, which requires the internal private key. The scriptPubKey reveals nothing about whether or not a script tree was committed.',
+  },
+  // "With script tree" uses same internal key + a sample Merkle root.
+  // The output key differs, but the on-chain format is identical.
+  withtree: {
+    px: '50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0',
+    c:  'fc547ac3bb0bc2d6bfd4c647e8342ad62ed89a15b005ccc2dde9efc4cb8573f0',
+    takeaway: 'With a Merkle root c, Q = P + tagged_hash("TapTweak", P.x ‖ c) · G. The output key differs from the no-script-tree case even though the internal key is identical. An on-chain observer cannot tell the difference — both cases produce a 32-byte key in the same OP_1 <32-byte> scriptPubKey format. That indistinguishability is Taproot\'s privacy feature.',
+  },
+  custom: {
+    px: '',
+    c:  '',
+    takeaway: 'Enter any internal key P.x and (optionally) a Merkle root c to see the derived output key. Try the same P.x with different c values — Q changes completely, but the scriptPubKey layout stays the same.',
+  },
+};
+let currentMode = 'nokey';
+
+function setMode(name){
+  currentMode = name;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('mode-' + name).classList.add('active');
+  const p = PRESETS[name];
+  document.getElementById('in-px').value = p.px;
+  document.getElementById('in-c').value = p.c;
+  document.getElementById('in-px').disabled = (name !== 'custom');
+  document.getElementById('in-c').disabled = (name !== 'custom');
+  document.getElementById('steps').style.display = 'none';
+  document.getElementById('output-box').style.display = 'none';
+  document.getElementById('error-box').innerHTML = '';
+  document.getElementById('status').textContent = '';
+}
+
+async function runTweak(){
+  const errorBox = document.getElementById('error-box');
+  errorBox.innerHTML = '';
+  document.getElementById('status').textContent = 'computing…';
+  try {
+    const pxHex = document.getElementById('in-px').value.trim();
+    const cHex = document.getElementById('in-c').value.trim();
+    if (!pxHex) throw new Error('P.x is required');
+
+    // Step 1: lift P.x
+    const pxBig = hexToBigInt(pxHex);
+    const P = liftX(pxBig);
+    document.getElementById('out-py').textContent = bigIntToHex(P.y);
+
+    // Step 2: build data = P.x (|| c if provided)
+    const pxBytes = hexToBytes(bigIntToHex(pxBig));
+    const cBytes = cHex ? hexToBytes(cHex) : new Uint8Array(0);
+    const data = new Uint8Array(pxBytes.length + cBytes.length);
+    data.set(pxBytes, 0);
+    if (cBytes.length) data.set(cBytes, pxBytes.length);
+    document.getElementById('out-data').textContent = bytesToHex(data);
+    document.getElementById('data-explain').textContent = cBytes.length
+      ? 'P.x concatenated with the Merkle root c (64 bytes total). Committing to c is what lets the script tree be provably bound to the output key.'
+      : 'Just P.x (32 bytes). No script tree means the tweak commits only to the internal key.';
+
+    // Step 3: unpack tagged_hash
+    // 3a: tag_hash = SHA-256("TapTweak")
+    const tagHash = await sha256(new TextEncoder().encode('TapTweak'));
+    document.getElementById('out-taghash').textContent = bytesToHex(tagHash);
+
+    // 3b: preimage = tag_hash || tag_hash || data
+    const preimage = new Uint8Array(tagHash.length * 2 + data.length);
+    preimage.set(tagHash, 0);
+    preimage.set(tagHash, tagHash.length);
+    preimage.set(data, tagHash.length * 2);
+    document.getElementById('out-preimage').textContent = bytesToHex(preimage);
+    document.getElementById('out-preimage-len').textContent =
+      `${preimage.length} bytes total (32 tag_hash + 32 tag_hash + ${data.length} data).`;
+
+    // 3c: raw hash
+    const tRawBytes = await sha256(preimage);
+    const tRaw = hexToBigInt(bytesToHex(tRawBytes));
+    document.getElementById('out-traw').textContent = bigIntToHex(tRaw);
+
+    // 3d: reduce mod n
+    const t = mod(tRaw, N_);
+    document.getElementById('out-t').textContent = bigIntToHex(t);
+    document.getElementById('out-t-reduced').textContent = tRaw < N_
+      ? `t_raw < n, so t = t_raw (no actual reduction needed for this input — holds for most inputs since n is only ~2⁻¹²⁸ below 2²⁵⁶).`
+      : `t_raw ≥ n, so the reduction subtracted n once.`;
+
+    // Step 4: t · G
+    const tG = scalarMul(t, [GX, GY]);
+    if (tG === null) throw new Error('t·G is at infinity');
+    document.getElementById('out-tgx').textContent = bigIntToHex(tG[0]);
+    document.getElementById('out-tgy').textContent = bigIntToHex(tG[1]);
+
+    // Step 5: Q = P + tG
+    const Q = pointAdd([P.x, P.y], tG);
+    if (Q === null) throw new Error('Q is at infinity');
+    document.getElementById('out-qx').textContent = bigIntToHex(Q[0]);
+    document.getElementById('out-qy').textContent = bigIntToHex(Q[1]);
+
+    // Output & scriptPubKey
+    const qxHex = bigIntToHex(Q[0]);
+    document.getElementById('out-final').textContent = qxHex;
+    document.getElementById('out-spk').textContent = 'OP_1 OP_PUSHBYTES_32 ' + qxHex;
+    document.getElementById('takeaway').textContent = PRESETS[currentMode].takeaway;
+
+    document.getElementById('steps').style.display = 'block';
+    document.getElementById('output-box').style.display = 'block';
+    document.getElementById('status').textContent = 'ok';
+  } catch(e){
+    errorBox.innerHTML = '<div class="error">' + e.message + '</div>';
+    document.getElementById('status').textContent = 'error';
+  }
+}
+
+setMode('nokey');
+</script>
+</body>
+</html>

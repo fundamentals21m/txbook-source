@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P2SH Two-Phase Evaluator</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+/* Tool-specific overrides */
+.two-col { grid-template-columns: 1fr 310px; }
+.script-scroll { border: 1px solid var(--border); border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+<div class="tool-header">
+  <h1>P2SH Two-Phase <span class="accent">Evaluator</span></h1>
+  <a class="back" href="../ch06.html">← Back to Chapter 6</a>
+</div>
+
+<div class="container">
+  <div class="controls">
+    <button class="btn btn-step" id="btn-step" onclick="step()">Step &rarr;</button>
+    <button class="btn btn-step" id="btn-run" onclick="runAll()">Run All &blacktriangleright;</button>
+    <button class="btn btn-reset" onclick="reset()">Reset</button>
+    <span class="step-ctr" id="step-ctr">Step 0 / 13</span>
+  </div>
+  <div class="narration" id="narration">Click <strong>Step &rarr;</strong> to begin the two-phase P2SH evaluation of a 2-of-3 multisig spend.</div>
+  <div class="two-col">
+    <div class="col-script">
+      <div class="script-scroll" id="script-scroll">
+        <div id="script-display"></div>
+      </div>
+      <div id="result-banner"></div>
+    </div>
+    <div class="col-stack">
+      <div class="op-boxes">
+        <div class="op-box op-box-current" id="op-current">
+          <div class="op-label">Current</div>
+          <span style="color:var(--warm-gray);font-weight:400;font-style:italic">&mdash;</span>
+        </div>
+        <div class="op-box op-box-next" id="op-next">
+          <div class="op-label">Next</div>
+          <span style="color:var(--warm-gray);font-weight:400;font-style:italic">&mdash;</span>
+        </div>
+      </div>
+      <div class="panel stack-panel">
+        <div class="panel-hdr">Stack <span id="stack-count" style="font-weight:400;color:var(--warm-gray);font-size:0.72rem">0 items</span></div>
+        <div class="stack-container" id="stack-display">
+          <div class="stack-empty">Empty</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+const SIG1 = '3044022027eec2f3…37f3201';
+const SIG2 = '30450221009e450de0…1da4f01';
+const KEY1 = '02ca35…0de7';
+const KEY2 = '03e5fa…495f';
+const KEY3 = '03ee66…ec21';
+
+const OPS = [
+  {phase:1, op:'OP_0', display:'00', type:'dummy', note:'Dummy byte (CHECKMULTISIG off-by-one bug)'},
+  {phase:1, op:'OP_PUSHBYTES_71', display:SIG1, type:'sig', note:'DER signature 1 + SIGHASH_ALL'},
+  {phase:1, op:'OP_PUSHBYTES_72', display:SIG2, type:'sig', note:'DER signature 2 + SIGHASH_ALL'},
+  {phase:1, op:'OP_PUSHDATA1 105', display:'[105-byte redeem script]', type:'script', note:'The serialized redeem script — last item pushed by scriptSig'},
+  {phase:1, op:'OP_HASH160', display:'', type:'op', note:'Hash the top item (the redeem script)'},
+  {phase:1, op:'Push <hash>', display:'d0982dd3…9aa7', type:'hash', note:'Expected script hash from the output being spent'},
+  {phase:1, op:'OP_EQUAL', display:'', type:'op', note:'Compare computed hash with expected hash'},
+  {phase:2, op:'OP_2', display:'', type:'num', note:'Push m = 2 (signatures required)'},
+  {phase:2, op:'Push key 1', display:KEY1, type:'key', note:'33-byte compressed public key 1'},
+  {phase:2, op:'Push key 2', display:KEY2, type:'key', note:'33-byte compressed public key 2'},
+  {phase:2, op:'Push key 3', display:KEY3, type:'key', note:'33-byte compressed public key 3'},
+  {phase:2, op:'OP_3', display:'', type:'num', note:'Push n = 3 (total keys)'},
+  {phase:2, op:'OP_CHECKMULTISIG', display:'', type:'op', note:'Verify 2-of-3: pop n, keys, m, sigs, dummy; push TRUE'},
+];
+
+const NARRATIONS = [
+  'The scriptSig begins. OP_0 pushes an empty byte — the mandatory dummy consumed by CHECKMULTISIG\'s off-by-one bug. This bug is now a consensus rule.',
+  'Signature 1 (71 bytes) is pushed onto the stack. This is a DER-encoded ECDSA signature from one of the three keyholders.',
+  'Signature 2 (72 bytes) is pushed. Two of the three required signatures are now on the stack.',
+  'The serialized 105-byte redeem script is pushed as the final scriptSig item. The node doesn\'t know what\'s inside yet — it\'s just raw bytes.',
+  '<strong style="color:var(--phase1)">Phase 1 begins.</strong> OP_HASH160 pops the redeem script, computes SHA-256 then RIPEMD-160, and pushes the 20-byte hash. This is the moment the node checks: "does this script match what was committed to?"',
+  'The expected script hash (from the P2SH scriptPubKey) is pushed for comparison.',
+  'OP_EQUAL compares the two hashes. They match — the redeem script is authentic. Phase 1 succeeds. The node now knows the redeem script hasn\'t been forged.',
+  '<strong style="color:var(--phase2)">Phase 2 begins.</strong> The redeem script is deserialized and executed against the remaining stack [0, sig1, sig2]. OP_2 pushes the threshold: 2 signatures required.',
+  'Public key 1 is pushed onto the stack.',
+  'Public key 2 is pushed.',
+  'Public key 3 is pushed. The stack now holds: [dummy, sig1, sig2, 2, pk1, pk2, pk3].',
+  'OP_3 pushes the total number of keys.',
+  'OP_CHECKMULTISIG pops 3 (n), three pubkeys, 2 (m), two signatures, and the dummy byte. It verifies that signatures 1 and 2 are valid for two of the three keys. They are — TRUE is pushed. The script succeeds.',
+];
+
+let execIdx = 0;
+let stack = [];
+
+function opDisplay(o) {
+  if (!o) return '<span style="color:var(--warm-gray);font-weight:400;font-style:italic">&mdash;</span>';
+  let s = o.op;
+  if (o.display) s += '<br><span style="font-size:0.65rem;opacity:0.6">' + o.display + '</span>';
+  return s;
+}
+
+function updateOpBoxes(current) {
+  const next = execIdx < OPS.length ? OPS[execIdx] : null;
+  document.getElementById('op-current').innerHTML = '<div class="op-label">Current</div>' + opDisplay(current);
+  document.getElementById('op-next').innerHTML = '<div class="op-label">Next</div>' + opDisplay(next);
+}
+
+function renderScript() {
+  const el = document.getElementById('script-display');
+  let html = '', lastPhase = 0;
+  for (let i = 0; i < OPS.length; i++) {
+    const o = OPS[i];
+    if (o.phase !== lastPhase) {
+      html += `<div class="script-phase phase-${o.phase}">${o.phase===1?'Phase 1: Hash Check (scriptSig → scriptPubKey)':'Phase 2: Redeem Script Execution'}</div>`;
+      lastPhase = o.phase;
+    }
+    const st = i < execIdx ? 'executed' : i === execIdx ? 'current' : 'pending';
+    html += `<div class="script-line ${st}"><span class="idx">${i+1}</span><span class="opcode" style="color:${o.phase===1?'var(--phase1)':'var(--phase2)'}">${o.op}</span>${o.display?` <span class="data">${o.display}</span>`:''}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function doRenderStack() {
+  renderStack(stack, document.getElementById('stack-display'), document.getElementById('stack-count'));
+}
+
+function step() {
+  if (execIdx >= OPS.length) return;
+  const o = OPS[execIdx];
+
+  if (o.op === 'OP_0') stack.push({v:'00',t:'dummy'});
+  else if (o.op.startsWith('OP_PUSH') || o.op.startsWith('Push')) {
+    if (o.type==='sig') stack.push({v:o.display,t:'sig'});
+    else if (o.type==='key') stack.push({v:o.display,t:'key'});
+    else if (o.type==='hash') stack.push({v:o.display,t:'hash'});
+    else if (o.type==='script') stack.push({v:o.display,t:'script'});
+    else stack.push({v:o.display,t:'num'});
+  }
+  else if (o.op === 'OP_HASH160') { stack.pop(); stack.push({v:'d0982dd3…9aa7',t:'hash'}); }
+  else if (o.op === 'OP_EQUAL') {
+    stack.pop(); stack.pop();
+    stack.push({v:'TRUE (hash match)',t:'bool'});
+  }
+  else if (o.op === 'OP_2') {
+    if (stack.length && stack[stack.length-1].v.startsWith('TRUE')) stack.pop();
+    stack.push({v:'2',t:'num'});
+  }
+  else if (o.op === 'OP_3') stack.push({v:'3',t:'num'});
+  else if (o.op === 'OP_CHECKMULTISIG') {
+    stack = [{v:'TRUE',t:'bool'}];
+  }
+
+  execIdx++;
+  document.getElementById('narration').innerHTML = NARRATIONS[execIdx-1] || '';
+  document.getElementById('step-ctr').textContent = `Step ${execIdx} / ${OPS.length}`;
+  document.getElementById('btn-step').disabled = execIdx >= OPS.length;
+
+  updateOpBoxes(o);
+  renderScript();
+  doRenderStack();
+
+  autoScrollToCurrentStep(document.getElementById('script-scroll'));
+
+  if (execIdx >= OPS.length) {
+    document.getElementById('result-banner').innerHTML = '<div class="result-banner valid">Script succeeds — 2-of-3 multisig conditions satisfied</div>';
+    document.getElementById('op-current').innerHTML = '<div class="op-label">Current</div><span style="color:var(--success)">DONE</span>';
+    document.getElementById('op-next').innerHTML = '<div class="op-label">Next</div><span style="color:var(--warm-gray);font-weight:400;font-style:italic">&mdash;</span>';
+  }
+}
+
+function runAll() {
+  if (execIdx >= OPS.length) return;
+  const iv = setInterval(() => {
+    if (execIdx >= OPS.length) { clearInterval(iv); return; }
+    step();
+  }, 600);
+}
+
+function reset() {
+  execIdx = 0; stack = [];
+  renderScript(); doRenderStack();
+  document.getElementById('narration').innerHTML = 'Click <strong>Step &rarr;</strong> to begin the two-phase P2SH evaluation of a 2-of-3 multisig spend.';
+  document.getElementById('result-banner').innerHTML = '';
+  document.getElementById('step-ctr').textContent = 'Step 0 / 13';
+  document.getElementById('btn-step').disabled = false;
+  updateOpBoxes(null);
+}
+
+renderScript();
+doRenderStack();
+</script>
+</body>
+</html>

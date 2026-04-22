@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis Block Message Decoder</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --midnight: #191970; --bitcoin: #f7931a;
+  --version-blue: #2962ff; --input-red: #dc3232; --output-green: #009646;
+  --witness-violet: #8000c8; --scriptsig-orange: #e68214; --locktime-gray: #787878;
+  --varint-teal: #008064; --value-gold: #c8a500; --spk-lime: #50a000;
+  --warm-gray: #807669; --field-bg: #fafaf5;
+  --bg: #fefdfb; --text: #1a1a2e; --border: #e0ddd6;
+  --headline-blue: #1565c0; --push-teal: #00796b; --nbits-purple: #6a1b9a;
+  --nonce-amber: #e65100;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--bg);line-height:1.5}
+
+.tool-header{background:var(--midnight);color:#fff;padding:1.2rem 1.5rem;display:flex;align-items:center;gap:1rem}
+.tool-header h1{font-size:1.2rem;font-weight:700}
+.tool-header .accent{color:var(--bitcoin)}
+.tool-header .back{color:rgba(255,255,255,0.6);text-decoration:none;font-size:0.8rem;margin-left:auto}
+.tool-header .back:hover{color:#fff}
+
+.container{max-width:960px;margin:0 auto;padding:1.5rem}
+
+/* Context block */
+.context{font-family:'EB Garamond',serif;font-size:1.05rem;line-height:1.7;color:#333;margin-bottom:2rem;max-width:720px}
+.context .date{font-weight:600;color:var(--midnight)}
+.context em{font-style:italic}
+
+/* Newspaper snippet */
+.newspaper{background:#f5f0e0;border:2px solid #c4b99a;border-radius:4px;padding:1.5rem 2rem;margin:1.5rem 0;text-align:center;position:relative;box-shadow:2px 2px 8px rgba(0,0,0,0.08)}
+.newspaper::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--midnight)}
+.newspaper .masthead{font-family:'EB Garamond',serif;font-size:1.8rem;font-weight:600;color:var(--midnight);letter-spacing:0.05em;margin-bottom:0.3rem}
+.newspaper .edition{font-size:0.7rem;color:var(--warm-gray);margin-bottom:0.8rem;letter-spacing:0.1em;text-transform:uppercase}
+.newspaper .headline{font-family:'EB Garamond',serif;font-size:1.3rem;font-weight:600;color:#1a1a1a;line-height:1.3}
+
+/* Panels */
+.panel{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:1.5rem}
+.panel-hdr{background:var(--field-bg);padding:0.5rem 1rem;border-bottom:1px solid var(--border);font-weight:700;font-size:0.8rem;color:var(--midnight);display:flex;justify-content:space-between;align-items:center}
+.panel-hdr .meta{font-weight:400;color:var(--warm-gray);font-size:0.75rem}
+.panel-body{padding:1.2rem;overflow-x:auto}
+
+/* Hex view */
+.hex-view{font-family:'Courier New',monospace;font-size:0.85rem;line-height:2.4;word-break:break-all;letter-spacing:0.3px}
+.hex-view .byte{display:inline;padding:2px 1px;border-radius:2px;cursor:pointer;transition:all 0.15s}
+.hex-view .byte:hover{background:rgba(0,0,0,0.08);transform:scale(1.05)}
+
+.c-push{color:var(--push-teal);font-weight:700}
+.c-nbits{color:var(--nbits-purple);font-weight:600}
+.c-nonce{color:var(--nonce-amber);font-weight:700}
+.c-msg{color:var(--headline-blue);font-weight:600}
+.c-msg-active{color:var(--headline-blue);font-weight:700;background:rgba(21,101,192,0.12);border-radius:2px}
+
+/* Legend */
+.legend{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:0.75rem;margin-bottom:1rem;color:var(--warm-gray)}
+.legend-item{display:flex;align-items:center;gap:0.3rem}
+.color-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:0.2rem;vertical-align:middle}
+.dot-push{background:var(--push-teal)}
+.dot-nbits{background:var(--nbits-purple)}
+.dot-nonce{background:var(--nonce-amber)}
+.dot-msg{background:var(--headline-blue)}
+
+/* Breakdown table */
+.breakdown{width:100%;border-collapse:collapse;font-size:0.82rem}
+.breakdown th{text-align:left;padding:0.5rem 0.6rem;background:var(--field-bg);color:var(--midnight);font-size:0.75rem;border-bottom:1px solid var(--border)}
+.breakdown td{padding:0.5rem 0.6rem;border-bottom:1px solid rgba(0,0,0,0.05);vertical-align:top}
+.breakdown .mono{font-family:'Courier New',monospace;font-size:0.8rem;word-break:break-all}
+.breakdown .field-name{font-weight:700;white-space:nowrap}
+.breakdown .note{font-size:0.75rem;color:var(--warm-gray);margin-top:0.15rem}
+
+/* ASCII reveal */
+.ascii-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(42px, 1fr));gap:2px;margin-top:0.5rem}
+.ascii-cell{text-align:center;padding:4px 2px;border-radius:3px;font-family:'Courier New',monospace;font-size:0.75rem;background:var(--field-bg);border:1px solid var(--border);transition:all 0.3s;cursor:default}
+.ascii-cell .hex-val{color:var(--headline-blue);font-weight:600;font-size:0.7rem}
+.ascii-cell .char-val{font-size:1rem;font-weight:700;color:var(--midnight);display:block;margin-top:1px}
+.ascii-cell.revealed{background:rgba(21,101,192,0.08);border-color:var(--headline-blue)}
+.ascii-cell.space-char{background:rgba(0,0,0,0.03)}
+.ascii-cell.space-char .char-val{color:var(--warm-gray);font-size:0.65rem}
+
+/* Encoder section */
+.encoder{margin-top:2rem}
+.encoder label{font-weight:600;font-size:0.85rem;color:var(--midnight);display:block;margin-bottom:0.3rem}
+.encoder input{width:100%;font-family:'Courier New',monospace;font-size:0.9rem;padding:0.7rem;border:2px solid var(--border);border-radius:6px;background:var(--field-bg)}
+.encoder input:focus{outline:none;border-color:var(--midnight)}
+.encoder-output{margin-top:1rem}
+.encoder .char-count{font-size:0.75rem;color:var(--warm-gray);margin-top:0.3rem}
+.encoder .char-count .warn{color:var(--input-red);font-weight:600}
+
+/* Buttons */
+.btn{padding:0.45rem 1rem;border:none;border-radius:4px;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s}
+.btn-primary{background:var(--midnight);color:#fff}
+.btn-primary:hover{background:#2a2a8a}
+.btn-reveal{background:var(--headline-blue);color:#fff;margin-top:0.8rem}
+.btn-reveal:hover{background:#0d47a1}
+
+/* Timeline */
+.timeline{position:relative;padding-left:2rem;margin:1.5rem 0}
+.timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--border)}
+.timeline-step{position:relative;margin-bottom:1.2rem;padding-left:1rem}
+.timeline-step::before{content:'';position:absolute;left:-2rem;top:0.3rem;width:16px;height:16px;border-radius:50%;background:var(--midnight);border:3px solid #fff;box-shadow:0 0 0 2px var(--midnight)}
+.timeline-step:nth-child(1)::before{background:var(--push-teal)}
+.timeline-step:nth-child(2)::before{background:var(--nbits-purple)}
+.timeline-step:nth-child(3)::before{background:var(--nonce-amber)}
+.timeline-step:nth-child(4)::before{background:var(--headline-blue)}
+.timeline-step .step-title{font-weight:700;font-size:0.85rem;color:var(--midnight)}
+.timeline-step .step-hex{font-family:'Courier New',monospace;font-size:0.8rem;margin:0.2rem 0;color:var(--warm-gray)}
+.timeline-step .step-desc{font-size:0.82rem;color:#444}
+.arrow{text-align:center;color:var(--warm-gray);font-size:1.2rem;margin:0.5rem 0}
+
+@media(max-width:600px){
+  .newspaper .masthead{font-size:1.3rem}
+  .newspaper .headline{font-size:1.05rem}
+  .ascii-grid{grid-template-columns:repeat(auto-fill,minmax(36px,1fr))}
+}
+</style>
+</head>
+<body>
+<div class="tool-header">
+  <h1>Genesis Block Message Decoder<span class="accent"> ₿</span></h1>
+  <a href="../ch04.html" class="back">Back to Ch. 4</a>
+</div>
+
+<div class="container">
+  <div class="context">
+    <p><span class="date">January 3, 2009.</span> A single computer mines Block 0 — the Genesis Block. Inside its coinbase transaction, Satoshi Nakamoto encodes 69 bytes of ASCII text: a headline from that morning's <em>Times of London</em>. It is the only human-readable message Satoshi permanently inscribed into Bitcoin's consensus layer — a timestamp proving the block was not mined before that date, and a quiet indictment of the system Bitcoin was built to replace.</p>
+  </div>
+
+  <div class="newspaper">
+    <div class="masthead">The Times</div>
+    <div class="edition">London, Saturday January 3 2009</div>
+    <div class="headline">Chancellor on brink of second bailout for banks</div>
+  </div>
+
+  <!-- Hex View -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Coinbase ScriptSig — 77 bytes</span>
+      <span class="meta">Genesis Block (Block 0)</span>
+    </div>
+    <div class="panel-body">
+      <div class="legend">
+        <div class="legend-item"><span class="color-dot dot-push"></span>Push opcode</div>
+        <div class="legend-item"><span class="color-dot dot-nbits"></span>Difficulty target</div>
+        <div class="legend-item"><span class="color-dot dot-nonce"></span>Extra nonce</div>
+        <div class="legend-item"><span class="color-dot dot-msg"></span>Headline (ASCII)</div>
+      </div>
+      <div class="hex-view" id="hex-view"></div>
+    </div>
+  </div>
+
+  <!-- Step-by-step parsing -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Parsing the ScriptSig</span>
+      <span class="meta">3 push operations</span>
+    </div>
+    <div class="panel-body">
+      <div class="timeline">
+        <div class="timeline-step">
+          <div class="step-title">Push 1: Difficulty Target</div>
+          <div class="step-hex">04 ff ff 00 1d</div>
+          <div class="step-desc"><code>04</code> = OP_PUSHBYTES_4. Next 4 bytes encode the compact difficulty target (nBits) from the block header: <code>0x1d00ffff</code> — the easiest possible target, requiring only that the block hash start with 8 leading zero hex digits.</div>
+        </div>
+        <div class="timeline-step">
+          <div class="step-title">Push 2: Extra Nonce</div>
+          <div class="step-hex">01 04</div>
+          <div class="step-desc"><code>01</code> = OP_PUSHBYTES_1. The single byte <code>04</code> (value: 4) is an extra nonce — additional hash-grinding space beyond the block header's 4-byte nonce field.</div>
+        </div>
+        <div class="timeline-step">
+          <div class="step-title">Push 3: The Message</div>
+          <div class="step-hex">45 54 68 65 20 54 69 6d 65 73 20 30 33 2f ... 6b 73</div>
+          <div class="step-desc"><code>45</code> = OP_PUSHBYTES_69. The next 69 bytes encode Satoshi's message in ASCII — one byte per character, no null terminator, no encoding header. Pure text.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ASCII Reveal -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Hex to ASCII — Byte by Byte</span>
+      <span class="meta">69 bytes = 69 characters</span>
+    </div>
+    <div class="panel-body">
+      <p style="font-size:0.82rem;color:var(--warm-gray);margin-bottom:0.8rem">Each byte maps to one ASCII character. <code>0x20</code> = space. Click <strong>Reveal</strong> to decode the message one byte at a time.</p>
+      <div class="ascii-grid" id="ascii-grid"></div>
+      <div style="text-align:center;margin-top:1rem">
+        <button class="btn btn-reveal" id="btn-reveal">Reveal Message</button>
+        <button class="btn btn-primary" id="btn-instant" style="margin-left:0.5rem">Show All</button>
+      </div>
+      <div id="decoded-msg" style="text-align:center;margin-top:1rem;font-family:'EB Garamond',serif;font-size:1.3rem;font-weight:600;color:var(--midnight);min-height:2rem"></div>
+    </div>
+  </div>
+
+  <!-- Encoder -->
+  <div class="panel encoder">
+    <div class="panel-hdr">
+      <span>Encode Your Own Message</span>
+      <span class="meta">Try it</span>
+    </div>
+    <div class="panel-body">
+      <label for="user-msg">Type a message to see its coinbase encoding:</label>
+      <input type="text" id="user-msg" maxlength="100" placeholder="Chancellor on brink of second bailout for banks" value="">
+      <div class="char-count" id="char-count"></div>
+      <div class="encoder-output" id="encoder-output"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// Genesis Block coinbase scriptSig
+const SCRIPTSIG = '04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73';
+
+// Field definitions: [startByte, endByte, cssClass, label]
+const FIELDS = [
+  [0, 0, 'c-push', 'OP_PUSHBYTES_4'],
+  [1, 4, 'c-nbits', 'nBits'],
+  [5, 5, 'c-push', 'OP_PUSHBYTES_1'],
+  [6, 6, 'c-nonce', 'Extra nonce'],
+  [7, 7, 'c-push', 'OP_PUSHBYTES_69'],
+  [8, 76, 'c-msg', 'The Times headline']
+];
+
+const MSG_START = 8;
+const MSG_END = 76;
+
+function hexToBytes(hex) {
+  const bytes = [];
+  for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+  return bytes;
+}
+
+function renderHexView() {
+  const bytes = hexToBytes(SCRIPTSIG);
+  const el = document.getElementById('hex-view');
+  let html = '';
+  bytes.forEach((b, i) => {
+    const hex = b.toString(16).padStart(2, '0');
+    let cls = '';
+    let title = '';
+    for (const [start, end, cssClass, label] of FIELDS) {
+      if (i >= start && i <= end) {
+        cls = cssClass;
+        if (i >= MSG_START && i <= MSG_END) {
+          const ch = String.fromCharCode(b);
+          title = `Byte ${i}: 0x${hex} = '${ch === ' ' ? '(space)' : ch}'`;
+        } else {
+          title = `Byte ${i}: 0x${hex} — ${label}`;
+        }
+        break;
+      }
+    }
+    html += `<span class="byte ${cls}" title="${title}" data-idx="${i}">${hex}</span> `;
+    if ((i + 1) % 16 === 0) html += '\n';
+  });
+  el.innerHTML = html;
+}
+
+function renderAsciiGrid() {
+  const bytes = hexToBytes(SCRIPTSIG);
+  const msgBytes = bytes.slice(MSG_START, MSG_END + 1);
+  const grid = document.getElementById('ascii-grid');
+  let html = '';
+  msgBytes.forEach((b, i) => {
+    const hex = b.toString(16).padStart(2, '0');
+    const ch = String.fromCharCode(b);
+    const isSpace = b === 0x20;
+    html += `<div class="ascii-cell${isSpace ? ' space-char' : ''}" data-byte="${i}">
+      <span class="hex-val">${hex}</span>
+      <span class="char-val" data-char="${ch === ' ' ? '\u2423' : ch}" style="visibility:hidden">${ch === ' ' ? '\u2423' : ch}</span>
+    </div>`;
+  });
+  grid.innerHTML = html;
+}
+
+// Animated reveal
+let revealIdx = 0;
+let revealTimer = null;
+
+function revealNext() {
+  const cells = document.querySelectorAll('.ascii-cell');
+  if (revealIdx >= cells.length) {
+    clearInterval(revealTimer);
+    revealTimer = null;
+    showFullMessage();
+    return;
+  }
+  const cell = cells[revealIdx];
+  cell.classList.add('revealed');
+  cell.querySelector('.char-val').style.visibility = 'visible';
+
+  // Highlight corresponding hex byte
+  const hexBytes = document.querySelectorAll('.hex-view .byte');
+  const hexIdx = MSG_START + revealIdx;
+  if (hexBytes[hexIdx]) hexBytes[hexIdx].classList.add('c-msg-active');
+
+  revealIdx++;
+  updatePartialMessage();
+}
+
+function updatePartialMessage() {
+  const bytes = hexToBytes(SCRIPTSIG).slice(MSG_START, MSG_START + revealIdx);
+  const text = bytes.map(b => String.fromCharCode(b)).join('');
+  document.getElementById('decoded-msg').textContent = text;
+}
+
+function showFullMessage() {
+  const cells = document.querySelectorAll('.ascii-cell');
+  cells.forEach(c => {
+    c.classList.add('revealed');
+    c.querySelector('.char-val').style.visibility = 'visible';
+  });
+  const hexBytes = document.querySelectorAll('.hex-view .byte');
+  for (let i = MSG_START; i <= MSG_END; i++) {
+    if (hexBytes[i]) hexBytes[i].classList.add('c-msg-active');
+  }
+  revealIdx = cells.length;
+  document.getElementById('decoded-msg').textContent = 'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks';
+}
+
+document.getElementById('btn-reveal').addEventListener('click', function() {
+  if (revealTimer) return;
+  revealTimer = setInterval(revealNext, 60);
+});
+
+document.getElementById('btn-instant').addEventListener('click', showFullMessage);
+
+// Encoder
+const userInput = document.getElementById('user-msg');
+userInput.addEventListener('input', encodeUserMessage);
+
+function encodeUserMessage() {
+  const msg = userInput.value;
+  const countEl = document.getElementById('char-count');
+  const outEl = document.getElementById('encoder-output');
+
+  if (!msg) {
+    countEl.innerHTML = '';
+    outEl.innerHTML = '';
+    return;
+  }
+
+  const len = msg.length;
+  const warn = len > 75 ? ' <span class="warn">(exceeds typical coinbase scriptSig space)</span>' : '';
+  countEl.innerHTML = `${len} character${len !== 1 ? 's' : ''} = ${len} bytes${warn}`;
+
+  // Build the push opcode + message hex
+  const pushByte = len.toString(16).padStart(2, '0');
+  let hexStr = '';
+  let asciiAnnotation = '';
+  for (let i = 0; i < msg.length; i++) {
+    const code = msg.charCodeAt(i);
+    hexStr += code.toString(16).padStart(2, '0') + ' ';
+  }
+
+  let html = '<div style="margin-top:0.8rem">';
+  html += '<div style="font-size:0.8rem;font-weight:600;color:var(--midnight);margin-bottom:0.3rem">Your coinbase push:</div>';
+  html += '<div class="hex-view">';
+  html += `<span class="byte c-push" title="OP_PUSHBYTES_${len}">${pushByte}</span> `;
+  for (let i = 0; i < msg.length; i++) {
+    const code = msg.charCodeAt(i);
+    const hex = code.toString(16).padStart(2, '0');
+    const ch = msg[i] === ' ' ? '(space)' : msg[i];
+    html += `<span class="byte c-msg" title="'${ch}' = 0x${hex}">${hex}</span> `;
+    if ((i + 1) % 16 === 0) html += '\n';
+  }
+  html += '</div>';
+  html += `<div style="font-size:0.75rem;color:var(--warm-gray);margin-top:0.5rem"><code>${pushByte}</code> = OP_PUSHBYTES_${len}, followed by ${len} bytes of ASCII</div>`;
+  html += '</div>';
+
+  outEl.innerHTML = html;
+}
+
+// Initialize
+renderHexView();
+renderAsciiGrid();
+</script>
+</body>
+</html>

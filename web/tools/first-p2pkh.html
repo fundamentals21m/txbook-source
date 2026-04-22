@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The First P2PKH Output — Block 728</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+/* ── Scrollable pipeline: unlock body scroll ──────────── */
+html, body { height: auto; overflow: auto; }
+
+/* ── Context blurb ────────────────────────────────────── */
+.context{font-family:'EB Garamond',serif;font-size:1.05rem;line-height:1.7;color:#333;margin-bottom:2rem;max-width:720px}
+.context .date{font-weight:600;color:var(--midnight)}
+
+/* ── Hex view ─────────────────────────────────────────── */
+.hex-view{font-family:'Courier New',monospace;font-size:0.78rem;line-height:2.2;word-break:break-all;letter-spacing:0.3px}
+.hex-view .b{display:inline;padding:1px;border-radius:2px;cursor:default;transition:background 0.15s}
+.hex-view .b:hover{background:rgba(0,0,0,0.06)}
+.c-ver{color:var(--version-blue);font-weight:700}
+.c-cnt{color:var(--varint-teal);font-weight:700}
+.c-txid{color:var(--warm-gray)}
+.c-vout{color:var(--locktime-gray)}
+.c-siglen{color:var(--scriptsig-orange);font-weight:600}
+.c-sig{color:var(--scriptsig-orange)}
+.c-seq{color:var(--locktime-gray);opacity:0.5}
+.c-val{color:var(--value-gold);font-weight:700}
+.c-spklen{color:var(--spk-lime);font-weight:600}
+.c-opcode{color:var(--midnight);font-weight:700}
+.c-hash{color:var(--input-red);font-weight:700}
+.c-lock{color:var(--locktime-gray)}
+
+.legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:0.72rem;margin-bottom:0.8rem;color:var(--warm-gray)}
+.legend span{display:inline-flex;align-items:center;gap:0.3rem}
+.legend .dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+/* ── Opcode breakdown ─────────────────────────────────── */
+.opcode-row{display:flex;align-items:center;gap:0.8rem;padding:0.5rem 0;border-bottom:1px solid var(--border);font-size:0.82rem}
+.opcode-row:last-child{border-bottom:none}
+.opcode-hex{font-family:'Courier New',monospace;font-weight:700;min-width:3rem;text-align:center;padding:0.3rem 0.5rem;border-radius:4px;font-size:0.8rem}
+.opcode-name{font-weight:600;color:var(--midnight);min-width:120px}
+.opcode-desc{color:var(--warm-gray);flex:1}
+.opcode-hex.op-dup{background:rgba(25,25,112,0.08);color:var(--midnight)}
+.opcode-hex.op-hash{background:rgba(128,0,200,0.08);color:var(--witness-violet)}
+.opcode-hex.op-push{background:rgba(0,128,100,0.08);color:var(--varint-teal)}
+.opcode-hex.op-data{background:rgba(220,50,50,0.08);color:var(--input-red)}
+.opcode-hex.op-eq{background:rgba(25,25,112,0.08);color:var(--midnight)}
+.opcode-hex.op-chk{background:rgba(0,150,70,0.08);color:var(--output-green)}
+
+/* ── Transition note ──────────────────────────────────── */
+.transition-note{margin:1.5rem 0;padding:1rem 1.2rem;background:rgba(25,25,112,0.04);border:1px solid rgba(25,25,112,0.15);border-radius:6px;font-size:0.82rem;color:var(--text)}
+.transition-note strong{color:var(--midnight)}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>The First P2PKH <span class="accent">Output</span></h1>
+  <a class="back" href="../ch05.html">← Back to Chapter 5</a>
+</div>
+
+<div class="container scrollable">
+  <div class="context">
+    <span class="date">January 16, 2009 — Block 728.</span> Thirteen days after genesis, someone created a transaction that spent two P2PK coinbase outputs (2 × 50 BTC) and consolidated them into a single output of a type the network had never seen: <em>Pay to Public Key Hash</em>. The scriptPubKey no longer contained a raw public key. Instead, it contained a 20-byte hash — and with it, the first Bitcoin address.
+  </div>
+
+  <!-- Raw transaction hex -->
+  <div class="panel">
+    <div class="panel-hdr">
+      Raw Transaction
+      <span class="meta">258 bytes · txid: 6f7cf958…68516</span>
+    </div>
+    <div class="panel-body">
+      <div class="legend">
+        <span><span class="dot" style="background:var(--version-blue)"></span>Version</span>
+        <span><span class="dot" style="background:var(--varint-teal)"></span>Count</span>
+        <span><span class="dot" style="background:var(--scriptsig-orange)"></span>ScriptSig</span>
+        <span><span class="dot" style="background:var(--value-gold)"></span>Value</span>
+        <span><span class="dot" style="background:var(--midnight)"></span>Opcodes</span>
+        <span><span class="dot" style="background:var(--input-red)"></span>Pubkey Hash</span>
+        <span><span class="dot" style="background:var(--locktime-gray)"></span>Locktime</span>
+      </div>
+      <div class="hex-view" id="hex-view"></div>
+    </div>
+  </div>
+
+  <!-- Transition note -->
+  <div class="transition-note">
+    <strong>The transition in one transaction:</strong> The two inputs are P2PK — their scriptSigs contain only a DER signature (73 bytes each). No public key in the scriptSig because P2PK puts the key in the <em>output</em>. The single output is P2PKH — the scriptPubKey contains a 20-byte hash instead of a 65-byte key. This is the old world funding the new.
+  </div>
+
+  <!-- ScriptPubKey breakdown -->
+  <div class="panel">
+    <div class="panel-hdr">
+      P2PKH ScriptPubKey — Byte by Byte
+      <span class="meta">25 bytes</span>
+    </div>
+    <div class="panel-body">
+      <div class="opcode-row">
+        <div class="opcode-hex op-dup">76</div>
+        <div class="opcode-name">OP_DUP</div>
+        <div class="opcode-desc">Duplicate the top stack item (the public key provided by the spender)</div>
+      </div>
+      <div class="opcode-row">
+        <div class="opcode-hex op-hash">a9</div>
+        <div class="opcode-name">OP_HASH160</div>
+        <div class="opcode-desc">Pop, compute SHA-256 then RIPEMD-160, push the 20-byte result</div>
+      </div>
+      <div class="opcode-row">
+        <div class="opcode-hex op-push">14</div>
+        <div class="opcode-name">OP_PUSHBYTES_20</div>
+        <div class="opcode-desc">Push the next 20 bytes onto the stack</div>
+      </div>
+      <div class="opcode-row">
+        <div class="opcode-hex op-data" style="min-width:auto;font-size:0.72rem;letter-spacing:0.02em">12ab8dc5 88ca9d57 87dde7eb 29569da6 3c3a238c</div>
+        <div class="opcode-name" style="color:var(--input-red)">Pubkey Hash</div>
+        <div class="opcode-desc">The 20-byte Hash160 that defines this address — the expected fingerprint of the spender's public key</div>
+      </div>
+      <div class="opcode-row">
+        <div class="opcode-hex op-eq">88</div>
+        <div class="opcode-name">OP_EQUALVERIFY</div>
+        <div class="opcode-desc">Compare the computed hash with the stored hash — abort if they differ</div>
+      </div>
+      <div class="opcode-row">
+        <div class="opcode-hex op-chk">ac</div>
+        <div class="opcode-name">OP_CHECKSIG</div>
+        <div class="opcode-desc">Verify the ECDSA signature against the public key — push TRUE or FALSE</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Base58Check derivation -->
+  <div class="panel">
+    <div class="panel-hdr">
+      From Hash to Address — Base58Check Encoding
+      <span class="meta">Live computation</span>
+    </div>
+    <div class="panel-body" id="pipeline-output"></div>
+  </div>
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+/* ── Transaction data ──────────────────────────────────── */
+const TX_HEX = '0100000002f60b5e96f09422354ab150b0e506c4bffedaf20216d30059cc5a3061b4c83dff000000004a493046022100e26d9ff76a07d68369e5782be3f8532d25ecc8add58ee256da6c550b52e8006b022100b4431f5a9a4dcb51cbdcaae935218c0ae4cfc8aa903fe4e5bac4c208290b7d5d01fffffffff7272ef43189f5553c2baea50f59cde99b3220fd518884d932016d055895b62d000000004a493046022100a2ab7cdc5b67aca032899ea1b262f6e8181060f5a34ee667a82dac9c7b7db4c3022100911bc945c4b435df8227466433e56899fbb65833e4853683ecaa12ee840d16bf01ffffffff0100e40b54020000001976a91412ab8dc588ca9d5787dde7eb29569da63c3a238c88ac00000000';
+
+const PUBKEY_HASH = '12ab8dc588ca9d5787dde7eb29569da63c3a238c';
+
+/* ── Hex view rendering ──────────────────────────────────── */
+function renderHexView() {
+  const el = document.getElementById('hex-view');
+  // Define field ranges: [start_byte, end_byte_exclusive, css_class, tooltip]
+  const fields = [
+    [0,4,'c-ver','Version: 1'],
+    [4,5,'c-cnt','Input count: 2'],
+    // Input 0
+    [5,37,'c-txid','Input 0: prev txid'],
+    [37,41,'c-vout','Input 0: vout 0'],
+    [41,42,'c-siglen','Input 0: scriptSig length (74)'],
+    [42,116,'c-sig','Input 0: scriptSig (DER sig + SIGHASH_ALL)'],
+    [116,120,'c-seq','Input 0: sequence'],
+    // Input 1
+    [120,152,'c-txid','Input 1: prev txid'],
+    [152,156,'c-vout','Input 1: vout 0'],
+    [156,157,'c-siglen','Input 1: scriptSig length (74)'],
+    [157,231,'c-sig','Input 1: scriptSig (DER sig + SIGHASH_ALL)'],
+    [231,235,'c-seq','Input 1: sequence'],
+    // Output
+    [235,236,'c-cnt','Output count: 1'],
+    [236,244,'c-val','Value: 100 BTC (10,000,000,000 sats)'],
+    [244,245,'c-spklen','scriptPubKey length: 25'],
+    // scriptPubKey opcodes
+    [245,246,'c-opcode','OP_DUP (0x76)'],
+    [246,247,'c-opcode','OP_HASH160 (0xa9)'],
+    [247,248,'c-opcode','OP_PUSHBYTES_20 (0x14)'],
+    [248,268,'c-hash','Pubkey hash (20 bytes)'],
+    [268,269,'c-opcode','OP_EQUALVERIFY (0x88)'],
+    [269,270,'c-opcode','OP_CHECKSIG (0xac)'],
+    // Locktime
+    [270,274,'c-lock','Locktime: 0'],
+  ];
+
+  let html = '';
+  let byteIdx = 0;
+  for (let i = 0; i < TX_HEX.length; i += 2) {
+    const byte = TX_HEX.substr(i, 2);
+    let cls = '';
+    let tip = '';
+    for (const [s, e, c, t] of fields) {
+      if (byteIdx >= s && byteIdx < e) { cls = c; tip = t; break; }
+    }
+    html += `<span class="b ${cls}" title="${tip}">${byte}</span>`;
+    if ((byteIdx + 1) % 32 === 0) html += '<br>';
+    else if ((byteIdx + 1) % 4 === 0) html += ' ';
+    byteIdx++;
+  }
+  el.innerHTML = html;
+}
+
+/* ── Pipeline ──────────────────────────────────────────── */
+async function runPipeline() {
+  const hashBytes = hexToBytes(PUBKEY_HASH);
+
+  // Version + hash
+  const versioned = new Uint8Array(21);
+  versioned[0] = 0x00;
+  versioned.set(hashBytes, 1);
+  const versionedHex = bytesToHex(versioned);
+
+  // Double SHA-256 checksum
+  const h1 = await sha256(versioned);
+  const h1Hex = bytesToHex(h1);
+  const h2 = await sha256(h1);
+  const h2Hex = bytesToHex(h2);
+  const checksum = h2.slice(0, 4);
+  const checksumHex = bytesToHex(checksum);
+
+  // Full payload
+  const payload = new Uint8Array(25);
+  payload.set(versioned);
+  payload.set(checksum, 21);
+  const payloadHex = bytesToHex(payload);
+
+  // Base58
+  const address = base58Encode(payload);
+
+  const el = document.getElementById('pipeline-output');
+  let html = '';
+
+  html += pipelineStage(1, 'Pubkey Hash (from scriptPubKey)', formatHex(PUBKEY_HASH, 4),
+    'Extracted from bytes 248–267 of the raw transaction — the 20 bytes after OP_PUSHBYTES_20',
+    's-hash', '20 bytes');
+  html += pipelineArrow();
+
+  html += pipelineStage(2, 'Prepend Version Byte',
+    `<span class="h-version">00</span> <span class="h-hash">${formatHex(PUBKEY_HASH, 4)}</span>`,
+    '0x00 = mainnet P2PKH. This single byte is why every P2PKH address starts with "1"',
+    's-version', '21 bytes');
+  html += pipelineArrow();
+
+  html += pipelineStage(3, 'Double SHA-256',
+    `<span style="font-size:0.72rem">SHA-256(<span class="h-version">00</span>${formatHex(PUBKEY_HASH.slice(0,8))}…) =<br>${formatHex(h1Hex, 8)}<br><br>SHA-256(above) =<br>${formatHex(h2Hex, 8)}</span>`,
+    'Take the first 4 bytes of the second hash as the checksum',
+    's-checksum', '32 + 32 bytes');
+  html += pipelineArrow();
+
+  html += pipelineStage(4, 'Checksum',
+    `<span class="h-checksum" style="font-size:1rem">${formatHex(checksumHex, 4)}</span>`,
+    'Any single-character typo in the address has only a 1-in-4,294,967,296 chance of producing a valid checksum',
+    's-checksum', '4 bytes');
+  html += pipelineArrow();
+
+  html += pipelineStage(5, 'Full Payload',
+    `<span class="h-version">${payloadHex.slice(0,2)}</span> <span class="h-hash">${formatHex(payloadHex.slice(2,42), 4)}</span> <span class="h-checksum">${formatHex(payloadHex.slice(42), 4)}</span>`,
+    'Version (green) + Hash160 (red) + Checksum (purple) — ready for Base58',
+    's-payload', '25 bytes');
+  html += pipelineArrow();
+
+  html += pipelineStage('&#10003;', 'Base58Check Address',
+    `<span style="font-size:1.1rem;font-weight:700;letter-spacing:0.03em">${address}</span>`,
+    'The leading "1" comes from the 0x00 version byte. The remaining characters encode the hash + checksum as a base-58 integer.',
+    's-result', `${address.length} characters`);
+
+  html += `<div class="final-addr">
+    <div class="lbl">The First P2PKH Address</div>
+    <div class="addr">${address}</div>
+  </div>`;
+
+  el.innerHTML = html;
+
+  // Cascade animation
+  animatePipeline(el);
+}
+
+/* ── Init ──────────────────────────────────────────────── */
+renderHexView();
+runPipeline();
+</script>
+</body>
+</html>

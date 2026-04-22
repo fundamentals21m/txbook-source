@@ -4,18 +4,51 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ch. 4: Pay to Public Key (P2PK) — Every Byte Tells a Story</title>
+<meta name="description" content="The original transaction type — raw public keys, the Genesis Block coinbase, IP-to-IP payments, and why 1.8 million BTC is quantum-vulnerable.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 4: Pay to Public Key (P2PK)">
+<meta property="og:description" content="The original transaction type — raw public keys, the Genesis Block coinbase, IP-to-IP payments, and why 1.8 million BTC is quantum-vulnerable.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch04.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 4: Pay to Public Key (P2PK)">
+<meta name="twitter:description" content="The original transaction type — raw public keys, the Genesis Block coinbase, IP-to-IP payments, and why 1.8 million BTC is quantum-vulnerable.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  function initKaTeX() {
+    if (typeof renderMathInElement === 'function') {
+      renderMathInElement(document.body, {
+        delimiters: [
+          {left: '\\(', right: '\\)', display: false},
+          {left: '\\[', right: '\\]', display: true}
+        ],
+        throwOnError: false
+      });
+    } else {
+      setTimeout(initKaTeX, 100);
+    }
+  }
+  initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
   <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK" class="active">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK" class="active">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
   <span class="chapter-label">Part II · The Classic Era</span>
+  <span class="chapter-number">Chapter 4</span>
   <h1>Pay to Public Key (P2PK)</h1>
 <div class="epigraph">"The nature of Bitcoin is such that once version 0.1 was released, the core design was set in stone for the rest of its lifetime."<span class="source">—Satoshi Nakamoto<br>BitcoinTalk, June 17, 2010</span></div>
 <p class="lettrine">On January 3, 2009, at approximately 18:15 UTC, a single computer somewhere in the world computed a SHA-256 hash below a target threshold and produced Block 0—the Genesis Block.  Inside it was a coinbase transaction paying 50 BTC to a 65-byte public key, locked by the simplest possible script: push the key, check the signature.  No addresses.  No hashes.  No redeem scripts.  Just a raw public key and <code>OP_CHECKSIG</code>.  This was P2PK—Pay to Public Key—and for the first thirteen days of Bitcoin's existence, it was the <em>only</em> transaction type.</p>
@@ -27,24 +60,24 @@
 <p>A P2PK scriptPubKey has exactly two elements:</p>
 <div class="box parsebox">
 <div class="box-title">P2PK scriptPubKey Template</div>
-<p><code class="hex-inline"><OP_PUSHBYTES_65></code> <code class="hex-inline"><65-byte uncompressed public key></code> <code class="hex-inline">ac</code></p>
+<p><code class="hex-inline">&lt;OP_PUSHBYTES_65&gt;</code> <code class="hex-inline">&lt;65-byte uncompressed public key&gt;</code> <code class="hex-inline">ac</code></p>
 </div>
 <p>Or, with a compressed public key (33 bytes):</p>
 <div class="box parsebox">
 <div class="box-title">P2PK scriptPubKey Template (compressed)</div>
-<p><code class="hex-inline"><OP_PUSHBYTES_33></code> <code class="hex-inline"><33-byte compressed public key></code> <code class="hex-inline">ac</code></p>
+<p><code class="hex-inline">&lt;OP_PUSHBYTES_33&gt;</code> <code class="hex-inline">&lt;33-byte compressed public key&gt;</code> <code class="hex-inline">ac</code></p>
 </div>
 <p>In Script assembly:</p>
-<p style="text-align:center"><code><pubkey> OP_CHECKSIG</code></p>
+<p style="text-align:center"><code>&lt;pubkey&gt; OP_CHECKSIG</code></p>
 <p>That's the entire locking condition: "provide a valid signature for this public key."  No hashing, no address derivation, no multi-step verification.</p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.1.2</span>The Unlocking Script (scriptSig)</h3>
 <p>To spend a P2PK output, the scriptSig contains a single element:</p>
 <div class="box parsebox">
 <div class="box-title">P2PK scriptSig Template</div>
-<p><code class="hex-inline"><OP_PUSHBYTES_71/72/73></code> <code class="hex-inline"><DER signature + SIGHASH byte></code></p>
+<p><code class="hex-inline">&lt;OP_PUSHBYTES_71/72/73&gt;</code> <code class="hex-inline">&lt;DER signature + SIGHASH byte&gt;</code></p>
 </div>
 <p>In Script assembly:</p>
-<p style="text-align:center"><code><sig></code></p>
+<p style="text-align:center"><code>&lt;sig&gt;</code></p>
 <p>The signature is all that's needed because the public key is already in the scriptPubKey—the verifier doesn't need the spender to provide it again.</p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.1.3</span>Our Specimen: Block 170 Revisited</h3>
 <div class="specimen-hex" data-specimen="block170"></div>
@@ -58,12 +91,16 @@
 <p><code class="hex-inline">fa 9b 8b 64 f9 d4 c0 3f 99 9b 86 43 f6 56 b4 12</code><br></p>
 <p><code class="hex-inline">a3</code> <code class="hex-inline">ac</code></p>
 </div>
-<p><strong>Bytes</strong> | <strong>Hex</strong> | <strong>Meaning</strong></p>
-<p>1 | <code>41</code> | OP_PUSHBYTES_65: push the next 65 bytes</p>
-<p>65 | <code>04 11db… b412a3</code> | Uncompressed public key (prefix <code>04</code>)</p>
-<p>1 | <code>ac</code> | OP_CHECKSIG</p>
-<p>2l<strong>Total: 67 bytes</strong> | </p>
-<p>The <code>04</code> prefix byte marks this as an <strong>uncompressed</strong> point on the secp256k1 curve: 1 byte prefix + 32 bytes <span class="math" title="x">x</span>-coordinate + 32 bytes <span class="math" title="y">y</span>-coordinate = 65 bytes total.</p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Bytes</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Hex</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Meaning</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>41</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">OP_PUSHBYTES_65: push the next 65 bytes</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">65</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>04 11db… b412a3</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Uncompressed public key (prefix <code>04</code>)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>ac</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">OP_CHECKSIG</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>Total: 67 bytes</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+</tbody>
+</table>
+<p>The <code>04</code> prefix byte marks this as an <strong>uncompressed</strong> point on the secp256k1 curve: 1 byte prefix + 32 bytes \(x\)-coordinate + 32 bytes \(y\)-coordinate = 65 bytes total.</p>
 <p>When Satoshi spent this output in Block 170, the scriptSig contained only the DER-encoded signature (71 bytes including SIGHASH):</p>
 <div class="box parsebox">
 <div class="box-title">Block 170 Input 0 — scriptSig (72 bytes)</div>
@@ -73,26 +110,34 @@
 <p><code class="hex-inline">a4 ac dd 12 90 9d 83 1c c5 6c bb ac 46 22 08 22</code><br></p>
 <p><code class="hex-inline">21 a8 76 8d 1d 09 01</code></p>
 </div>
-<p><strong>Bytes</strong> | <strong>Hex</strong> | <strong>Meaning</strong></p>
-<p>1 | <code>47</code> | OP_PUSHBYTES_71: push the next 71 bytes</p>
-<p>70 | <code>3044… 1d09</code> | DER-encoded ECDSA signature</p>
-<p>1 | <code>01</code> | SIGHASH_ALL</p>
-<p>2l<strong>Total: 72 bytes</strong> | </p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Bytes</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Hex</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Meaning</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>47</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">OP_PUSHBYTES_71: push the next 71 bytes</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">70</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>3044… 1d09</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">DER-encoded ECDSA signature</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>01</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">SIGHASH_ALL</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>Total: 72 bytes</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+</tbody>
+</table>
 <p>The combined P2PK script burden—72 bytes to unlock, 67 bytes to lock—totals 139 bytes for one coin lifecycle.  A P2PKH equivalent requires 107 bytes to unlock (signature <em>plus</em> public key in the scriptSig) but only 25 bytes to lock (a 20-byte hash), totaling 132 bytes—a modest saving overall, but with a dramatically smaller output footprint (see Chapter 5).  The 65-byte public key in the P2PK output accounts for nearly half the transaction.</p>
 <h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.1.4</span>Execution: The Stack in Action</h3>
 <p>Let us trace the Block 170 spend step by step through the script engine described in Chapter 2.  When a node validates this input, it concatenates the scriptSig (unlocking) and the scriptPubKey (locking) into a single program:</p>
 <div class="box parsebox">
 <div class="box-title">Combined Script: Block 170 P2PK Spend</div>
-<p><code><sig></code> from scriptSig<br></p>
-<p><code><pubkey></code> from scriptPubKey<br></p>
+<p><code>&lt;sig&gt;</code> from scriptSig<br></p>
+<p><code>&lt;pubkey&gt;</code> from scriptPubKey<br></p>
 <p><code>OP_CHECKSIG</code> from scriptPubKey</p>
 </div>
 <p>The stack machine processes each element left to right:</p>
-<p><strong>Step</strong> | <strong>Operation</strong> | <strong>Stack (top <span class="math" title="→">→</span> right)</strong></p>
-<p>0 | <em>(start)</em> | <em>empty</em></p>
-<p>1 | Push <code><sig></code> | <code>[sig]</code></p>
-<p>2 | Push <code><pubkey></code> | <code>[sig, pubkey]</code></p>
-<p>3 | <code>OP_CHECKSIG</code> | <code>[TRUE]</code></p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Step</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Operation</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Stack (top → right)</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">0</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><em>(start)</em></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><em>empty</em></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Push <code>&lt;sig&gt;</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>[sig]</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">2</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Push <code>&lt;pubkey&gt;</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>[sig, pubkey]</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">3</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>OP_CHECKSIG</code></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>[TRUE]</code></td></tr>
+</tbody>
+</table>
 <ol>
 <li><strong>Step 1</strong>: The signature (71 bytes of DER-encoded ECDSA + SIGHASH_ALL) is pushed onto the stack.</li>
 <li><strong>Step 2</strong>: The public key (65 bytes, uncompressed, starting with <code>04</code>) is pushed on top.</li>
@@ -131,19 +176,24 @@
 <p style="text-align:center"><code>The Times 03/Jan/2009 Chancellor on brink of second bailout for banks</code></p>
 </ol>
 <p>This is the most famous coinbase message in history—a headline from <em>The Times</em> of London, serving simultaneously as a timestamp proof (the block was mined on or after January 3, 2009) and a philosophical statement about why Bitcoin exists.</p>
+<div style="text-align:center;margin:1rem 0"><a href="tools/genesis-message.html" style="display:inline-flex;align-items:center;gap:0.5rem;padding:0.6rem 1.2rem;background:#191970;color:#fff;text-decoration:none;border-radius:6px;font-size:0.85rem;font-weight:600;font-family:inherit;transition:background 0.2s" onmouseover="this.style.background='#2a2a8a'" onmouseout="this.style.background='#191970'">Decode the Genesis Message Byte by Byte <span style="color:#f7931a">→</span></a></div>
 <div class="box warning">
 <div class="box-title">The Unspendable Genesis Coinbase</div>
 <p>The 50 BTC in the Genesis Block cannot be spent.  This is not by cryptographic design—the public key and script are valid—but because of an implementation detail in Satoshi's original code.  The Genesis Block's coinbase transaction was hardcoded into the software rather than processed through the normal block-loading path, so it was never inserted into the UTXO set.  When any transaction tries to reference this output, the node cannot find it and rejects the spend.</p>
 <p>Whether this was intentional (a deliberate "sacrifice" of the first coins) or accidental has been debated for years.  Satoshi never commented on it.  Regardless, 50 BTC—worth millions of dollars at modern prices—will sit in this output forever, a permanent monument at the base of the blockchain.</p>
 </div>
 <p>The scriptPubKey of the Genesis coinbase uses a <em>different</em> public key than the one in Block 9.  Comparing the first 8 bytes of each:</p>
-<p><strong>Block</strong> | <strong>Public Key (first 16 hex chars)</strong></p>
-<p>Block 0 (Genesis) | <code>04 678afdb0fe5548</code></p>
-<p>Block 9 | <code>04 11db93e1dcdb8a</code></p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Block</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Public Key (first 16 hex chars)</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Block 0 (Genesis)</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>04 678afdb0fe5548</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Block 9</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>04 11db93e1dcdb8a</code></td></tr>
+</tbody>
+</table>
 <p>Each block reward went to a different key.  The original Bitcoin software generated a new key pair for each coinbase output—a pattern later dubbed the <strong>Patoshi pattern</strong> by researcher Sergio Demian Lerner, who identified a distinctive nonce-scanning behavior in approximately 22,000 early blocks that likely belong to Satoshi's miner.<sup class="footnote-ref"><a href="https://bitslog.com/2013/04/17/the-well-deserved-fortune-of-satoshi-nakamoto/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="S. D. Lerner, &quot;The Well Deserved Fortune of Satoshi Nakamoto,&quot; 2013, https://bitslog.com/2013/04/17/the-well-deserved-fortune-of-satoshi-nakamoto/.">†</a></sup></p>
 <div class="box history">
 <div class="box-title">The Patoshi Pattern</div>
-<p>In 2013, Sergio Demian Lerner published an analysis showing that the first <span class="math" title=""></span>36,000 blocks were dominated by a single miner with a distinctive nonce pattern: while other miners scanned nonces incrementally, this miner reduced the nonce search space in a way that left a visible "staircase" pattern in the ExtraNonce field.  Lerner estimated that this miner—almost certainly Satoshi—accumulated approximately 1.1 million BTC across <span class="math" title=""></span>22,000 blocks.</p>
+<p>In 2013, Sergio Demian Lerner published an analysis showing that the first 36,000 blocks were dominated by a single miner with a distinctive nonce pattern: while other miners scanned nonces incrementally, this miner reduced the nonce search space in a way that left a visible "staircase" pattern in the ExtraNonce field.  Lerner estimated that this miner—almost certainly Satoshi—accumulated approximately 1.1 million BTC across 22,000 blocks.</p>
 <p>Every one of these coinbase outputs is P2PK, with the public key exposed in the scriptPubKey.  None have ever been spent.  They represent the single largest known concentration of P2PK outputs on the blockchain, and the largest known quantum-vulnerable Bitcoin holding.</p>
 </div>
 <h2 id="the-block-9-coinbase"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.3</span>The Block 9 Coinbase</h2>
@@ -173,7 +223,7 @@
 <p>A coinbase transaction differs from a regular transaction in exactly three ways:</p>
 <ol>
 <li><strong>The "null" input</strong>: the previous txid is 32 bytes of <code>00</code>, and the previous vout is <code>ffffffff</code>.  These values are invalid for any real UTXO—they signal that this input creates new coins rather than spending existing ones.</li>
-<li><strong>Arbitrary scriptSig</strong>: since there is no real previous output to unlock, the coinbase scriptSig can contain <em>any</em> data (up to 100 bytes).  Miners use this space for the block height (required since BIP 34<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 34, &quot;Block v2, Height in Coinbase,&quot; https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki.">†</a></sup>), pool identification tags, and occasionally messages.</li>
+<li><strong>Arbitrary scriptSig</strong>: since there is no real previous output to unlock, the coinbase scriptSig can contain <em>any</em> data (up to 100 bytes).  Miners use this space for the block height (required since <a href="https://bips.magicinternetmath.com/#/section/10" target="_blank" style="color:var(--bitcoin)" title="Study BIP 34 on Magic Internet Math">BIP 34</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 34, &quot;Block v2, Height in Coinbase,&quot; https://github.com/bitcoin/bips/blob/master/bip-0034.mediawiki.">†</a></sup>), pool identification tags, and occasionally messages.</li>
 <li><strong>Maturity rule</strong>: coinbase outputs cannot be spent until 100 confirmations have passed.  This prevents miners from spending rewards that might be orphaned in a chain reorganization.</li>
 </ol>
 <p>In every other respect—version, outputs, locktime, serialization—a coinbase transaction is identical to a regular transaction.</p>
@@ -188,18 +238,37 @@
 <li>Alice constructs a transaction with a P2PK output paying to Bob's key.</li>
 <li>Alice broadcasts the transaction to the network.</li>
 </ol>
-<div style="display:flex;justify-content:center;align-items:center;gap:0.5rem;margin:1.5rem 0;padding:1rem;font-family:monospace;font-size:0.82rem;flex-wrap:wrap">
-  <div style="background:rgba(230,130,20,0.08);border:1px solid #e68214;border-radius:4px;padding:0.5rem 0.8rem;text-align:center">
-    <div style="font-size:0.7rem;color:#807669;font-family:sans-serif">scriptSig</div>
-    <div style="color:#e68214">&lt;sig&gt;</div>
+<div style="margin:1.5rem auto;max-width:640px;padding:1rem;font-family:sans-serif;font-size:0.82rem">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem">
+  <div style="border:2px solid #191970;border-radius:6px;padding:0.7rem 1rem;text-align:center;background:#fafaf5;min-width:130px">
+   <div style="font-weight:700;color:#191970">Alice's Node</div>
+   <div style="font-size:0.7rem;color:#807669;font-style:italic;margin-top:0.2rem">Sender</div>
   </div>
-  <div style="color:#807669">+</div>
-  <div style="background:rgba(80,160,0,0.06);border:1px solid #50a000;border-radius:4px;padding:0.5rem 0.8rem;text-align:center">
-    <div style="font-size:0.7rem;color:#807669;font-family:sans-serif">scriptPubKey</div>
-    <div style="color:#50a000">&lt;pubkey&gt; OP_CHECKSIG</div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:0.35rem">
+   <div style="display:flex;align-items:center;gap:0.4rem;color:#191970">
+    <span style="flex:1;border-top:2px solid #191970;position:relative">
+     <span style="position:absolute;top:-1rem;left:50%;transform:translateX(-50%);font-size:0.72rem;white-space:nowrap">1. TCP connect (port 8333)</span>
+    </span>
+    <span>→</span>
+   </div>
+   <div style="display:flex;align-items:center;gap:0.4rem;color:#807669">
+    <span>←</span>
+    <span style="flex:1;border-top:2px dashed #807669;position:relative">
+     <span style="position:absolute;top:-1rem;left:50%;transform:translateX(-50%);font-size:0.72rem;white-space:nowrap">2. Fresh public key</span>
+    </span>
+   </div>
+   <div style="display:flex;align-items:center;gap:0.4rem;color:#191970">
+    <span style="flex:1;border-top:2px solid #191970;position:relative">
+     <span style="position:absolute;top:-1rem;left:50%;transform:translateX(-50%);font-size:0.72rem;white-space:nowrap">3. P2PK transaction broadcast</span>
+    </span>
+    <span>→</span>
+   </div>
   </div>
-  <div style="color:#807669">→</div>
-  <div style="background:rgba(40,167,69,0.08);border:1px solid #28a745;border-radius:4px;padding:0.5rem 0.8rem;font-weight:700;color:#28a745">TRUE</div>
+  <div style="border:2px solid #191970;border-radius:6px;padding:0.7rem 1rem;text-align:center;background:#fafaf5;min-width:130px">
+   <div style="font-weight:700;color:#191970">Bob's Node</div>
+   <div style="font-size:0.7rem;color:#807669;font-style:italic;margin-top:0.2rem">Recipient</div>
+  </div>
+ </div>
 </div>
 <p>In this model, P2PK made perfect sense: the recipient provided their public key directly, so the sender used it directly.  There was no need for an intermediate hash or address encoding—the public key <em>was</em> the address.</p>
 <div class="box history">
@@ -213,14 +282,27 @@
 </ul>
 <p>Bitcoin addresses (first P2PKH, later P2SH and Bech32) solved all of these problems by encoding the payment destination as a string that could be shared offline, verified via checksum, and used regardless of whether the recipient was online.</p>
 </div>
-<h2 id="the-exposed-key-problem"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.5</span>The Exposed Key Problem</h2>
+<h2 id="the-130-character-address"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.5</span>The 130-Character "Address"</h2>
+<p>Under the original protocol, there was no such thing as a Bitcoin "address" in the sense we use the word today. To pay someone, you needed their entire uncompressed public key—a 65-byte blob rendered as 130 hexadecimal characters:</p>
+<p style="text-align:center;font-family:monospace;font-size:0.72rem;word-break:break-all;max-width:640px;margin:1rem auto;padding:0.9rem;background:rgba(0,0,0,0.03);border:1px solid #e0ddd6;border-radius:4px"><span style="color:#dc3232;font-weight:700">04</span>678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f</p>
+<p>That is the Genesis coinbase "address"—Satoshi's public key, displayed exactly the way a 2009 user would have had to copy it from one place to another. The <code style="color:#dc3232">04</code> prefix marks it as an uncompressed point on secp256k1; the next 32 bytes are the x-coordinate; the final 32 bytes are the y-coordinate. As a medium for human communication, it has every problem you can imagine:</p>
+<ul>
+<li><strong>No checksum.</strong> A single typo produces a different valid-looking hex string. Send coins to the mistyped key and they are permanently burned—no one will ever hold the matching private key.</li>
+<li><strong>No version byte.</strong> There is no way to tell whether a hex blob is a mainnet key, a testnet key, a compressed key, an uncompressed key, or unrelated random data. Every interpretation has to be inferred from length and the leading byte.</li>
+<li><strong>No visual distinction.</strong> Two different keys look like two identical walls of hex to the human eye. There is no easy way to compare the first and last few characters the way users later would with Base58Check addresses.</li>
+<li><strong>No compact form.</strong> Even the 33-byte compressed form (introduced later) is still 66 hex characters—beyond what fits on a business card, an early QR code, or an email signature without line wrapping.</li>
+<li><strong>No error detection at all.</strong> Bitcoin's scriptPubKey does not validate that the public key is well-formed until someone tries to spend the output. You learn about a corrupted "address" only by losing the funds.</li>
+</ul>
+<p>This was workable only because P2PK was never meant for humans to handle directly. Under IP-to-IP payments, Alice's client received the key automatically over TCP from Bob's node—no typing, no copying, no reading aloud. The moment that assumption broke—when IP-to-IP was deprecated and users had to share payment destinations out-of-band, over email or instant message—the raw public key became unusable, and the need for a real address format became urgent.</p>
+<p>Chapter 5 is the answer. Every failure listed above is something P2PKH addresses fix: a checksum catches typos, a version byte distinguishes networks, Base58 produces strings that are visually comparable and short enough to read aloud, and the familiar leading <code>1</code> gives every mainnet address an instantly recognizable shape.</p>
+<h2 id="the-exposed-key-problem"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.6</span>The Exposed Key Problem</h2>
 <p>The defining vulnerability of P2PK is that the public key is visible in the scriptPubKey from the moment the output is created—<em>before</em> anyone attempts to spend it.  This has two consequences:</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.5.1</span>Classical Threat: Key Reuse Linkability</h3>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.6.1</span>Classical Threat: Key Reuse Linkability</h3>
 <p>If the same public key appears in multiple P2PK outputs, all of those outputs are trivially linked.  An observer can see that the same entity controls all of them.  This is a privacy concern, though not a security one—no classical algorithm can recover the private key from the public key (the ECDLP is hard for classical computers).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.5.2</span>Quantum Threat: Key Recovery</h3>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.6.2</span>Quantum Threat: Key Recovery</h3>
 <p>A sufficiently powerful quantum computer running Shor's algorithm could solve the elliptic curve discrete logarithm problem in polynomial time, recovering the private key from the public key.  For P2PK outputs, the public key is permanently visible, giving a quantum attacker unlimited time to work on the problem.</p>
 <div class="box warning">
-<div class="box-title">P2PK vs.\ P2PKH Under Quantum Attack</div>
+<div class="box-title">P2PK vs. P2PKH Under Quantum Attack</div>
 <p>The quantum threat landscape differs dramatically between output types:</p>
 <ul>
 <li><strong>P2PK (this chapter)</strong>: the public key is in the scriptPubKey.  A quantum attacker can see it <em>before</em> the coins are spent and has unlimited time to derive the private key.  <strong>Vulnerable at rest.</strong></li>
@@ -229,15 +311,15 @@
 <p>The practical difference: P2PKH outputs that have never been spent are quantum-resistant (the public key is hidden behind a hash).  P2PK outputs are quantum-vulnerable regardless of whether they've been spent.  All of Satoshi's estimated 1.1 million BTC is in P2PK coinbase outputs.</p>
 <p>For a rigorous treatment of the mathematical progression from classical number theory through quantum computing to Shor's algorithm, see <em>The Quantum Threat: A Mathematical Journey from Arithmetic to Shor's Algorithm</em> (Hirschfield, 2026), particularly Chapters 17–20.</p>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.5.3</span>The Numbers</h3>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.6.3</span>The Numbers</h3>
 <p>As of 2026, approximately 1.8 million BTC remains locked in P2PK outputs—the vast majority from early coinbase rewards.  This includes:</p>
 <ul>
-<li><span class="math" title=""></span>1.1 million BTC attributed to the Patoshi miner (likely Satoshi), untouched since 2009–2010.</li>
+<li>1.1 million BTC attributed to the Patoshi miner (likely Satoshi), untouched since 2009–2010.</li>
 <li>Coinbase rewards from early miners who used the original Bitcoin client, which generated P2PK outputs by default.</li>
 <li>Outputs from IP-to-IP payments (a much smaller amount).</li>
 </ul>
 <p>At any given Bitcoin price, these P2PK outputs represent a significant fraction of the total supply that is permanently quantum-vulnerable.  Various proposals have been floated to address this—from ignoring the problem ("quantum computers are decades away") to soft-forking the protocol to invalidate unspent P2PK outputs after a transition period—but no consensus has emerged.</p>
-<h2 id="compressed-vs-uncompressed-keys-in-p2pk"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.6</span>Compressed vs.\ Uncompressed Keys in P2PK</h2>
+<h2 id="compressed-vs-uncompressed-keys-in-p2pk"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.7</span>Compressed vs. Uncompressed Keys in P2PK</h2>
 <p>All early P2PK outputs used <strong>uncompressed</strong> public keys (65 bytes, prefix <code>04</code>).  Later software introduced <strong>compressed</strong> keys (33 bytes, prefix <code>02</code> or <code>03</code>):</p>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.5rem 0;max-width:600px;margin-left:auto;margin-right:auto">
   <div style="border:2px solid #dc3232;border-radius:8px;padding:1rem;text-align:center;background:rgba(220,50,50,0.04)">
@@ -253,39 +335,43 @@
     <div style="font-size:0.7rem;color:#807669;margin-top:0.2rem">02 if y is even, 03 if y is odd</div>
   </div>
 </div>
-<p>The compression works because secp256k1 is defined by <span class="math" title="y^2 = x^3 + 7 p">y^2 = x^3 + 7 p</span>.  For any valid <span class="math" title="x">x</span>-coordinate, there are exactly two valid <span class="math" title="y">y</span> values: <span class="math" title="y">y</span> and <span class="math" title="p - y">p - y</span>.  One is even, one is odd.  The prefix byte encodes which one:</p>
+<p>The compression works because secp256k1 is defined by \(y^2 = x^3 + 7 \pmod{p}\).  For any valid \(x\)-coordinate, there are exactly two valid \(y\) values: \(y\) and \(p - y\).  One is even, one is odd.  The prefix byte encodes which one:</p>
 <ul>
-<li><code>02</code>: <span class="math" title="y">y</span> is even.</li>
-<li><code>03</code>: <span class="math" title="y">y</span> is odd.</li>
+<li><code>02</code>: \(y\) is even.</li>
+<li><code>03</code>: \(y\) is odd.</li>
 </ul>
-<p>The receiver computes <span class="math" title="y">y</span> from <span class="math" title="x">x</span> using the equation and selects the correct root based on the prefix.  This saves 32 bytes per output—significant when every byte is stored by every full node forever.</p>
+<p>The receiver computes \(y\) from \(x\) using the equation and selects the correct root based on the prefix.  This saves 32 bytes per output—significant when every byte is stored by every full node forever.</p>
 <div class="box insight">
 <div class="box-title">Why Satoshi Used Uncompressed Keys</div>
 <p>The OpenSSL library that Bitcoin's original code linked against defaulted to uncompressed key representation.  Satoshi used OpenSSL's built-in functions for key generation and signature verification, and apparently did not override the default.  Compressed key support was added to Bitcoin Core in version 0.6.0 (March 2012)<sup class="footnote-ref"><a href="https://bitcoin.org/en/release/v0.6.0" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v0.6.0 release notes, https://bitcoin.org/en/release/v0.6.0.">†</a></sup>, more than three years after launch.</p>
 <p>This is a recurring theme in Bitcoin's history: pragmatic choices in version 0.1—often dictated by library defaults rather than deliberate design—became permanent features of the protocol because consensus rules cannot be changed retroactively.</p>
 </div>
-<h2 id="p2pk-size-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.7</span>P2PK Size Analysis</h2>
+<h2 id="p2pk-size-analysis"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.8</span>P2PK Size Analysis</h2>
 <p>How much space does a P2PK transaction consume compared to later types?  Let's calculate for a minimal 1-input, 2-output transaction (like Block 170):</p>
-<p><strong>Field</strong> | <strong>Bytes</strong> | <strong>Notes</strong></p>
-<p>Version | 4 | Always <code>01000000</code></p>
-<p>Input count (varint) | 1 | </p>
-<p>Previous txid | 32 | </p>
-<p>Previous vout | 4 | </p>
-<p>ScriptSig length | 1 | <code>48</code> = 72</p>
-<p>ScriptSig | 72 | Push opcode + DER sig + SIGHASH</p>
-<p>Sequence | 4 | </p>
-<p>Output count (varint) | 1 | </p>
-<p>Output 0 value | 8 | </p>
-<p>Output 0 scriptPubKey length | 1 | <code>43</code> = 67</p>
-<p>Output 0 scriptPubKey | 67 | Push + 65-byte key + <code>ac</code></p>
-<p>Output 1 value | 8 | </p>
-<p>Output 1 scriptPubKey length | 1 | <code>43</code> = 67</p>
-<p>Output 1 scriptPubKey | 67 | Push + 65-byte key + <code>ac</code></p>
-<p>Locktime | 4 | </p>
-<p><strong>Total</strong> | <strong>275</strong> | </p>
-<p>The two scriptPubKey fields consume <span class="math" title="2 × 67 = 134">2 × 67 = 134</span> bytes—nearly half the entire transaction.  With compressed keys, these would be <span class="math" title="2 × 35 = 70">2 × 35 = 70</span> bytes, saving 64 bytes.  With P2PKH (Chapter 5), they would be <span class="math" title="2 × 25 = 50">2 × 25 = 50</span> bytes, saving 84 bytes.</p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Field</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Bytes</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Notes</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Version</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Always <code>01000000</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Input count (varint)</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Previous txid</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">32</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Previous vout</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">ScriptSig length</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>48</code> = 72</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">ScriptSig</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">72</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Push opcode + DER sig + SIGHASH</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Sequence</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output count (varint)</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 0 value</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">8</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 0 scriptPubKey length</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>43</code> = 67</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 0 scriptPubKey</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">67</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Push + 65-byte key + <code>ac</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 1 value</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">8</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 1 scriptPubKey length</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>43</code> = 67</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output 1 scriptPubKey</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">67</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Push + 65-byte key + <code>ac</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Locktime</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>Total</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>275</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+</tbody>
+</table>
+<p>The two scriptPubKey fields consume \(2 \times 67 = 134\) bytes—nearly half the entire transaction.  With compressed keys, these would be \(2 \times 35 = 70\) bytes, saving 64 bytes.  With P2PKH (Chapter 5), they would be \(2 \times 25 = 50\) bytes, saving 84 bytes.</p>
 <p>This size overhead was one of several motivations for the transition to P2PKH—not the primary one (that was the security benefit of hashing the key), but a meaningful secondary benefit as the blockchain grew.</p>
-<h2 id="p2pk-in-the-modern-era"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.8</span>P2PK in the Modern Era</h2>
+<h2 id="p2pk-in-the-modern-era"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.9</span>P2PK in the Modern Era</h2>
 <p>P2PK stopped being used for regular transactions almost immediately after P2PKH was introduced (Block 728, January 16, 2009—just thirteen days after genesis).  However, it continued to appear in coinbase transactions because many mining software implementations retained the original P2PK format for block rewards well into 2011–2012.</p>
 <p>Today, P2PK is effectively a museum piece.  No modern wallet software creates P2PK outputs, and no commonly used address format corresponds to P2PK (since P2PK predates Bitcoin addresses entirely).  But the protocol still supports it: any node will validate a P2PK spend, and the estimated 1.8 million BTC in unspent P2PK outputs remains a live part of the UTXO set.</p>
 <div class="box insight">
@@ -293,7 +379,7 @@
 <p>P2PK is the minimal viable Bitcoin transaction type: one public key, one signature verification.  Every later type—P2PKH, P2SH, P2WPKH, P2WSH, P2TR—adds layers of indirection (hashing, redeem scripts, witness structures, Merkle trees) that improve privacy, efficiency, or functionality.  But they all ultimately reduce to the same primitive: prove you hold the private key corresponding to a known public point on secp256k1.</p>
 <p>Understanding P2PK deeply means understanding the atomic unit from which all of Bitcoin's transaction types are built.</p>
 </div>
-<h2 id="exercises"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.9</span>Exercises</h2>
+<h2 id="exercises"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.10</span>Exercises</h2>
 <h3>Litmus</h3>
 <ol>
 <li>What is the complete P2PK scriptPubKey for a 65-byte uncompressed public key?  How many bytes is it?</li>
@@ -305,15 +391,15 @@
 <h3>Hands-On</h3>
 <ol>
 <li>Parse the Genesis Block coinbase transaction (204 bytes, hex given in this chapter) field by field.  Identify the version, input count, null input, coinbase scriptSig (including the "Times" message), output count, value, scriptPubKey, and locktime.</li>
-<li>Extract the public key from the Genesis Block's scriptPubKey.  Using the secp256k1 curve equation <span class="math" title="y^2 = x^3 + 7 p">y^2 = x^3 + 7 p</span>, verify that the <span class="math" title="x">x</span>-coordinate in the key is a valid point on the curve (compute <span class="math" title="x^3 + 7 p">x^3 + 7 p</span> and check that the result is a quadratic residue).</li>
+<li>Extract the public key from the Genesis Block's scriptPubKey.  Using the secp256k1 curve equation \(y^2 = x^3 + 7 \pmod{p}\), verify that the \(x\)-coordinate in the key is a valid point on the curve (compute \(x^3 + 7 \pmod{p}\) and check that the result is a quadratic residue).</li>
 <li>Compare the Block 9 coinbase (134 bytes) to the Genesis Block coinbase (204 bytes).  What accounts for the 70-byte difference?  (Hint: compare the coinbase scriptSig lengths.)</li>
 <li>The Block 170 transaction has two P2PK outputs.  Using the public keys from both outputs, compute the RIPEMD-160(SHA-256(key)) hash for each.  These hashes are what P2PKH <em>would</em> have used as the locking condition.  What are the corresponding Base58Check addresses?  (You'll verify these in Chapter 5.)</li>
 </ol>
 <h3>Proofs</h3>
 <ol>
-<li><strong>Compressed key correctness.</strong>   Prove that for any point <span class="math" title="(x, y)">(x, y)</span> on secp256k1, the value <span class="math" title="p - y">p - y</span> is also a valid <span class="math" title="y">y</span>-coordinate for <span class="math" title="x">x</span>, and that exactly one of <span class="math" title="\y, p-y\">\y, p-y\</span> is even.  (Use the fact that <span class="math" title="p">p</span> is odd and <span class="math" title="(-y)^2 = y^2">(-y)^2 = y^2</span>.)</li>
-<li><strong>P2PK script security.</strong>   Prove that a valid P2PK scriptSig can only be produced by someone who knows the private key <span class="math" title="d">d</span> (assuming ECDSA is secure).  Specifically, show that the only way to produce a signature <span class="math" title="(r, s)">(r, s)</span> that passes <code>OP_CHECKSIG</code> against public key <span class="math" title="Q = dG">Q = dG</span> is to know <span class="math" title="d">d</span> or break the ECDLP.</li>
-<li><strong>P2PK vs.\ P2PKH space savings.</strong>   For a transaction with <span class="math" title="n">n</span> inputs (each spending a P2PK output) and <span class="math" title="m">m</span> outputs (each creating a P2PK output), derive the total transaction size.  Compare to the same transaction using P2PKH.  At what ratio of inputs to outputs does the size difference become most significant?</li>
+<li><strong>Compressed key correctness.</strong>   Prove that for any point \((x, y)\) on secp256k1, the value \(p - y\) is also a valid \(y\)-coordinate for \(x\), and that exactly one of \(\{y, p-y\}\) is even.  (Use the fact that \(p\) is odd and \((-y)^2 = y^2\).)</li>
+<li><strong>P2PK script security.</strong>   Prove that a valid P2PK scriptSig can only be produced by someone who knows the private key \(d\) (assuming ECDSA is secure).  Specifically, show that the only way to produce a signature \((r, s)\) that passes <code>OP_CHECKSIG</code> against public key \(Q = dG\) is to know \(d\) or break the ECDLP.</li>
+<li><strong>P2PK vs. P2PKH space savings.</strong>   For a transaction with \(n\) inputs (each spending a P2PK output) and \(m\) outputs (each creating a P2PK output), derive the total transaction size.  Compare to the same transaction using P2PKH.  At what ratio of inputs to outputs does the size difference become most significant?</li>
 </ol>
 <h3>Connections</h3>
 <ol>
@@ -323,35 +409,39 @@
 <h3>Bridge</h3>
 <ol>
 <li><strong>The address question.</strong>   P2PK has no addresses.  P2PKH introduced the concept of encoding a hash of the public key as a human-readable string.  Before reading Chapter 5, work through the following: take the Block 9 coinbase public key, apply SHA-256, then RIPEMD-160, prepend version byte <code>0x00</code>, compute a 4-byte checksum (first 4 bytes of SHA-256d of the versioned payload), and Base58-encode the result.  What address do you get?  (Chapter 5 will verify your answer.)</li>
-<li><strong>From one key to many.</strong>   P2PK locks funds to a single public key.  What if you want to require multiple keys to sign?  The next evolutionary step—bare multisig—uses <code>OP_CHECKMULTISIG</code> to require <span class="math" title="m">m</span> of <span class="math" title="n">n</span> signatures.  But this creates enormous scriptPubKeys (each key is 65 or 33 bytes, and <span class="math" title="n">n</span> can be up to 20).  How does P2SH (Chapter 6) solve this problem?  (Hint: hash the entire script.)</li>
+<li><strong>From one key to many.</strong>   P2PK locks funds to a single public key.  What if you want to require multiple keys to sign?  The next evolutionary step—bare multisig—uses <code>OP_CHECKMULTISIG</code> to require \(m\) of \(n\) signatures.  But this creates enormous scriptPubKeys (each key is 65 or 33 bytes, and \(n\) can be up to 20).  How does P2SH (Chapter 6) solve this problem?  (Hint: hash the entire script.)</li>
 </ol>
-<h2 id="solutions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.10</span>Solutions</h2>
+<h2 id="solutions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">4.11</span>Solutions</h2>
 <h3>Litmus Solutions</h3>
-<p><strong>L1.</strong>   The complete P2PK scriptPubKey is: <code>41 <65-byte pubkey> ac</code>.  That's <code>OP_PUSHBYTES_65</code> (1 byte), the uncompressed public key (65 bytes), and <code>OP_CHECKSIG</code> (1 byte) = <strong>67 bytes</strong> total.  With a compressed key: <code>21 <33-byte pubkey> ac</code> = <strong>35 bytes</strong>.</p>
-<p><strong>L2.</strong>   The P2PK scriptSig is: <code><push_opcode> <DER_signature + SIGHASH></code>.  It contains exactly <strong>one element</strong>: the signature.  The public key is not needed in the scriptSig because it's already in the scriptPubKey.</p>
+<p><strong>L1.</strong>   The complete P2PK scriptPubKey is: <code>41 &lt;65-byte pubkey&gt; ac</code>.  That's <code>OP_PUSHBYTES_65</code> (1 byte), the uncompressed public key (65 bytes), and <code>OP_CHECKSIG</code> (1 byte) = <strong>67 bytes</strong> total.  With a compressed key: <code>21 &lt;33-byte pubkey&gt; ac</code> = <strong>35 bytes</strong>.</p>
+<p><strong>L2.</strong>   The P2PK scriptSig is: <code>&lt;push_opcode&gt; &lt;DER_signature + SIGHASH&gt;</code>.  It contains exactly <strong>one element</strong>: the signature.  The public key is not needed in the scriptSig because it's already in the scriptPubKey.</p>
 <p><strong>L3.</strong>   <strong>False.</strong>  The Genesis Block's 50 BTC cannot be spent by anyone, regardless of key knowledge.  The coinbase transaction was hardcoded into Bitcoin's source code and was never added to the UTXO set.  The node software will reject any transaction that tries to spend it because it cannot find the output in the UTXO database.</p>
-<p><strong>L4.</strong>   The prefix byte indicates the key encoding format: <code>04</code> means both coordinates (<span class="math" title="x">x</span> and <span class="math" title="y">y</span>) follow (65 bytes total).  <code>02</code> means only <span class="math" title="x">x</span> follows and <span class="math" title="y">y</span> is even; <code>03</code> means only <span class="math" title="x">x</span> follows and <span class="math" title="y">y</span> is odd.  The receiver recovers <span class="math" title="y">y</span> from the curve equation <span class="math" title="y^2 = x^3 + 7 p">y^2 = x^3 + 7 p</span> and selects the root matching the parity indicated by the prefix.</p>
-<p><strong>L5.</strong>   An uncompressed P2PK scriptPubKey is 67 bytes.  A compressed P2PK scriptPubKey is 35 bytes.  The savings: <span class="math" title="67 - 35 = <strong>32 bytes</strong>">67 - 35 = <strong>32 bytes</strong></span> per output (exactly the <span class="math" title="y">y</span>-coordinate that was removed, plus the 32-byte difference between the 65-byte and 33-byte key representations: <span class="math" title="65 - 33 = 32">65 - 33 = 32</span>).</p>
+<p><strong>L4.</strong>   The prefix byte indicates the key encoding format: <code>04</code> means both coordinates (\(x\) and \(y\)) follow (65 bytes total).  <code>02</code> means only \(x\) follows and \(y\) is even; <code>03</code> means only \(x\) follows and \(y\) is odd.  The receiver recovers \(y\) from the curve equation \(y^2 = x^3 + 7 \pmod{p}\) and selects the root matching the parity indicated by the prefix.</p>
+<p><strong>L5.</strong>   An uncompressed P2PK scriptPubKey is 67 bytes.  A compressed P2PK scriptPubKey is 35 bytes.  The savings: \(67 - 35 = 32\) bytes per output (exactly the \(y\)-coordinate that was removed, plus the 32-byte difference between the 65-byte and 33-byte key representations: \(65 - 33 = 32\)).</p>
 <h3>Hands-On Solutions</h3>
 <p><strong>H1.</strong>   Parsing the 204-byte Genesis Block coinbase:</p>
-<p><strong>Field</strong> | <strong>Bytes</strong> | <strong>Value</strong></p>
-<p>Version | 4 | <code>01000000</code> (version 1)</p>
-<p>Input count | 1 | <code>01</code> (1 input)</p>
-<p>Prev txid | 32 | <code>00… 00</code> (coinbase null)</p>
-<p>Prev vout | 4 | <code>ffffffff</code> (coinbase marker)</p>
-<p>ScriptSig length | 1 | <code>4d</code> = 77 bytes</p>
-<p>ScriptSig | 77 | Difficulty + "The Times…"</p>
-<p>Sequence | 4 | <code>ffffffff</code></p>
-<p>Output count | 1 | <code>01</code> (1 output)</p>
-<p>Value | 8 | <code>00f2052a01000000</code> = 5,000,000,000 sats</p>
-<p>scriptPubKey length | 1 | <code>43</code> = 67 bytes</p>
-<p>scriptPubKey | 67 | <code>41 04678a… 1d5f ac</code> (P2PK)</p>
-<p>Locktime | 4 | <code>00000000</code></p>
-<p><strong>Total</strong> | <strong>204</strong> | </p>
-<p><strong>H2.</strong>   The Genesis Block public key's <span class="math" title="x">x</span>-coordinate (hex):</p>
+<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0">
+<thead><tr><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Field</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Bytes</th><th style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6;background:#fafaf5;text-align:left">Value</th></tr></thead>
+<tbody>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Version</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>01000000</code> (version 1)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Input count</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>01</code> (1 input)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Prev txid</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">32</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>00… 00</code> (coinbase null)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Prev vout</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>ffffffff</code> (coinbase marker)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">ScriptSig length</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>4d</code> = 77 bytes</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">ScriptSig</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">77</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Difficulty + "The Times…"</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Sequence</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>ffffffff</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Output count</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>01</code> (1 output)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Value</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">8</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>00f2052a01000000</code> = 5,000,000,000 sats</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">scriptPubKey length</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">1</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>43</code> = 67 bytes</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">scriptPubKey</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">67</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>41 04678a… 1d5f ac</code> (P2PK)</td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">Locktime</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6">4</td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><code>00000000</code></td></tr>
+<tr><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>Total</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"><strong>204</strong></td><td style="padding:0.4rem 0.6rem;border:1px solid #e0ddd6"></td></tr>
+</tbody>
+</table>
+<p><strong>H2.</strong>   The Genesis Block public key's \(x\)-coordinate (hex):</p>
 <p style="text-align:center"><code>678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6</code></p>
-<p>To verify: compute <span class="math" title="x^3 + 7 mod p">x^3 + 7 mod p</span> where <span class="math" title="p = 2^256 - 2^32 - 977">p = 2^256 - 2^32 - 977</span>.  If the result is a quadratic residue modulo <span class="math" title="p">p</span> (i.e., has a square root), then <span class="math" title="x">x</span> is a valid curve point.  This can be checked using Euler's criterion: <span class="math" title="a^(p-1)/2  1 p">a^(p-1)/2  1 p</span> iff <span class="math" title="a">a</span> is a QR.  (Use Python's <code>pow(x**3 + 7, (p-1)//2, p)</code> — it should return 1.)</p>
-<p><strong>H3.</strong>   The 70-byte difference is entirely in the coinbase scriptSig: the Genesis Block's scriptSig is 77 bytes (varint <code>4d</code>) including the newspaper headline, while Block 9's scriptSig is only 7 bytes (varint <code>07</code>).  The scriptPubKey lengths are identical (67 bytes each), and all other fields are the same size.  Difference: <span class="math" title="77 - 7 = 70">77 - 7 = 70</span> bytes.</p>
+<p>To verify: compute \(x^3 + 7 \pmod{p}\) where \(p = 2^{256} - 2^{32} - 977\).  If the result is a quadratic residue modulo \(p\) (i.e., has a square root), then \(x\) is a valid curve point.  This can be checked using Euler's criterion: \(a^{(p-1)/2} \equiv 1 \pmod{p}\) iff \(a\) is a QR.  (Use Python's <code>pow(x**3 + 7, (p-1)//2, p)</code> — it should return 1.)</p>
+<p><strong>H3.</strong>   The 70-byte difference is entirely in the coinbase scriptSig: the Genesis Block's scriptSig is 77 bytes (varint <code>4d</code>) including the newspaper headline, while Block 9's scriptSig is only 7 bytes (varint <code>07</code>).  The scriptPubKey lengths are identical (67 bytes each), and all other fields are the same size.  Difference: \(77 - 7 = 70\) bytes.</p>
 <p><strong>H4.</strong>   Applying RIPEMD-160(SHA-256(<code>pubkey</code>)) to each 65-byte uncompressed key:</p>
 <p><strong>Output 0</strong> (10 BTC to Hal Finney, key prefix <code>04ae1a62…</code>):</p>
 <p style="text-align:center"><code>Hash160: fc916f213a3d7f1369313d5fa30f6168f9446a2d</code></p>
@@ -363,30 +453,30 @@
 <p style="text-align:center"><code>12cbQLTFMXRnSzktFkuoG3eHoMeFtpTu3S</code></p>
 <p>These are the P2PKH addresses that block explorers display as "associated addresses" for these P2PK outputs.  You can verify both on mempool.space by looking up the Block 170 transaction (<code>f4184fc5…</code>).  Chapter 5 will trace the full derivation pipeline—SHA-256, RIPEMD-160, version byte, checksum, Base58 encoding—step by step.</p>
 <h3>Proofs Solutions</h3>
-<p><strong>P1.</strong>   Let <span class="math" title="(x, y)">(x, y)</span> be a point on secp256k1, so <span class="math" title="y^2  x^3 + 7 p">y^2  x^3 + 7 p</span>.  Then <span class="math" title="(p - y)^2 = p^2 - 2py + y^2  y^2  x^3 + 7 p">(p - y)^2 = p^2 - 2py + y^2  y^2  x^3 + 7 p</span>, so <span class="math" title="(x, p - y)">(x, p - y)</span> is also on the curve.</p>
-<p>For parity: <span class="math" title="p">p</span> is odd (it's a large prime <span class="math" title="> 2">> 2</span>).  If <span class="math" title="y">y</span> is even, then <span class="math" title="p - y">p - y</span> is odd (odd minus even = odd).  If <span class="math" title="y">y</span> is odd, then <span class="math" title="p - y">p - y</span> is even.  So exactly one of <span class="math" title="\y, p-y\">\y, p-y\</span> is even, and the prefix byte (<code>02</code> for even, <code>03</code> for odd) uniquely identifies which <span class="math" title="y">y</span>-value to use.  <span class="math" title=""></span></p>
-<p><strong>P2.</strong>   Assume ECDSA is secure (the ECDLP is hard).  The P2PK scriptPubKey contains public key <span class="math" title="Q = dG">Q = dG</span>, and <code>OP_CHECKSIG</code> verifies that the scriptSig contains a valid ECDSA signature <span class="math" title="(r, s)">(r, s)</span> on the sighash <span class="math" title="z">z</span> under key <span class="math" title="Q">Q</span>.</p>
-<p>By the security of ECDSA, producing a valid <span class="math" title="(r, s)">(r, s)</span> for a given <span class="math" title="(z, Q)">(z, Q)</span> requires either: (a) knowledge of the private key <span class="math" title="d">d</span>, or (b) an algorithm that solves the ECDLP (computing <span class="math" title="d">d</span> from <span class="math" title="Q = dG">Q = dG</span>).  Since we assumed the ECDLP is hard, only (a) is feasible.</p>
-<p>Note: this argument assumes the hash function (SHA-256d) is collision-resistant.  If an attacker could find a collision in the sighash, they could potentially reuse a signature from a different transaction—but this would require breaking SHA-256, not ECDSA.  <span class="math" title=""></span></p>
-<p>=800 <strong>P3.</strong>   For a P2PK transaction with <span class="math" title="n">n</span> inputs and <span class="math" title="m">m</span> outputs (uncompressed keys):</p>
+<p><strong>P1.</strong>   Let \((x, y)\) be a point on secp256k1, so \(y^2 \equiv x^3 + 7 \pmod{p}\).  Then \((p-y)^2 = p^2 - 2py + y^2 \equiv y^2 \equiv x^3 + 7 \pmod{p}\), so \((x, p - y)\) is also on the curve.</p>
+<p>For parity: \(p\) is odd (it's a large prime \(> 2\)).  If \(y\) is even, then \(p - y\) is odd (odd minus even = odd).  If \(y\) is odd, then \(p - y\) is even.  So exactly one of \(\{y, p-y\}\) is even, and the prefix byte (<code>02</code> for even, <code>03</code> for odd) uniquely identifies which \(y\)-value to use.</p>
+<p><strong>P2.</strong>   Assume ECDSA is secure (the ECDLP is hard).  The P2PK scriptPubKey contains public key \(Q = dG\), and <code>OP_CHECKSIG</code> verifies that the scriptSig contains a valid ECDSA signature \((r, s)\) on the sighash \(z\) under key \(Q\).</p>
+<p>By the security of ECDSA, producing a valid \((r, s)\) for a given \((z, Q)\) requires either: (a) knowledge of the private key \(d\), or (b) an algorithm that solves the ECDLP (computing \(d\) from \(Q = dG\)).  Since we assumed the ECDLP is hard, only (a) is feasible.</p>
+<p>Note: this argument assumes the hash function (SHA-256d) is collision-resistant.  If an attacker could find a collision in the sighash, they could potentially reuse a signature from a different transaction—but this would require breaking SHA-256, not ECDSA.</p>
+<p><strong>P3.</strong>   For a P2PK transaction with \(n\) inputs and \(m\) outputs (uncompressed keys):</p>
 <ul>
-<li><strong>Fixed overhead</strong>: 4 (version) + 1 (input count varint, assuming <span class="math" title="n < 253">n < 253</span>) + 1 (output count varint) + 4 (locktime) = 10 bytes.</li>
+<li><strong>Fixed overhead</strong>: 4 (version) + 1 (input count varint, assuming \(n < 253\)) + 1 (output count varint) + 4 (locktime) = 10 bytes.</li>
 <li><strong>Per input</strong>: 32 (txid) + 4 (vout) + 1 (scriptSig length) + 72 (scriptSig) + 4 (sequence) = 113 bytes.</li>
 <li><strong>Per output</strong>: 8 (value) + 1 (scriptPubKey length) + 67 (scriptPubKey) = 76 bytes.</li>
 </ul>
-<p>Total P2PK: <span class="math" title="10 + 113n + 76m">10 + 113n + 76m</span> bytes.</p>
+<p>Total P2PK: \(10 + 113n + 76m\) bytes.</p>
 <p>For P2PKH (Chapter 5 preview):</p>
 <ul>
 <li>Per input: 32 + 4 + 1 + 107 (scriptSig with key + sig) + 4 = 148 bytes.</li>
 <li>Per output: 8 + 1 + 25 (scriptPubKey) = 34 bytes.</li>
 </ul>
-<p>Total P2PKH: <span class="math" title="10 + 148n + 34m">10 + 148n + 34m</span> bytes.</p>
-<p>Difference: <span class="math" title="(113n + 76m) - (148n + 34m) = -35n + 42m">(113n + 76m) - (148n + 34m) = -35n + 42m</span>.</p>
-<p>P2PK is <em>smaller per input</em> (113 vs.\ 148, because the scriptSig only needs the signature, not the public key) but <em>larger per output</em> (76 vs.\ 34, because the scriptPubKey stores the full key instead of a 20-byte hash).  The break-even point is <span class="math" title="35n = 42m">35n = 42m</span>, or <span class="math" title="n/m = 6/5">n/m = 6/5</span>.  Transactions with more outputs than inputs (common for batch payments) benefit most from P2PKH's compact outputs.</p>
+<p>Total P2PKH: \(10 + 148n + 34m\) bytes.</p>
+<p>Difference: \((113n + 76m) - (148n + 34m) = -35n + 42m\).</p>
+<p>P2PK is <em>smaller per input</em> (113 vs. 148, because the scriptSig only needs the signature, not the public key) but <em>larger per output</em> (76 vs. 34, because the scriptPubKey stores the full key instead of a 20-byte hash).  The break-even point is \(35n = 42m\), or \(n/m = 6/5\).  Transactions with more outputs than inputs (common for batch payments) benefit most from P2PKH's compact outputs.</p>
 <h3>Connections Solutions</h3>
-<p><strong>C1.</strong>   As of 2026, the most powerful quantum processors have <span class="math" title=""></span>1,000–1,200 physical qubits (IBM Condor: 1,121; Atom Computing: 1,180).  Breaking secp256k1's 256-bit ECDLP requires an estimated 2,330 <em>logical</em> qubits using Shor's algorithm.<sup class="footnote-ref" title="M. Roetteler et al., &quot;Quantum resource estimates for computing elliptic curve discrete logarithms,&quot; ASIACRYPT, 2017.">†</sup>  With current error rates, each logical qubit requires thousands of physical qubits for error correction, putting the total requirement at millions of physical qubits.</p>
+<p><strong>C1.</strong>   As of 2026, the most powerful quantum processors have 1,000–1,200 physical qubits (IBM Condor: 1,121; Atom Computing: 1,180).  Breaking secp256k1's 256-bit ECDLP requires an estimated 2,330 <em>logical</em> qubits using Shor's algorithm.<sup class="footnote-ref" title="M. Roetteler et al., &quot;Quantum resource estimates for computing elliptic curve discrete logarithms,&quot; ASIACRYPT, 2017.">†</sup>  With current error rates, each logical qubit requires thousands of physical qubits for error correction, putting the total requirement at millions of physical qubits.</p>
 <p>Optimistic estimates (e.g., Google's Willow chip roadmap) suggest fault-tolerant quantum computers with millions of qubits could arrive by the late 2030s or 2040s.  More conservative estimates place this in the 2050s or beyond.</p>
-<p>=600 The Bitcoin community has several options: (1) do nothing and rely on the timeline being long; (2) implement quantum-resistant signature schemes (lattice-based, hash-based) via soft fork; (3) migrate UTXOs to quantum-resistant address types, potentially with a deadline after which unspent P2PK outputs are frozen or burned.  Each option has trade-offs in complexity, urgency, and political feasibility.</p>
+<p>The Bitcoin community has several options: (1) do nothing and rely on the timeline being long; (2) implement quantum-resistant signature schemes (lattice-based, hash-based) via soft fork; (3) migrate UTXOs to quantum-resistant address types, potentially with a deadline after which unspent P2PK outputs are frozen or burned.  Each option has trade-offs in complexity, urgency, and political feasibility.</p>
 <p><strong>C2.</strong>   Lightning Network funding transactions use 2-of-2 multisig with <em>raw</em> (unhashed) public keys in the witness script.  The reason: Lightning requires both parties to construct and sign transactions <em>before</em> the funding transaction is broadcast.  The internal scripts (commitment transactions, HTLCs) reference the raw keys because the parties already know each other's keys from the channel opening protocol.  Hashing the keys would add no security benefit (both parties already know the keys) and would increase the witness size.  The trade-off is that the public keys are revealed when the channel closes on-chain, but since Lightning channels are meant to be ephemeral, the quantum exposure window is limited.</p>
 <h3>Bridge Solutions</h3>
 <p><strong>B1.</strong>   Starting with the Block 9 coinbase public key (<code>0411db93… b412a3</code>):</p>
@@ -407,7 +497,7 @@
 </ol>
 <p style="text-align:center"><code>12cbQLTFMXRnSzktFkuoG3eHoMeFtpTu3S</code></p>
 <p>This is the same address computed in H4 for Satoshi's change output—because the Block 9 coinbase and the Block 170 change both use the same public key.  Chapter 5 will trace each of these steps in detail and explain the design choices behind Base58Check encoding.</p>
-<p><strong>B2.</strong>   Bare multisig places all <span class="math" title="n">n</span> public keys directly in the scriptPubKey: <code>OP_<span class="math" title="m">m</span> <key1> <key2> …\ <key<span class="math" title="n">n</span>> OP_<span class="math" title="n">n</span> OP_CHECKMULTISIG</code>.  For a 2-of-3 with uncompressed keys, this is <span class="math" title="1 + 66 + 66 + 66 + 1 + 1 = 201">1 + 66 + 66 + 66 + 1 + 1 = 201</span> bytes—far larger than P2PK's 67 bytes.  P2SH solves this by replacing the entire multisig script with its 20-byte hash in the scriptPubKey: <code>OP_HASH160 <20-byte hash> OP_EQUAL</code> (23 bytes).  The full script (the "redeem script") is provided in the scriptSig when spending.  This moves the storage cost from output creation to spending, and keeps output sizes constant regardless of script complexity.</p>
+<p><strong>B2.</strong>   Bare multisig places all \(n\) public keys directly in the scriptPubKey: <code>OP_m &lt;key1&gt; &lt;key2&gt; … &lt;key_n&gt; OP_n OP_CHECKMULTISIG</code>.  For a 2-of-3 with uncompressed keys, this is \(1 + 66 + 66 + 66 + 1 + 1 = 201\) bytes—far larger than P2PK's 67 bytes.  P2SH solves this by replacing the entire multisig script with its 20-byte hash in the scriptPubKey: <code>OP_HASH160 OP_PUSHBYTES_20 &lt;20-byte hash&gt; OP_EQUAL</code> (23 bytes: <code>a9 14</code> + 20 bytes + <code>87</code>).  The full script (the "redeem script") is provided in the scriptSig when spending.  This moves the storage cost from output creation to spending, and keeps output sizes constant regardless of script complexity.</p>
   <div class="chapter-nav">
     <a href="ch03.html">← Ch. 3</a>
     <a href="ch05.html">Ch. 5 →</a>

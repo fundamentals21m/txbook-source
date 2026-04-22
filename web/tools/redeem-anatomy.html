@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redeem Script Anatomy — From Script to P2SH Address</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/styles.css">
+<style>
+/* ── Scrollable pipeline: unlock body scroll ──────────── */
+html, body { height: auto; overflow: auto; }
+
+/* ── Redeem script rows ───────────────────────────────── */
+.rs-row{display:flex;align-items:center;gap:0.6rem;padding:0.4rem 0;border-bottom:1px solid var(--border);font-size:0.82rem}
+.rs-row:last-child{border-bottom:none}
+.rs-hex{font-family:'Courier New',monospace;font-weight:700;font-size:0.78rem;padding:0.25rem 0.5rem;border-radius:4px;flex-shrink:0}
+.rs-label{font-weight:600;color:var(--midnight);min-width:130px}
+.rs-desc{color:var(--warm-gray);flex:1;font-size:0.78rem}
+.rs-m{background:rgba(247,147,26,0.1);color:var(--bitcoin)}
+.rs-push{background:rgba(0,128,100,0.06);color:var(--varint-teal)}
+.rs-key{background:rgba(25,25,112,0.06);color:var(--midnight);word-break:break-all;letter-spacing:0.02em;font-size:0.7rem}
+.rs-n{background:rgba(247,147,26,0.1);color:var(--bitcoin)}
+.rs-op{background:rgba(0,150,70,0.06);color:var(--output-green)}
+
+.rs-full{font-family:'Courier New',monospace;font-size:0.7rem;word-break:break-all;line-height:1.7;padding:0.7rem;background:var(--field-bg);border-radius:4px;margin-top:0.8rem;letter-spacing:0.02em}
+.rs-full .hl-m{color:var(--bitcoin);font-weight:700}
+.rs-full .hl-push{color:var(--varint-teal)}
+.rs-full .hl-key1{color:#1565c0}
+.rs-full .hl-key2{color:#6a1b9a}
+.rs-full .hl-key3{color:#b71c1c}
+.rs-full .hl-n{color:var(--bitcoin);font-weight:700}
+.rs-full .hl-op{color:var(--output-green);font-weight:700}
+</style>
+</head>
+<body>
+
+<div class="tool-header">
+  <h1>Redeem Script <span class="accent">Anatomy</span></h1>
+  <a class="back" href="../ch06.html">← Back to Chapter 6</a>
+</div>
+
+<div class="container scrollable">
+
+<div class="panel">
+  <div class="panel-hdr">2-of-3 Multisig Redeem Script<span class="meta">105 bytes · Block 450,000 specimen</span></div>
+  <div class="panel-body">
+    <div class="rs-row"><div class="rs-hex rs-m">52</div><div class="rs-label">OP_2</div><div class="rs-desc"><em>m</em> = 2 signatures required to spend</div></div>
+    <div class="rs-row"><div class="rs-hex rs-push">21</div><div class="rs-label">OP_PUSHBYTES_33</div><div class="rs-desc">Push next 33 bytes (compressed public key)</div></div>
+    <div class="rs-row"><div class="rs-hex rs-key">02ca355b567bff51c9b4a1c1590e25f685f8d12273efb7f7685a50e546786d0de7</div><div class="rs-label" style="color:#1565c0">Key 1</div><div class="rs-desc"></div></div>
+    <div class="rs-row"><div class="rs-hex rs-push">21</div><div class="rs-label">OP_PUSHBYTES_33</div><div class="rs-desc"></div></div>
+    <div class="rs-row"><div class="rs-hex rs-key">03e5fa93cffa7533c6b68906c4a9b8665f5167f3ed95b830328835ca4d39b6495f</div><div class="rs-label" style="color:#6a1b9a">Key 2</div><div class="rs-desc"></div></div>
+    <div class="rs-row"><div class="rs-hex rs-push">21</div><div class="rs-label">OP_PUSHBYTES_33</div><div class="rs-desc"></div></div>
+    <div class="rs-row"><div class="rs-hex rs-key">03ee6664f625e0a44fad0ad53ae1ecdc7c7239346b81514e8f87cfd2be4f8fec21</div><div class="rs-label" style="color:#b71c1c">Key 3</div><div class="rs-desc"></div></div>
+    <div class="rs-row"><div class="rs-hex rs-n">53</div><div class="rs-label">OP_3</div><div class="rs-desc"><em>n</em> = 3 total keys</div></div>
+    <div class="rs-row"><div class="rs-hex rs-op">ae</div><div class="rs-label">OP_CHECKMULTISIG</div><div class="rs-desc">Verify that at least <em>m</em> of the <em>n</em> keys have valid signatures</div></div>
+    <div class="rs-full"><span class="hl-m">52</span><span class="hl-push">21</span><span class="hl-key1">02ca355b567bff51c9b4a1c1590e25f685f8d12273efb7f7685a50e546786d0de7</span><span class="hl-push">21</span><span class="hl-key2">03e5fa93cffa7533c6b68906c4a9b8665f5167f3ed95b830328835ca4d39b6495f</span><span class="hl-push">21</span><span class="hl-key3">03ee6664f625e0a44fad0ad53ae1ecdc7c7239346b81514e8f87cfd2be4f8fec21</span><span class="hl-n">53</span><span class="hl-op">ae</span></div>
+  </div>
+</div>
+
+</div>
+
+<script src="shared/crypto.js"></script>
+<script>
+// No JS needed — anatomy is static HTML
+</script>
+</body>
+</html>

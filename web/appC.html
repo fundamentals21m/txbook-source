@@ -3,114 +3,169 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 22: Hex Parsing Cheat Sheet — Every Byte Tells a Story</title>
+<title>Appendix C: Hex Parsing Cheat Sheet — Every Byte Tells a Story</title>
+<meta name="description" content="Quick reference for varint encoding, transaction layouts, common scriptPubKey patterns, DER signatures, and sighash types.">
+<meta property="og:title" content="Every Byte Tells a Story — Appendix C: Hex Parsing Cheat Sheet">
+<meta property="og:description" content="Quick reference for varint encoding, transaction layouts, common scriptPubKey patterns, DER signatures, and sighash types.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/appC.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Appendix C: Hex Parsing Cheat Sheet">
+<meta name="twitter:description" content="Quick reference for varint encoding, transaction layouts, common scriptPubKey patterns, DER signatures, and sighash types.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Appendices</span>
-  <h1>Hex Parsing Cheat Sheet</h1>
+ <span class="chapter-label">Appendices</span>
+ <span class="chapter-number">Appendix C</span>
+ <h1>Hex Parsing Cheat Sheet</h1>
 <div class="epigraph">All integers are encoded in little-endian.<span class="source">—Bitcoin Protocol Documentation</span></div>
-<p class="lettrine">This appendix is a quick-reference guide for reading raw Bitcoin transactions byte by byte.  Print it, laminate it, and keep it next to your hex editor.</p>
-<h2 id="varint-compactsize-encoding"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.1</span>VarInt (CompactSize) Encoding</h2>
+<p class="lettrine">This appendix is a quick-reference guide for reading raw Bitcoin transactions byte by byte. Print it, laminate it, and keep it next to your hex editor.</p>
+<h2 id="varint-compactsize-encoding"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.1</span>VarInt (CompactSize) Encoding</h2>
 <p>Bitcoin uses a variable-length integer encoding for counts and lengths:</p>
-<p><strong>First Byte</strong> | <strong>Range</strong> | <strong>Total Bytes</strong> | <strong>Encoding</strong></p>
-<p><code>0x00</code>–<code>0xfc</code> | 0–252 | 1 | Value is the byte itself</p>
-<p><code>0xfd</code> | 253–65,535 | 3 | <code>fd</code> + 2 bytes (LE)</p>
-<p><code>0xfe</code> | 65,536–<span class="math" title="2^32-1">2^32-1</span> | 5 | <code>fe</code> + 4 bytes (LE)</p>
-<p><code>0xff</code> | <span class="math" title="2^32">2^32</span>–<span class="math" title="2^64-1">2^64-1</span> | 9 | <code>ff</code> + 8 bytes (LE)</p>
-<h2 id="legacy-transaction-layout"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.2</span>Legacy Transaction Layout</h2>
-<p><strong>Offset</strong> | <strong>Size</strong> | <strong>Field</strong> | <strong>Notes</strong></p>
-<p>0 | 4 bytes | <code>nVersion</code> | Little-endian.  Usually <code>01000000</code> (v1) or <code>02000000</code> (v2).</p>
-<p>4 | varint | <code>vin_count</code> | Number of inputs.</p>
-<p>+0 | 32 bytes | <code>prev_txid</code> | Internal byte order (reversed from display).</p>
-<p>+32 | 4 bytes | <code>prev_vout</code> | Output index, little-endian.</p>
-<p>+36 | varint | <code>scriptSig_len</code> | Length of scriptSig in bytes.</p>
-<p>+37 | varies | <code>scriptSig</code> | Unlocking script.</p>
-<p> | 4 bytes | <code>nSequence</code> | Usually <code>ffffffff</code> or <code>fdffffff</code>.</p>
-<p> | varint | <code>vout_count</code> | Number of outputs.</p>
-<p>+0 | 8 bytes | <code>value</code> | Satoshis, little-endian.</p>
-<p>+8 | varint | <code>scriptPubKey_len</code> | Length of scriptPubKey.</p>
-<p>+9 | varies | <code>scriptPubKey</code> | Locking script.</p>
-<p> | 4 bytes | <code>nLockTime</code> | Little-endian.  Block height or Unix time.</p>
-<h2 id="segwit-transaction-layout"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.3</span>SegWit Transaction Layout</h2>
+<table>
+<tr><th>First Byte</th><th>Range</th><th>Total Bytes</th><th>Encoding</th></tr>
+<tr><td><code>0x00</code>–<code>0xfc</code></td><td>0–252</td><td>1</td><td>Value is the byte itself</td></tr>
+<tr><td><code>0xfd</code></td><td>253–65,535</td><td>3</td><td><code>fd</code> + 2 bytes (LE)</td></tr>
+<tr><td><code>0xfe</code></td><td>65,536–\(2^{32}-1\)</td><td>5</td><td><code>fe</code> + 4 bytes (LE)</td></tr>
+<tr><td><code>0xff</code></td><td>\(2^{32}\)–\(2^{64}-1\)</td><td>9</td><td><code>ff</code> + 8 bytes (LE)</td></tr>
+</table>
+<h2 id="legacy-transaction-layout"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.2</span>Legacy Transaction Layout</h2>
+<table>
+<tr><th>Offset</th><th>Size</th><th>Field</th><th>Notes</th></tr>
+<tr><td>0</td><td>4 bytes</td><td><code>nVersion</code></td><td>Little-endian. Usually <code>01000000</code> (v1) or <code>02000000</code> (v2).</td></tr>
+<tr><td>4</td><td>varint</td><td><code>vin_count</code></td><td>Number of inputs.</td></tr>
+<tr><td>+0</td><td>32 bytes</td><td><code>prev_txid</code></td><td>Internal byte order (reversed from display).</td></tr>
+<tr><td>+32</td><td>4 bytes</td><td><code>prev_vout</code></td><td>Output index, little-endian.</td></tr>
+<tr><td>+36</td><td>varint</td><td><code>scriptSig_len</code></td><td>Length of scriptSig in bytes.</td></tr>
+<tr><td>+37</td><td>varies</td><td><code>scriptSig</code></td><td>Unlocking script.</td></tr>
+<tr><td></td><td>4 bytes</td><td><code>nSequence</code></td><td>Usually <code>ffffffff</code> or <code>fdffffff</code>.</td></tr>
+<tr><td></td><td>varint</td><td><code>vout_count</code></td><td>Number of outputs.</td></tr>
+<tr><td>+0</td><td>8 bytes</td><td><code>value</code></td><td>Satoshis, little-endian.</td></tr>
+<tr><td>+8</td><td>varint</td><td><code>scriptPubKey_len</code></td><td>Length of scriptPubKey.</td></tr>
+<tr><td>+9</td><td>varies</td><td><code>scriptPubKey</code></td><td>Locking script.</td></tr>
+<tr><td></td><td>4 bytes</td><td><code>nLockTime</code></td><td>Little-endian. Block height or Unix time.</td></tr>
+</table>
+<h2 id="segwit-transaction-layout"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.3</span>SegWit Transaction Layout</h2>
 <p>SegWit transactions insert a <code>marker</code> and <code>flag</code> after the version, and append witness data before the locktime:</p>
-<p><strong>Offset</strong> | <strong>Size</strong> | <strong>Field</strong> | <strong>Notes</strong></p>
-<p>0 | 4 bytes | <code>nVersion</code> | Same as legacy.</p>
-<p>4 | 1 byte | <code>marker</code> | Always <code>00</code>.  Signals SegWit serialization.</p>
-<p>5 | 1 byte | <code>flag</code> | Always <code>01</code>.</p>
-<p>6 | varint | <code>vin_count</code> | Number of inputs.</p>
-<p> | varint | <code>vout_count</code> | Number of outputs.</p>
-<p> | varint | <code>item_count</code> | Number of witness items for this input.</p>
-<p> | varint | <code>item_len</code> | Length of witness item.</p>
-<p> | varies | <code>item_data</code> | Witness item (signature, pubkey, script, etc.).</p>
-<p> | 4 bytes | <code>nLockTime</code> | <strong>Always the last 4 bytes</strong> of the raw transaction.</p>
+<table>
+<tr><th>Offset</th><th>Size</th><th>Field</th><th>Notes</th></tr>
+<tr><td>0</td><td>4 bytes</td><td><code>nVersion</code></td><td>Same as legacy.</td></tr>
+<tr><td>4</td><td>1 byte</td><td><code>marker</code></td><td>Always <code>00</code>. Signals SegWit serialization.</td></tr>
+<tr><td>5</td><td>1 byte</td><td><code>flag</code></td><td>Always <code>01</code>.</td></tr>
+<tr><td>6</td><td>varint</td><td><code>vin_count</code></td><td>Number of inputs.</td></tr>
+<tr><td></td><td>varint</td><td><code>vout_count</code></td><td>Number of outputs.</td></tr>
+<tr><td></td><td>varint</td><td><code>item_count</code></td><td>Number of witness items for this input.</td></tr>
+<tr><td></td><td>varint</td><td><code>item_len</code></td><td>Length of witness item.</td></tr>
+<tr><td></td><td>varies</td><td><code>item_data</code></td><td>Witness item (signature, pubkey, script, etc.).</td></tr>
+<tr><td></td><td>4 bytes</td><td><code>nLockTime</code></td><td><strong>Always the last 4 bytes</strong> of the raw transaction.</td></tr>
+</table>
 <div class="box warning">
-<p><code>nVersion</code>, <code>prev_vout</code>, <code>nSequence</code>, <code>value</code>, and <code>nLockTime</code> are all <strong>little-endian</strong>.  The <code>prev_txid</code> is stored in <strong>internal byte order</strong> (reversed from the display hash shown on block explorers).  When you see txid <code>abcd...1234</code> on mempool.space, the raw bytes are <code>3412...cdab</code>.</p>
+<p><code>nVersion</code>, <code>prev_vout</code>, <code>nSequence</code>, <code>value</code>, and <code>nLockTime</code> are all <strong>little-endian</strong>. The <code>prev_txid</code> is stored in <strong>internal byte order</strong> (reversed from the display hash shown on block explorers). When you see txid <code>abcd...1234</code> on mempool.space, the raw bytes are <code>3412...cdab</code>.</p>
 </div>
-<h2 id="common-scriptpubkey-patterns"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.4</span>Common ScriptPubKey Patterns</h2>
+<h2 id="common-scriptpubkey-patterns"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.4</span>Common ScriptPubKey Patterns</h2>
 <p>Recognizing the locking script tells you the output type instantly:</p>
-<p><strong>Pattern (hex)</strong> | <strong>Type</strong> | <strong>Chapter</strong></p>
-<p><code>41 <65B pubkey> ac</code> | P2PK (uncompressed) | Ch. 4</p>
-<p><code>21 <33B pubkey> ac</code> | P2PK (compressed) | Ch. 4</p>
-<p><code>76 a9 14 <20B hash> 88 ac</code> | P2PKH | Ch. 5</p>
-<p><code>a9 14 <20B hash> 87</code> | P2SH | Ch. 6</p>
-<p><code>00 14 <20B hash></code> | P2WPKH (native SegWit v0) | Ch. 9</p>
-<p><code>00 20 <32B hash></code> | P2WSH (native SegWit v0) | Ch. 10</p>
-<p><code>51 20 <32B key></code> | P2TR (SegWit v1) | Ch. 12</p>
-<p><code>6a <data></code> | OP_RETURN (unspendable) | Ch. 15</p>
-<p><code>51 02 4e73</code> | P2A (Pay-to-Anchor) | Ch. 17</p>
-<h2 id="common-byte-sequences"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.5</span>Common Byte Sequences</h2>
-<p><strong>Bytes</strong> | <strong>Meaning</strong> | <strong>Context</strong></p>
-<p><code>01000000</code> | Version 1 | Pre-BIP 68 transactions</p>
-<p><code>02000000</code> | Version 2 | Enables relative timelocks (BIP 68)</p>
-<p><code>03000000</code> | Version 3 (TRUC) | BIP 431 transaction relay policy</p>
-<p><code>0001</code> | SegWit marker+flag | Immediately after version in SegWit txs</p>
-<p><code>ffffffff</code> | <code>nSequence</code> max | Disables RBF; disables BIP 68</p>
-<p><code>fdffffff</code> | <code>nSequence</code> <span class="math" title="-2">-2</span> | RBF signal; BIP 68 disabled</p>
-<p><code>feffffff</code> | <code>nSequence</code> <span class="math" title="-1">-1</span> | RBF signal; BIP 68 disabled</p>
-<p><code>00000000</code> | <code>nLockTime</code> 0 | No absolute timelock</p>
-<p><code>ffffffff…</code> (32 bytes) | Null prevout hash | Coinbase transaction input</p>
-<p><code>ffffffff</code> (4 bytes) | Coinbase vout index | Always <code>0xFFFFFFFF</code> for coinbase</p>
-<h2 id="signature-encoding-der"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.6</span>Signature Encoding (DER)</h2>
+<table>
+<tr><th>Pattern (hex)</th><th>Type</th><th>Chapter</th></tr>
+<tr><td><code>41 <65B pubkey> ac</code></td><td>P2PK (uncompressed)</td><td>Ch. 4</td></tr>
+<tr><td><code>21 <33B pubkey> ac</code></td><td>P2PK (compressed)</td><td>Ch. 4</td></tr>
+<tr><td><code>76 a9 14 <20B hash> 88 ac</code></td><td>P2PKH</td><td>Ch. 5</td></tr>
+<tr><td><code>a9 14 <20B hash> 87</code></td><td>P2SH</td><td>Ch. 6</td></tr>
+<tr><td><code>00 14 <20B hash></code></td><td>P2WPKH (native SegWit v0)</td><td>Ch. 9</td></tr>
+<tr><td><code>00 20 <32B hash></code></td><td>P2WSH (native SegWit v0)</td><td>Ch. 10</td></tr>
+<tr><td><code>51 20 <32B key></code></td><td>P2TR (SegWit v1)</td><td>Ch. 12</td></tr>
+<tr><td><code>6a &lt;data&gt;</code></td><td>OP_RETURN (unspendable)</td><td>Ch. 15</td></tr>
+<tr><td><code>51 02 4e73</code></td><td>P2A (Pay-to-Anchor)</td><td>Ch. 17</td></tr>
+</table>
+<h2 id="common-byte-sequences"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.5</span>Common Byte Sequences</h2>
+<table>
+<tr><th>Bytes</th><th>Meaning</th><th>Context</th></tr>
+<tr><td><code>01000000</code></td><td>Version 1</td><td>Pre-<a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> transactions</td></tr>
+<tr><td><code>02000000</code></td><td>Version 2</td><td>Enables relative timelocks (<a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a>)</td></tr>
+<tr><td><code>03000000</code></td><td>Version 3 (TRUC)</td><td>BIP 431 transaction relay policy</td></tr>
+<tr><td><code>0001</code></td><td>SegWit marker+flag</td><td>Immediately after version in SegWit txs</td></tr>
+<tr><td><code>ffffffff</code></td><td><code>nSequence</code> max</td><td>Disables RBF; disables <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a></td></tr>
+<tr><td><code>fdffffff</code></td><td><code>nSequence</code> \(-2\)</td><td>RBF signal; <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> disabled</td></tr>
+<tr><td><code>feffffff</code></td><td><code>nSequence</code> \(-1\)</td><td>RBF signal; <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> disabled</td></tr>
+<tr><td><code>00000000</code></td><td><code>nLockTime</code> 0</td><td>No absolute timelock</td></tr>
+<tr><td><code>ffffffff…</code> (32 bytes)</td><td>Null prevout hash</td><td>Coinbase transaction input</td></tr>
+<tr><td><code>ffffffff</code> (4 bytes)</td><td>Coinbase vout index</td><td>Always <code>0xFFFFFFFF</code> for coinbase</td></tr>
+</table>
+<h2 id="signature-encoding-der"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.6</span>Signature Encoding (DER)</h2>
 <p>ECDSA signatures in legacy/SegWit v0 use DER encoding:</p>
-<p><strong>Offset</strong> | <strong>Field</strong> | <strong>Notes</strong></p>
-<p>0 | <code>30</code> | Compound structure tag</p>
-<p>1 | length | Total remaining bytes</p>
-<p>2 | <code>02</code> | Integer tag for <span class="math" title="r">r</span></p>
-<p>3 | <span class="math" title="r">r</span>-length | Usually 32 or 33 bytes</p>
-<p>4 | <span class="math" title="r">r</span>-value | Prepend <code>00</code> if high bit set</p>
-<p> | <code>02</code> | Integer tag for <span class="math" title="s">s</span></p>
-<p> | <span class="math" title="s">s</span>-length | Usually 32 bytes (low-<span class="math" title="s">s</span> normalized)</p>
-<p> | <span class="math" title="s">s</span>-value | BIP 146 requires <span class="math" title="s  n/2">s  n/2</span></p>
-<p>last | sighash byte | <code>01</code>=ALL, <code>02</code>=NONE, <code>03</code>=SINGLE, <code>81</code>=ANYONECANPAY</p>
-<h2 id="sighash-types"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">22.7</span>Sighash Types</h2>
-<p><strong>Value</strong> | <strong>Name</strong> | <strong>What It Signs</strong></p>
-<p><code>0x01</code> | <code>SIGHASH_ALL</code> | All inputs and all outputs (default)</p>
-<p><code>0x02</code> | <code>SIGHASH_NONE</code> | All inputs, no outputs</p>
-<p><code>0x03</code> | <code>SIGHASH_SINGLE</code> | All inputs, only the output at same index</p>
-<p><code>0x81</code> | <code>ALL|ANYONECANPAY</code> | Only this input, all outputs</p>
-<p><code>0x82</code> | <code>NONE|ANYONECANPAY</code> | Only this input, no outputs</p>
-<p><code>0x83</code> | <code>SINGLE|ANYONECANPAY</code> | Only this input, matching output</p>
+<table>
+<tr><th>Offset</th><th>Field</th><th>Notes</th></tr>
+<tr><td>0</td><td><code>30</code></td><td>Compound structure tag</td></tr>
+<tr><td>1</td><td>length</td><td>Total remaining bytes</td></tr>
+<tr><td>2</td><td><code>02</code></td><td>Integer tag for \(r\)</td></tr>
+<tr><td>3</td><td>\(r\)-length</td><td>Usually 32 or 33 bytes</td></tr>
+<tr><td>4</td><td>\(r\)-value</td><td>Prepend <code>00</code> if high bit set</td></tr>
+<tr><td></td><td><code>02</code></td><td>Integer tag for \(s\)</td></tr>
+<tr><td></td><td>\(s\)-length</td><td>Usually 32 bytes (low-\(s\) normalized)</td></tr>
+<tr><td></td><td>\(s\)-value</td><td>BIP 146 requires \(s \leq n/2\)</td></tr>
+<tr><td>last</td><td>sighash byte</td><td><code>01</code>=ALL, <code>02</code>=NONE, <code>03</code>=SINGLE, <code>81</code>=ANYONECANPAY</td></tr>
+</table>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.6.1</span>Signature Encoding (Schnorr, BIP 340)</h3>
+<p>Taproot signatures are raw 64 bytes — no DER wrapper:</p>
+<table>
+<tr><th>Offset</th><th>Field</th><th>Notes</th></tr>
+<tr><td>0–31</td><td>\(R_x\)</td><td>32-byte x-only commitment to the signer's nonce</td></tr>
+<tr><td>32–63</td><td>\(s\)</td><td>32-byte scalar</td></tr>
+<tr><td>64 (optional)</td><td>sighash byte</td><td>Omitted means <code>SIGHASH_DEFAULT</code> (equivalent to <code>ALL</code>). If present: same values as DER table above.</td></tr>
+</table>
+<h2 id="sighash-types"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">C.7</span>Sighash Types</h2>
+<table>
+<tr><th>Value</th><th>Name</th><th>What It Signs</th></tr>
+<tr><td><code>0x01</code></td><td><code>SIGHASH_ALL</code></td><td>All inputs and all outputs (default)</td></tr>
+<tr><td><code>0x02</code></td><td><code>SIGHASH_NONE</code></td><td>All inputs, no outputs</td></tr>
+<tr><td><code>0x03</code></td><td><code>SIGHASH_SINGLE</code></td><td>All inputs, only the output at same index</td></tr>
+<tr><td><code>0x81</code></td><td><code>ALL|ANYONECANPAY</code></td><td>Only this input, all outputs</td></tr>
+<tr><td><code>0x82</code></td><td><code>NONE|ANYONECANPAY</code></td><td>Only this input, no outputs</td></tr>
+<tr><td><code>0x83</code></td><td><code>SINGLE|ANYONECANPAY</code></td><td>Only this input, matching output</td></tr>
+</table>
 <div class="box insight">
 <div class="box-title">Reading Raw Hex</div>
-<p><strong>Practice routine:</strong> Take any txid from mempool.space, click "Raw Hex," and parse it field by field using this cheat sheet.  Start with the version bytes, count the inputs, read each prevout, decode the scriptSig (or note its absence for SegWit), count the outputs, decode each value and scriptPubKey, parse the witness stack if present, and finish with the locktime.  After five transactions, you will read hex fluently.</p>
+<p><strong>Practice routine:</strong> Take any txid from mempool.space, click "Raw Hex," and parse it field by field using this cheat sheet. Start with the version bytes, count the inputs, read each prevout, decode the scriptSig (or note its absence for SegWit), count the outputs, decode each value and scriptPubKey, parse the witness stack if present, and finish with the locktime. After five transactions, you will read hex fluently.</p>
 </div>
-<p style="text-align:center"><em>Every byte tells a story.  Now you know how to read it.</em></p>
-  <div class="chapter-nav">
-    <a href="appC.html">← Previous</a>
-    <a href="appD.html">Next →</a>
-  </div>
+<p style="text-align:center"><em>Every byte tells a story. Now you know how to read it.</em></p>
+ <div class="chapter-nav">
+ <a href="appC.html">← Previous</a>
+ <a href="appD.html">Next →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 </body>
 </html>

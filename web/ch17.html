@@ -3,244 +3,259 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 17: Lightning Network — Every Byte Tells a Story</title>
+<title>Ch. 17: RBF and CPFP — Every Byte Tells a Story</title>
+<meta name="description" content="Replace-By-Fee and Child-Pays-for-Parent — the two tools for managing transaction fees after broadcast.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 17: RBF and CPFP — Navigating the Fee Market">
+<meta property="og:description" content="Replace-By-Fee and Child-Pays-for-Parent — the two tools for managing transaction fees after broadcast.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch17.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 17: RBF and CPFP — Navigating the Fee Market">
+<meta name="twitter:description" content="Replace-By-Fee and Child-Pays-for-Parent — the two tools for managing transaction fees after broadcast.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP">16</a><a href="ch17.html" title="Lightning" class="active">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks">16</a><a href="ch17.html" title="RBF &amp; CPFP" class="active">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part VI · Protocol Layer</span>
-  <h1>Lightning Network: Payment Channels</h1>
-<div class="epigraph">"Lightning is a protocol for making fast payments with Bitcoin using a network of channels."<span class="source">—BOLT #0: Introduction (2017)</span></div>
-<p class="lettrine">Every transaction type we have studied—P2PKH, P2WSH, multisig, timelocks, RBF, CPFP—converges in the Lightning Network.  Lightning is not a separate blockchain or token; it is a <strong>protocol for constructing Bitcoin transactions</strong> that parties hold but do not broadcast, updating them off-chain until a final settlement is written to the blockchain.</p>
-<p>This chapter examines the on-chain transaction anatomy of Lightning: the funding transaction that opens a channel, the commitment transactions that track balances, the HTLC outputs that route payments, and the closing transactions that settle on-chain.  All formats follow BOLT 3<sup class="footnote-ref"><a href="https://github.com/lightning/bolts/blob/master/03-transactions.md" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BOLT 3, &quot;Bitcoin Transaction and Script Formats,&quot; https://github.com/lightning/bolts/blob/master/03-transactions.md.">†</a></sup>, the Lightning specification for on-chain transactions.</p>
-<h2 id="the-funding-transaction"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1</span>The Funding Transaction</h2>
-<p>A Lightning channel begins with a <strong>funding transaction</strong>: an on-chain transaction that locks bitcoin into a 2-of-2 P2WSH multisig output.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1.1</span>The Funding Output Script</h3>
-<p>The funding output is a P2WSH whose witness script is:</p>
-<div class="box parsebox">
-<div class="box-title">Funding Output Witness Script (BOLT 3)</div>
-<p><code>OP_2</code>  <code><pubkey1></code>  <code><pubkey2></code>  <code>OP_2</code>  <code>OP_CHECKMULTISIG</code></p>
-</div>
-<p>where <code>pubkey1</code> is the lexicographically <em>lesser</em> of the two funding public keys (compressed, 33 bytes each) and <code>pubkey2</code> is the greater.  The canonical ordering ensures both parties derive the same script and the same P2WSH address.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1.2</span>Channel Lifecycle</h3>
-<p>Once the funding transaction confirms on-chain:</p>
-<ol>
-<li>The channel is <strong>open</strong>: both parties can send and receive payments through it.</li>
-<li>Payments are made by exchanging <strong>commitment transactions</strong>—pre-signed transactions that spend the funding output—without broadcasting them.</li>
-<li>When the parties are done, they <strong>close</strong> the channel by broadcasting a final transaction.</li>
-</ol>
-<p>The funding output is never spent during normal operation.  It sits on-chain, holding the channel's capacity, while the commitment transactions (held off-chain) track the current balance.</p>
-<div class="box insight">
-<div class="box-title">Why 2-of-2 Multisig?</div>
-<p>A 2-of-2 multisig ensures that <strong>neither party can spend the funds unilaterally</strong> during normal operation.  Both signatures are required to create any valid transaction spending the funding output.  This mutual control is what makes the off-chain update mechanism safe: neither party can steal by broadcasting a transaction the other hasn't co-signed.</p>
-</div>
-<h2 id="commitment-transactions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2</span>Commitment Transactions</h2>
-<p>The core innovation of Lightning is the <strong>commitment transaction</strong>: a pre-signed Bitcoin transaction that both parties hold but do not broadcast.  Each commitment transaction spends the funding output and distributes the channel's balance according to the current state.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.1</span>Asymmetric Commitments</h3>
-<p>A critical design choice: each party holds a <strong>different</strong> commitment transaction for the same state.  Alice's version and Bob's version distribute the same balances, but they differ in two important ways:</p>
-<ol>
-<li><strong>Alice's commitment</strong> gives Alice her funds with a <strong>CSV delay</strong> (the <code>to_local</code> output) and gives Bob his funds <strong>immediately</strong> (the <code>to_remote</code> output).</li>
-<li><strong>Bob's commitment</strong> does the reverse: Bob's funds are delayed, Alice's are immediate.</li>
-</ol>
-<p>The delay on the broadcaster's own funds creates a window for the counterparty to detect and punish a <strong>revoked commitment</strong> (an old state).</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.2</span>Commitment Transaction Structure</h3>
-<p>Per BOLT 3, a commitment transaction has:</p>
-<p><strong>Field</strong> | <strong>Value</strong></p>
-<p>Version | 2</p>
-<p>Input | Funding outpoint (2-of-2 P2WSH)</p>
-<p>nSequence | Upper 8 bits = <code>0x80</code>, lower 24 bits = upper 24 bits of obscured commitment #</p>
-<p>nLockTime | Upper 8 bits = <code>0x20</code>, lower 24 bits = lower 24 bits of obscured commitment #</p>
-<p>Outputs | <code>to_local</code>, <code>to_remote</code>, HTLCs, anchors</p>
-<p>The 48-bit commitment number is <strong>obscured</strong> by XOR with the lower 48 bits of: \[ <code>SHA256</code>(<em>payment_basepoint</em>_A  \|  <em>payment_basepoint</em>_B) \] This hides how many state updates have occurred.  The nLockTime carries the lower 24 bits and nSequence carries the upper 24 bits, so together they reconstruct the full obscured value.  The <code>0x20</code> prefix places nLockTime above 500,000,000 (interpreted as a past Unix timestamp), and the <code>0x80</code> prefix sets bit 31 of nSequence (disabling BIP 68)—neither field imposes an actual lock.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.3</span>The to_local</h3>
-<p>The <code>to_local</code> output returns funds to the commitment's owner, but with two spending paths:</p>
-<div class="box parsebox">
-<p><code>OP_IF</code><br></p>
-<p><code><revocationpubkey></code><br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code><to_self_delay> OP_CHECKSEQUENCEVERIFY OP_DROP</code><br></p>
-<p><code><local_delayedpubkey></code><br></p>
-<p><code>OP_ENDIF</code><br></p>
-<p><code>OP_CHECKSIG</code></p>
-</div>
+ <span class="chapter-label">Part V · Special Transactions</span>
+ <span class="chapter-number">Chapter 17</span>
+ <h1>RBF and CPFP: Navigating the Fee Market</h1>
+<div class="epigraph">"The opt-in full Replace-by-Fee signaling policy described here allows spenders to add a signal to a transaction indicating that they want to be able to replace that transaction in the future."<span class="source">—David A. Harding &amp; Peter Todd, <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> (2015)</span></div>
+<p class="lettrine">Bitcoin transactions do not confirm instantly. Between broadcast and inclusion in a block, a transaction exists in the <strong>mempool</strong>—a node's set of unconfirmed transactions—where it competes with every other transaction for limited block space. The currency of this competition is <strong>fees</strong>: miners select the transactions that pay the highest fee per unit of weight.</p>
+<p>But what happens when you set the fee too low? Your transaction languishes in the mempool, unconfirmed for hours or days. Bitcoin provides two complementary mechanisms for adjusting fees after broadcast:</p>
 <ul>
-<li><strong>Normal path</strong> (OP_ELSE): The owner spends after waiting <code>to_self_delay</code> blocks (typically 144–2,016).  Witness: <code><local_sig> <></code></li>
-<li><strong>Revocation path</strong> (OP_IF): If this is a revoked commitment, the counterparty can spend <strong>immediately</strong> using the revocation key.  Witness: <code><revocation_sig> 1</code></li>
+<li><strong>Replace-by-Fee (RBF):</strong> Replace the stuck transaction with a new version that pays a higher fee.</li>
+<li><strong>Child-Pays-for-Parent (CPFP):</strong> Create a new transaction that spends the stuck transaction's output, paying enough fee for both.</li>
 </ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.4</span>The to_remote Output</h3>
-<p>The counterparty's funds.  In the simplest case, this is a standard P2WPKH output, immediately spendable with no delay.</p>
-<p>With <code>option_anchors</code> (the modern default), the <code>to_remote</code> output adds a 1-block CSV lock:</p>
-<div class="box parsebox">
-<div class="box-title">to_remote with Anchors (BOLT 3)</div>
-<p><code><remotepubkey> OP_CHECKSIGVERIFY</code><br></p>
-<p><code>1 OP_CHECKSEQUENCEVERIFY</code></p>
-</div>
-<p>This 1-block delay ensures the output cannot be spent in the same block as the commitment, preventing certain fee-manipulation attacks.</p>
-<h2 id="revoking-old-states"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.3</span>Revoking Old States</h2>
-<p>Every time the channel state updates (a payment is made), both parties:</p>
+<p>Both are <strong>relay policy</strong>, not consensus—nodes choose whether to relay replacements, and miners choose whether to mine them. But the incentive structure makes both robust in practice: miners prefer more fees, and both RBF and CPFP increase the total fee available.</p>
+<h2 id="replace-by-fee-rbf"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1</span>Replace-by-Fee (RBF)</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1.1</span>The Signaling Mechanism</h3>
+<p>As we learned in Chapter 16, the nSequence field serves multiple roles. For RBF, the relevant rule is simple:</p>
+<table>
+<tr><th>nSequence value</th><th>RBF status</th></tr>
+<tr><td>\(\geq\) <code>0xFFFFFFFE</code></td><td>Not replaceable (opted out)</td></tr>
+<tr><td>\(<\) <code>0xFFFFFFFE</code></td><td>Replaceable (opted in)</td></tr>
+</table>
+<p>A transaction is considered replaceable if <strong>any</strong> of its inputs has \(\texttt{nSequence} < \texttt{0xFFFFFFFE}\). This is the <strong>opt-in</strong> signal defined by <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 125, &quot;Opt-in Full Replace-by-Fee Signaling,&quot; https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki.">†</a></sup>.</p>
+<p>Most modern wallets set \(\texttt{nSequence} = \texttt{0xFFFFFFFD}\) by default, which simultaneously:</p>
+<ul>
+<li>Signals RBF replaceability (\(< \texttt{0xFFFFFFFE}\))</li>
+<li>Enables nLockTime enforcement (\(< \texttt{0xFFFFFFFF}\))</li>
+<li>Disables <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelocks (bit 31 is set)</li>
+</ul>
+<p>When bit 31 of nSequence is set, <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> is inactive for that input: the lower bits are <strong>not</strong> interpreted as a relative timelock, even if they would otherwise look like one. This is how <code>0xFFFFFFFD</code> can simultaneously signal RBF and enforce nLockTime while imposing no relative delay.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1.2</span><a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> Replacement Rules</h3>
+<p>When a node receives a replacement transaction, it must satisfy five rules to be accepted into the mempool:</p>
 <ol>
-<li>Exchange signatures for the <strong>new</strong> commitment transaction.</li>
-<li>Reveal the <strong>revocation secret</strong> for the <em>old</em> commitment.</li>
+<li><strong>Signal:</strong> The original transaction must signal replaceability (nSequence \(< \texttt{0xFFFFFFFE}\) on at least one input), or be a descendant of such a transaction (<em>inherited signaling</em>).</li>
+<li><strong>No new unconfirmed inputs:</strong> The replacement may only include an unconfirmed input if that input was included in one of the original transactions. Newly <em>confirmed</em> inputs (UTXOs now in the blockchain) may be added freely.</li>
+<li><strong>Higher absolute fee:</strong> The replacement must pay a total fee at least as high as the sum of fees paid by all original transactions being replaced.</li>
+<li><strong>Bandwidth payment:</strong> The replacement must pay for its own bandwidth at or above the node's minimum relay fee. For example, at 1 sat/vB minimum relay fee, a 200-vB replacement must pay at least 200 sats more than the sum of the originals.</li>
+<li><strong>Eviction limit:</strong> The number of original transactions plus their descendants being evicted must not exceed 100.</li>
 </ol>
-<p>Once Alice reveals her old revocation secret, she has effectively "destroyed" her old commitment: if she broadcasts it, Bob can use the revocation key to claim <strong>all</strong> channel funds (not just his share—all of it).  This is the <strong>penalty mechanism</strong> that keeps Lightning honest.</p>
+<div class="box insight">
+<div class="box-title">Why Rule 2 Exists</div>
+<p>Rule 2 prevents a subtle attack. Without it, an attacker could create a low-fee transaction, then "replace" it with a new transaction that adds unconfirmed inputs from other people's transactions. This would let the attacker "pin" other users' transactions by making them part of a replacement chain they didn't consent to. By requiring that unconfirmed inputs come only from the original transactions, <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> ensures the replacer can only affect their own transaction graph.</p>
+</div>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.1.3</span>From Opt-In to Full RBF</h3>
+<p><a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> defined <em>opt-in</em> RBF: only transactions that explicitly signal replaceability can be replaced. But this created a cat-and-mouse game: some services treated unconfirmed, non-signaling transactions as "safe," which was never guaranteed by the protocol.</p>
+<p>The evolution toward full RBF proceeded in stages:</p>
+<table>
+<tr><th>Version</th><th>Change</th></tr>
+<tr><td>Core 0.12.0 (Feb 2016)</td><td>Opt-in RBF relay and wallet support<sup class="footnote-ref"><a href="https://bitcoin.org/en/release/v0.12.0" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v0.12.0 release notes, https://bitcoin.org/en/release/v0.12.0.">†</a></sup></td></tr>
+<tr><td>Core 24.0 (Nov 2022)</td><td><code>-mempoolfullrbf</code> option added (default off)<sup class="footnote-ref"><a href="https://bitcoincore.org/en/releases/24.0/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v24.0 release notes, https://bitcoincore.org/en/releases/24.0/.">†</a></sup></td></tr>
+<tr><td>Core 28.0 (Oct 2024)</td><td><code>-mempoolfullrbf</code> default changed to <code>1</code> (on)<sup class="footnote-ref"><a href="https://bitcoincore.org/en/releases/28.0/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v28.0 release notes, https://bitcoincore.org/en/releases/28.0/. PR #30493.">†</a></sup></td></tr>
+</table>
+<p>With full RBF, <strong>any</strong> unconfirmed transaction can be replaced by a higher-fee alternative—regardless of nSequence signaling. The opt-in signal remains useful as a hint to wallets and recipients, but it is no longer the sole gatekeeper for replacement at the relay layer.</p>
 <div class="box warning">
-<div class="box-title">The Penalty Is Total</div>
-<p>If a party broadcasts a revoked commitment, the counterparty can claim <strong>the entire channel balance</strong>—not just their share.  This harsh penalty ensures that broadcasting old states is economically irrational: you lose everything, even the funds that were legitimately yours.  This is why watchtowers exist: automated services that monitor the blockchain for revoked commitments and broadcast penalty transactions on the user's behalf.</p>
+<div class="box-title">RBF Is Relay Policy, Not Consensus</div>
+<p>RBF replacement rules are enforced by individual nodes' mempool policies, not by the consensus layer. A miner can include any valid transaction in a block, even one that "violates" <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> rules. In practice, miners follow standard relay policy because they receive most transactions through the P2P network. But the distinction matters: consensus rules are inviolable; relay policies are configurable.</p>
 </div>
-<h2 id="htlc-outputs"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.4</span>HTLC Outputs</h2>
-<p>When a payment is routed through a channel, it appears as an <strong>HTLC output</strong> on the commitment transaction.  Each in-flight payment adds an HTLC output with two spending paths:</p>
+<h2 id="rbf-in-practice"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2</span>RBF in Practice</h2>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.1</span>A Replacement Scenario</h3>
+<p>Consider Alice, who broadcasts a P2WPKH transaction paying Bob 50,000 sats with a fee of 500 sats (about 3.5 sat/vB for a 141-vB transaction). The mempool is congested, and Alice's transaction is not confirming.</p>
+<p>To replace it, Alice creates a new transaction that:</p>
+<ol>
+<li>Spends the <strong>same input(s)</strong> as the original.</li>
+<li>Pays Bob the same 50,000 sats (or a different amount—the replacement can change outputs).</li>
+<li>Sets a higher fee: 2,000 sats (about 14.2 sat/vB).</li>
+</ol>
+<p>The replacement satisfies <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> because:</p>
 <ul>
-<li><strong>Success path:</strong> The recipient reveals the hash preimage and claims the funds.</li>
-<li><strong>Timeout path:</strong> If the preimage is not revealed before the CLTV expiry, the sender reclaims the funds.</li>
+<li>The original signaled replaceability (\(\texttt{nSequence} = \texttt{0xFFFFFFFD}\)).</li>
+<li>The replacement pays a higher absolute fee (\(2,000 > 500\)).</li>
+<li>The replacement pays for its own bandwidth (\(2,000 - 500 = 1,500\) sats additional, well above \(141 \times 1 = 141\) sats minimum).</li>
+<li>No new unconfirmed inputs were added.</li>
+<li>Only one transaction is being evicted (\(1 \leq 100\)).</li>
 </ul>
-<p>Both paths additionally include a revocation clause (if the commitment is revoked, the counterparty claims everything).</p>
-<p>BOLT 3 defines two HTLC types:</p>
-<ul>
-<li><strong>Offered HTLC:</strong> An HTLC the local node is offering (outgoing payment).</li>
-<li><strong>Received HTLC:</strong> An HTLC the local node has received (incoming payment).</li>
-</ul>
-<p>The offered HTLC witness script (without <code>option_anchors</code>) illustrates all three spending paths:</p>
-<div class="box parsebox">
-<div class="box-title">Offered HTLC Witness Script (BOLT 3)</div>
-<p><code>OP_DUP OP_HASH160 <RIPEMD160(SHA256(revocationpubkey))> OP_EQUAL</code><br></p>
-<p><code>OP_IF</code><br></p>
-<p><code>OP_CHECKSIG</code> revocation path<br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code><remote_htlcpubkey> OP_SWAP OP_SIZE 32 OP_EQUAL</code><br></p>
-<p><code>OP_NOTIF</code><br></p>
-<p><code>OP_DROP 2 OP_SWAP <local_htlcpubkey> 2 OP_CHECKMULTISIG</code></p>
-<p>timeout path<br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code>OP_HASH160 <RIPEMD160(payment_hash)> OP_EQUALVERIFY</code><br></p>
-<p><code>OP_CHECKSIG</code> preimage path<br></p>
-<p><code>OP_ENDIF</code><br></p>
-<p><code>OP_ENDIF</code></p>
-</div>
-<ul>
-<li><strong>Revocation path:</strong> The counterparty pushes <code><revocation_sig> <revocationpubkey></code>.  The script hashes the key, matches it against the revocation hash, and verifies the signature.</li>
-<li><strong>Preimage (success) path:</strong> The remote node pushes <code><remote_sig> <payment_preimage></code>.  The <code>OP_SIZE 32 OP_EQUAL</code> check distinguishes a 32-byte preimage from a public key; the script verifies the hash and signature.</li>
-<li><strong>Timeout path:</strong> The local node uses an <strong>HTLC-timeout transaction</strong> (with <code>nLockTime</code> set to the CLTV expiry).  The 2-of-2 <code>OP_CHECKMULTISIG</code> requires both local and remote HTLC signatures, ensuring the timeout cannot be claimed unilaterally before expiry.</li>
-</ul>
-<p>HTLC outputs are resolved via separate <strong>HTLC-success</strong> and <strong>HTLC-timeout</strong> transactions (second-stage transactions), each of which includes its own CSV delay.  This two-stage design separates the HTLC resolution from the <code>to_self_delay</code>, preventing the delay from extending HTLC timeouts across the network.</p>
-<h2 id="closing-transactions"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.5</span>Closing Transactions</h2>
-<p>A Lightning channel can close in three ways:</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.5.1</span>Cooperative Close</h3>
-<p>Both parties agree on the final balance and co-sign a <strong>closing transaction</strong> that spends the funding output directly to each party's address.  No timelocks, no HTLCs, no delays—the simplest and most efficient close.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.5.2</span>Force Close (Unilateral)</h3>
-<p>One party broadcasts their <strong>latest commitment transaction</strong>.  The broadcaster's funds are subject to the CSV delay (<code>to_local</code>); the counterparty receives their funds immediately (<code>to_remote</code>).  Any in-flight HTLCs are resolved on-chain via HTLC-success or HTLC-timeout transactions.</p>
-<p>Force closes are expensive: multiple on-chain transactions, each paying fees, and funds locked for the delay period.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.5.3</span>Breach Remedy (Penalty)</h3>
-<p>If a party broadcasts a <strong>revoked</strong> commitment, the counterparty detects it (directly or via a watchtower) and broadcasts a <strong>penalty transaction</strong> that sweeps all outputs using the revocation key.  The cheating party loses their entire channel balance.</p>
-<h2 id="anchor-outputs-and-fee-management"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.6</span>Anchor Outputs and Fee Management</h2>
-<p>Commitment transactions are pre-signed, so their fee is fixed at signing time.  If the fee market changes between signing and broadcast, the commitment may be too expensive (wasting funds) or too cheap (failing to confirm).</p>
-<p><strong>Anchor outputs</strong> solve this by attaching small, spendable outputs (330 sats each, per BOLT 3) to the commitment.  Each party gets its own anchor, locked to their funding key:</p>
-<div class="box parsebox">
-<div class="box-title">Anchor Output Script (BOLT 3)</div>
-<p><code><local_funding_pubkey> OP_CHECKSIG OP_IFDUP</code><br></p>
-<p><code>OP_NOTIF</code><br></p>
-<p><code>OP_16 OP_CHECKSEQUENCEVERIFY</code><br></p>
-<p><code>OP_ENDIF</code></p>
-</div>
-<p>The keyholder spends immediately with <code><sig></code>.  If the anchor remains unspent for 16 blocks, <strong>anyone</strong> can sweep it with an empty witness (<code><></code>), preventing UTXO set pollution.  This "self-cleaning" design ensures abandoned anchors do not bloat the UTXO set indefinitely.</p>
-<p>Either party can use CPFP (Chapter 17) to attach a high-fee child to their anchor, adjusting the effective feerate at broadcast time.</p>
-<p>With TRUC transactions and package relay (also Chapter 17), this mechanism is further improved: the commitment can pay minimal or even zero fees, with the child transaction covering the full cost.</p>
+<p>When the replacement enters the mempool, the original transaction is <strong>evicted</strong>—it ceases to exist in that node's mempool. The original's txid is gone; the replacement has a completely new txid.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.2.2</span>What Can Change in a Replacement</h3>
+<p>A replacement transaction must spend at least one of the same inputs, but otherwise it can differ in almost any way:</p>
+<table>
+<tr><th>Can change</th><th>Cannot change</th></tr>
+<tr><td>Fee amount</td><td>Must spend \(\geq 1\) same input</td></tr>
+<tr><td>Output amounts</td><td>Must pay higher absolute fee</td></tr>
+<tr><td>Output addresses</td><td>Must not add unconfirmed inputs</td></tr>
+<tr><td>Number of outputs</td><td>Must not evict \(> 100\) txs</td></tr>
+<tr><td>Change address</td><td></td></tr>
+</table>
+<p>This flexibility means RBF can be used not just for fee bumping, but also for <strong>transaction batching</strong> (adding more recipients to a pending payment) or <strong>cancellation</strong> (replacing the transaction with one that pays back to yourself).</p>
+<h2 id="child-pays-for-parent-cpfp"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.3</span>Child-Pays-for-Parent (CPFP)</h2>
+<p>RBF requires the <em>sender</em> to act: only someone who controls the inputs can create a replacement. But what if the <em>recipient</em> needs to accelerate the transaction? The sender may be unavailable, uncooperative, or the transaction may not signal RBF.</p>
+<p>CPFP solves this from the recipient's side.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.3.1</span>How CPFP Works</h3>
+<p>If Alice's transaction to Bob is stuck at 3 sat/vB, Bob can spend his unconfirmed output in a new "child" transaction with a very high fee. A rational miner evaluating the child transaction realizes it cannot be mined without its parent (since it spends an unconfirmed output). The miner therefore evaluates the <strong>package feerate</strong>:</p>
+<p>\[ \text{Package feerate} = \dfrac{\text{parent fee} + \text{child fee}}{\text{parent vsize} + \text{child vsize}} \]</p>
+<p>\[ \dfrac{500 + 5{,}000}{141 + 141} = \dfrac{5{,}500}{282} \approx 19.5 \text{ sat/vB} \]</p>
+<p>If 19.5 sat/vB clears the current block, both transactions confirm together.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.3.2</span>CPFP vs. RBF</h3>
+<table>
+<tr><th></th><th>RBF</th><th>CPFP</th></tr>
+<tr><td>Who acts?</td><td>Sender (input controller)</td><td>Recipient (output spender)</td></tr>
+<tr><td>Mechanism</td><td>Replace the original tx</td><td>Add a high-fee child tx</td></tr>
+<tr><td>Signaling</td><td>nSequence \(<\) <code>0xFFFFFFFE</code></td><td>No signal needed</td></tr>
+<tr><td>Block space</td><td>Same or less (replaces original)</td><td>More (adds a second tx)</td></tr>
+<tr><td>Fee efficiency</td><td>Higher (no extra tx)</td><td>Lower (pays for two txs)</td></tr>
+<tr><td>Confirmation</td><td>Only replacement confirms</td><td>Both parent and child confirm</td></tr>
+</table>
+<p>When both options are available, RBF is more fee-efficient because it does not consume additional block space. CPFP is essential when the sender cannot or will not cooperate.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.3.3</span>Ancestor and Descendant Limits</h3>
+<p>To prevent mempool resource exhaustion, Bitcoin Core enforces policy limits on unconfirmed transaction chains. These are defaults in Bitcoin Core; individual nodes may configure different values and they are not consensus rules:</p>
+<table>
+<tr><th>Limit</th><th>Default value</th></tr>
+<tr><td>Maximum ancestor count</td><td>25 transactions</td></tr>
+<tr><td>Maximum ancestor size</td><td>101,000 vB</td></tr>
+<tr><td>Maximum descendant count</td><td>25 transactions</td></tr>
+<tr><td>Maximum descendant size</td><td>101,000 vB</td></tr>
+</table>
+<p>These limits mean a CPFP chain cannot grow indefinitely. If a transaction already has 24 unconfirmed ancestors, no further children can be created until some ancestors confirm.</p>
 <div class="box insight">
-<div class="box-title">Everything Connects</div>
-<p>The Lightning channel lifecycle ties together nearly every concept in this book: <strong>P2WSH</strong> (funding output), <strong>multisig</strong> (2-of-2), <strong>CSV</strong> (to_local delay), <strong>CLTV</strong> (HTLC timeouts), <strong>hash preimages</strong> (HTLC success), <strong>SegWit</strong> (witness-based scripts), <strong>RBF/CPFP</strong> (fee management), and <strong>TRUC/package relay</strong> (anchor outputs).  Lightning is not built <em>beside</em> Bitcoin—it is built <em>from</em> Bitcoin's transaction primitives.</p>
+<div class="box-title">CPFP Carve-Out</div>
+<p>Bitcoin Core includes a <strong>CPFP carve-out</strong> rule: one additional child transaction is allowed beyond the descendant limit if it has no more than one unconfirmed ancestor. This exception exists specifically for Lightning Network commitment transactions, where both channel partners need the ability to fee-bump their commitment via CPFP, even if the descendant limit is already reached.</p>
 </div>
-<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.7</span>What We Learned</h2>
+<h2 id="truc-transactions-bip-431"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.4</span>TRUC Transactions (BIP 431)</h2>
+<p>Bitcoin Core 28.0 introduced <strong>Topologically Restricted Until Confirmation</strong> (TRUC) transactions<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0431.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 431, &quot;Topologically Restricted Until Confirmation Transactions,&quot; https://github.com/bitcoin/bips/blob/master/bip-0431.mediawiki.">†</a></sup>, also known as "v3 transactions" because they use \(\texttt{nVersion} = 3\).</p>
+<p>TRUC transactions impose strict topology rules:</p>
 <ul>
-<li>A Lightning channel is opened by a <strong>funding transaction</strong>: a 2-of-2 P2WSH multisig output (BOLT 3).</li>
-<li><strong>Commitment transactions</strong> are asymmetric: the broadcaster's funds are CSV-delayed, the counterparty's are immediate.</li>
-<li>The <code>to_local</code> output has two paths: <strong>normal</strong> (CSV delay) and <strong>revocation</strong> (immediate, for penalty).</li>
-<li>Old states are <strong>revoked</strong> by exchanging secrets; broadcasting a revoked commitment forfeits the entire balance.</li>
-<li><strong>HTLC outputs</strong> route payments: success (preimage) or timeout (CLTV).  Resolved via second-stage transactions.</li>
-<li>Channels close <strong>cooperatively</strong> (efficient), by <strong>force close</strong> (unilateral), or by <strong>penalty</strong> (breach remedy).</li>
-<li><strong>Anchor outputs</strong> (330 sats) enable fee-bumping via CPFP after broadcast.</li>
+<li>A TRUC transaction can have at most <strong>one unconfirmed parent</strong>.</li>
+<li>A TRUC transaction can have at most <strong>one unconfirmed child</strong>.</li>
+<li>The child is limited to <strong>10,000 vB</strong>.</li>
+<li>If a more incentive-compatible child is submitted, it can <strong>evict</strong> the existing child.</li>
 </ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.7.1</span>Looking Ahead</h3>
-<p>Lightning uses Bitcoin's transaction primitives for <em>payments</em>.  Chapter 19 explores a very different use of transaction anatomy: <strong>Ordinals and Inscriptions</strong>, which embed arbitrary data—images, text, even programs—into the witness field, turning Bitcoin into a data layer.</p>
+<p>These restrictions make fee-bumping via CPFP simple and predictable: there is always room for exactly one child, and that child can always be replaced with a higher-fee version. TRUC transactions are designed for protocols like Lightning, where reliable fee-bumping is critical for security.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.4.1</span>Pay-to-Anchor (P2A)</h3>
+<p>Alongside TRUC, Bitcoin Core 28.0 introduced <strong>Pay-to-Anchor</strong> (P2A)—a new output type designed specifically for fee-bumping:</p>
+<p><code>OP_1</code> <code>OP_PUSHBYTES_2</code> <code>4e73</code></p>
+<p>This is a SegWit v1 output (witness version 1, 2-byte program) that anyone can spend. It serves as a dedicated "anchor" output: either channel partner can attach a CPFP child to the commitment transaction by spending this anchor. Because the output is provably anyone-can-spend, it carries zero economic value—its sole purpose is to enable fee-bumping.</p>
+<h2 id="package-relay"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.5</span>Package Relay</h2>
+<p>Traditionally, Bitcoin nodes evaluate each transaction independently. A parent transaction below the mempool minimum feerate would be rejected, even if a high-fee child makes the package profitable. This created a chicken-and-egg problem: the parent can't enter the mempool without the child, and the child can't enter without the parent.</p>
+<p><strong>Package relay</strong> solves this by allowing nodes to evaluate transactions as a group. Bitcoin Core 28.0 implemented limited 1-parent-1-child package relay:</p>
+<ol>
+<li>A parent transaction below the minimum relay feerate can be accepted if paired with a child that brings the package feerate above the threshold.</li>
+<li>TRUC parents are additionally allowed to pay zero fees—the child pays for everything.</li>
+</ol>
+<p>This is particularly important for Lightning: a force-close commitment transaction may have been created hours or days earlier with a fee that is now too low. Package relay ensures the commitment can still be broadcast and confirmed by attaching a high-fee child.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.6</span>What We Learned</h2>
+<ul>
+<li><strong>RBF</strong> replaces a stuck transaction with a higher-fee version. Signaled via \(\texttt{nSequence} < \texttt{0xFFFFFFFE}\) (<a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a>). Full RBF is now the default in Bitcoin Core 28.0.</li>
+<li><strong>CPFP</strong> accelerates a stuck transaction by spending its output in a high-fee child. The miner evaluates the <strong>package feerate</strong>.</li>
+<li>Both are <strong>relay policy</strong>, not consensus.</li>
+<li><a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> defines five replacement rules: signal, no new unconfirmed inputs, higher absolute fee, bandwidth payment, and eviction limit (\(\leq 100\)).</li>
+<li><strong>TRUC/v3 transactions</strong> (BIP 431) impose strict 1-parent-1-child topology for reliable fee-bumping.</li>
+<li><strong>Package relay</strong> allows parent-child pairs to be evaluated together, solving the chicken-and-egg problem for low-fee parents.</li>
+<li>When both are available, RBF is more fee-efficient; CPFP is essential when the sender cannot cooperate.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">17.6.1</span>Looking Ahead</h3>
+<p>RBF and CPFP ensure transactions can navigate the fee market. Chapter 18 puts these tools to work in the Lightning Network, where reliable fee-bumping is not just a convenience but a <strong>security requirement</strong>—the ability to get a transaction confirmed within a timelock window can mean the difference between keeping and losing channel funds.</p>
 <p>*Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>What type of output does a Lightning funding transaction create?</li>
-<li>Why does the <code>to_local</code> output have a CSV delay?</li>
-<li>What happens if a party broadcasts a revoked commitment transaction?</li>
-<li>Name the three types of channel closure.</li>
-<li>What is the purpose of anchor outputs?</li>
+<li>What nSequence value signals RBF replaceability? What is the threshold?</li>
+<li>Name the five <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> replacement rules.</li>
+<li>Is RBF a consensus rule or a relay policy?</li>
+<li>What does CPFP stand for? Who benefits from it—the sender or the recipient?</li>
+<li>What Bitcoin Core version made full RBF the default?</li>
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>Write the <code>to_local</code> witness script for a channel with <code>to_self_delay</code> = 144 blocks.  What nSequence value must the spending input use?</li>
-<li>A commitment transaction has a 500-sat fee but needs 20 sat/vB to confirm.  The commitment is 900 vB and the anchor output is 330 sats.  Design a CPFP strategy: how large and how expensive must the child transaction be?</li>
-<li>In a multi-hop payment A <span class="math" title=""></span> B <span class="math" title=""></span> C, the HTLC from A to B has CLTV expiry at block <span class="math" title="n+40">n+40</span> and B to C expires at block <span class="math" title="n+20">n+20</span>.  Why must A's timeout be larger than B's?</li>
+<li>A parent transaction is 200 vB with a fee of 400 sats. You create a 150-vB child with a fee of 3,000 sats. What is the package feerate?</li>
+<li>An original transaction pays 1,000 sats in fees and is 250 vB. You want to replace it. Your replacement is 300 vB and the node's minimum relay fee is 1 sat/vB. What is the minimum fee your replacement must pay?</li>
+<li>You want to "cancel" a pending transaction via RBF. Describe how you would construct the replacement.</li>
+<li>A TRUC (v3) transaction has an unconfirmed child of 8,000 vB. Can you submit a second child of 5,000 vB? Under what condition?</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why commitment transactions are <strong>asymmetric</strong>.  What would go wrong if both parties held identical commitment transactions?</li>
-<li>Why are HTLC outputs resolved via <strong>second-stage</strong> transactions (HTLC-success, HTLC-timeout) rather than directly from the commitment?</li>
-<li>Explain the economic game theory behind the penalty mechanism.  Under what conditions is it rational for a party to broadcast a revoked commitment?</li>
+<li>Explain why RBF is more fee-efficient than CPFP. Quantify the difference for a scenario where the original transaction is 141 vB at 3 sat/vB and the target feerate is 20 sat/vB.</li>
+<li>Why does <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> Rule 2 (no new unconfirmed inputs) exist? Construct a scenario showing the attack it prevents.</li>
+<li>Why did Bitcoin Core move from opt-in RBF to full RBF? What security assumption about unconfirmed transactions does full RBF invalidate?</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li><strong>Timelock layers.</strong>   Identify every timelock mechanism (nLockTime, CSV, CLTV) used in a Lightning force close with in-flight HTLCs.  Describe what each one protects against.</li>
-<li><strong>SegWit dependency.</strong>   Explain why Lightning requires SegWit (BIP 141).  What problem would transaction malleability cause for the commitment transaction chain?</li>
+<li><strong>Timelocks and RBF.</strong> Recall from Chapter 16 that \(\texttt{nSequence} = \texttt{0xFFFFFFFD}\) signals RBF while disabling <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a>. Design an nSequence value that simultaneously enables RBF, enforces a 144-block <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelock, and enables nLockTime. What is the hex value?</li>
+<li><strong>Lightning fee-bumping.</strong> In a Lightning force-close, a commitment transaction may have been created days ago with a now-insufficient fee. Explain how TRUC transactions and package relay together solve this problem. Why is the CPFP carve-out insufficient?</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>Chapter 19 covers Ordinals inscriptions, which embed data in the witness.  Could an Ordinals inscription be embedded inside a Lightning commitment transaction?  Why or why not?</li>
-<li>Compare the efficiency of Lightning (off-chain payments settled via commitment transactions) with on-chain batching (Chapter 15's OP_RETURN discussion).  When is each approach more appropriate?</li>
+<li>Chapter 18 covers Lightning commitment transactions. Explain why every commitment transaction must be fee-bumpable, and why this requirement drove the development of anchor outputs, TRUC transactions, and package relay.</li>
+<li>Chapter 19 covers Ordinals. Some Ordinals transactions are very large (up to 4 MB). How does RBF Rule 5 (eviction limit of 100) interact with large Ordinals transactions? Could a large inscription transaction be replaced?</li>
 </ol>
 <p>*Solutions</p>
-<p><strong>L1.</strong>   A 2-of-2 <strong>P2WSH multisig</strong> output.  The witness script is <code>OP_2 <pubkey1> <pubkey2> OP_2 OP_CHECKMULTISIG</code>, with keys in lexicographic order.</p>
-<p><strong>L2.</strong>   The CSV delay creates a time window during which the counterparty can detect and punish a revoked commitment.  Without the delay, the broadcaster could spend their output immediately, leaving no opportunity for the penalty transaction.</p>
-<p><strong>L3.</strong>   The counterparty can claim <strong>the entire channel balance</strong> using the revocation key.  The broadcaster loses all funds—not just the counterparty's share, but their own share too.  This is the penalty mechanism.</p>
-<p><strong>L4.</strong>   (1) Cooperative close (both parties agree, no delays).  (2) Force close (one party broadcasts their latest commitment, CSV delays apply).  (3) Breach remedy / penalty (revoked commitment detected, all funds swept).</p>
-<p><strong>L5.</strong>   Anchor outputs (330 sats each) allow either party to fee-bump the commitment transaction via CPFP after broadcast.  This decouples the fee decision from the signing time.</p>
-<p><strong>H1.</strong>   The <code>to_local</code> witness script:</p>
-<div class="box parsebox">
-<p><code>OP_IF</code><br></p>
-<p><code><revocationpubkey></code><br></p>
-<p><code>OP_ELSE</code><br></p>
-<p><code>02 90 00 OP_CHECKSEQUENCEVERIFY OP_DROP</code><br></p>
-<p><code><local_delayedpubkey></code><br></p>
-<p><code>OP_ENDIF</code><br></p>
-<p><code>OP_CHECKSIG</code></p>
-</div>
-<p>The spending input must set <span class="math" title="<code>nSequence</code> = 144 = <code>0x00000090</code>"><code>nSequence</code> = 144 = <code>0x00000090</code></span> (BIP 68 block-based relative timelock).  In the witness: <code><local_sig> <></code> (the empty vector selects the OP_ELSE branch).</p>
-<p><strong>H2.</strong>   Target: 20 sat/vB for the package.  Package = commitment (900 vB, 500 sats) + child.  Assume a minimal P2WPKH child spending the 330-sat anchor: <span class="math" title=""></span>141 vB.</p>
-<p>Required package feerate: <span class="math" title="(500 + f) / (900 + 141) = 20">(500 + f) / (900 + 141) = 20</span>, so <span class="math" title="f = 20 × 1,041 - 500 = 20,320">f = 20 × 1,041 - 500 = 20,320</span> sats.</p>
-<p>The child must pay <span class="math" title=""></span>20,320 sats in fees (<span class="math" title=""></span>144 sat/vB for the child alone).  The child spends the 330-sat anchor, so it needs an additional input providing at least <span class="math" title="20,320 - 330 = 19,990">20,320 - 330 = 19,990</span> sats.</p>
-<p><strong>H3.</strong>   If C claims the preimage from B (settling the B<span class="math" title=""></span>C HTLC), B must relay the preimage upstream to settle the A<span class="math" title=""></span>B HTLC before A's timeout.  If A's timeout were <span class="math" title="≤">≤</span> B's, then A could reclaim funds via timeout <em>before</em> B can settle—B would lose the payment.  The decreasing timeouts (<span class="math" title="n+40 > n+20">n+40 > n+20</span>) give each hop a safety margin to propagate the preimage upstream.</p>
-<p><strong>P1.</strong>   If both parties held <strong>identical</strong> commitments, the revocation mechanism would fail.  When Alice reveals her revocation secret, she would also be revealing the key to her <em>own</em> commitment—Bob could use it against her even if she broadcast the <em>current</em> (non-revoked) state.  Asymmetric commitments solve this: Alice's revocation secret only compromises Alice's version of the commitment.  Bob's version has a different revocation key derived from Bob's secret.  Each party can safely reveal old secrets without compromising their current commitment.</p>
-<p>=800 <strong>P2.</strong>   If HTLC outputs were resolved directly from the commitment (without second-stage transactions), the CSV <code>to_self_delay</code> would apply to HTLC resolution.  This would extend the effective HTLC timeout by the delay period.  For multi-hop payments, each hop adds delay, so a 144-block delay per hop on a 5-hop route would add 720 blocks (<span class="math" title=""></span>5 days) to the HTLC timeout.  Second-stage transactions decouple the CSV delay from HTLC resolution: the HTLC can be resolved (success or timeout) immediately, and only the <em>resulting</em> output is delayed.  This keeps HTLC timeouts reasonable across the network.</p>
-<p>=600 <strong>P3.</strong>   Broadcasting a revoked commitment is economically rational <strong>only if the counterparty cannot detect it before the CSV delay expires</strong>—i.e., the counterparty is offline and has no watchtower.  If detected, the broadcaster loses their entire balance (penalty).  The expected value of cheating is: <span class="math" title="P(undetected) × gain - P(detected) × entire_balance">P(undetected) × gain - P(detected) × entire_balance</span>.  As long as the counterparty (or their watchtower) monitors the chain, <span class="math" title="P(detected) ≈ 1">P(detected) ≈ 1</span>, making cheating deeply irrational.  The penalty must be total (not proportional) to ensure the expected value is negative even for small probability of detection.</p>
-<p><strong>C1.</strong>   Timelocks in a Lightning force close:</p>
-<ul>
-<li><strong>nLockTime</strong> on the commitment: lower 24 bits carry the lower half of the 48-bit obscured commitment number.  The <code>0x20</code> prefix makes it a past Unix timestamp—not a functional lock.</li>
-<li><strong>nSequence</strong> on the commitment input: lower 24 bits carry the upper half of the obscured commitment number.  The <code>0x80</code> prefix disables BIP 68.</li>
-<li><strong>CSV</strong> on <code>to_local</code>: prevents the broadcaster from spending their own funds for the delay period—the revocation window.</li>
-<li><strong>CSV</strong> on <code>to_remote</code> (anchors): 1-block delay prevents same-block spending.</li>
-<li><strong>CLTV</strong> on HTLC outputs: absolute timeout for the hash-lock; if the preimage is not revealed by this block, the sender reclaims.</li>
-<li><strong>CSV</strong> on second-stage HTLC transactions: delays the resolution output, providing a revocation window.</li>
-</ul>
-<p>=800 <strong>C2.</strong>   Pre-SegWit, transaction malleability allowed third parties (or miners) to modify the txid of the funding transaction without invalidating it.  If the funding txid changes, every commitment transaction (which references the funding outpoint) becomes invalid—the entire channel breaks.  SegWit fixes this by moving the witness (the malleable part) outside the txid calculation.  The funding transaction's txid is stable, so all commitment transactions remain valid.  This is why Lightning was not practical before SegWit's activation in August 2017.</p>
-<p><strong>B1.</strong>   In theory, witness data in a commitment transaction could contain an inscription envelope.  In practice, this is impractical: commitment transactions are <strong>pre-signed</strong> by both parties, and the witness data is tightly specified by BOLT 3 (signatures, keys, hash preimages).  Adding arbitrary inscription data would require both parties to agree to include it and would increase the transaction's weight, raising fees.  Lightning commitment transactions are designed for minimal on-chain footprint, which is the opposite of inscriptions' goal.</p>
-<p><strong>B2.</strong>   Lightning excels for <strong>frequent, small payments</strong> between parties with established channels: near-zero marginal cost, instant finality, and no on-chain footprint.  On-chain batching excels for <strong>one-time payments to many recipients</strong>: a single transaction with many outputs.  Lightning requires channel setup (on-chain funding transaction) and liquidity management; batching requires only one on-chain transaction but no persistent relationship.  For recurring payments to the same parties, Lightning is far more efficient.  For one-time distributions (e.g., exchange withdrawals), batching is simpler.</p>
-  <div class="chapter-nav">
-    <a href="ch16.html">← Ch. 16</a>
-    <a href="ch18.html">Ch. 18 →</a>
-  </div>
+<p><strong>L1.</strong> Any \(\texttt{nSequence} < \texttt{0xFFFFFFFE}\) signals RBF replaceability. The cutoff is <code>0xFFFFFFFE</code>: values \(\geq\) this are final (not replaceable), values \(<\) this signal RBF.</p>
+<p><strong>L2.</strong> The five <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> rules: (1) The original signals replaceability. (2) No new unconfirmed inputs in the replacement. (3) Higher absolute fee. (4) Replacement pays for its own bandwidth at the minimum relay feerate. (5) No more than 100 transactions evicted.</p>
+<p><strong>L3.</strong> RBF is a <strong>relay policy</strong>, not a consensus rule. Individual nodes decide whether to accept replacements into their mempools. Miners can include any valid transaction in a block regardless of RBF rules.</p>
+<p><strong>L4.</strong> Child-Pays-for-Parent. The <strong>recipient</strong> benefits—they accelerate a stuck incoming transaction by spending its unconfirmed output in a high-fee child. The sender can also use CPFP via their change output, but the primary use case is recipient-side fee-bumping.</p>
+<p><strong>L5.</strong> Bitcoin Core 28.0 (October 2024) made full RBF the default by setting the option <code>mempoolfullrbf</code> to <code>1</code>.</p>
+<p><strong>H1.</strong> Package feerate \(= (400 + 3,000) / (200 + 150) = 3,400 / 350 \approx 9.7\) sat/vB.</p>
+<p><strong>H2.</strong> The replacement must pay at least: (a) the original fee: 1,000 sats (Rule 3), plus (b) its own bandwidth: \(300 \times 1 = 300\) sats (Rule 4). Minimum replacement fee = \(1,000 + 300 = 1,300\) sats.</p>
+<p><strong>H3.</strong> Create a replacement transaction that spends the same input(s) but sends <strong>all funds back to your own address</strong> (minus the fee). The replacement must pay a higher fee than the original. Since the replacement has no outputs going to the original recipient, the "payment" is effectively cancelled. The original transaction is evicted from the mempool.</p>
+<p><strong>H4.</strong> Yes, but only if the new child is <strong>more incentive-compatible</strong> (pays a higher feerate) than the existing child. Under TRUC rules, the existing child is evicted and replaced by the new one. This is one of TRUC's key features: the child slot can always be contested with a better offer. Both children must be \(\leq 10,000\) vB, and the new child's 5,000 vB satisfies this.</p>
+<p><strong>P1.</strong> Original: 141 vB at 3 sat/vB = 423 sats fee. Target: 20 sat/vB.</p>
+<p><strong>RBF:</strong> Replace the 141-vB transaction with \(141 \times 20 = 2,820\) sats fee. Total block space consumed: 141 vB. Total fee paid: 2,820 sats.</p>
+<p><strong>CPFP:</strong> Keep the original (141 vB, 423 sats). Add a child of 141 vB. The child must bring the package feerate to 20 sat/vB: \((423 + f) / (141 + 141) = 20\), so \(f = 20 \times 282 - 423 = 5,217\) sats. Total block space: 282 vB. Total fee: \(423 + 5,217 = 5,640\) sats.</p>
+<p>RBF uses <strong>141 vB less block space</strong> and pays <strong>2,820 sats less</strong> in total fees. CPFP costs \(5,640 / 2,820 = 2\times\) as much because it pays for two transactions instead of one.</p>
+<p><strong>P2.</strong> Without Rule 2, an attacker could: (1) Create a low-fee transaction \(A\) spending their own input. (2) Wait for an unrelated unconfirmed transaction \(B\) from another user. (3) Create a "replacement" for \(A\) that also spends an output of \(B\) as a new unconfirmed input. Now \(B\) is entangled with the attacker's replacement—if the replacement is evicted or further replaced, \(B\) may also be affected. This is a form of <strong>transaction pinning</strong>: the attacker can manipulate another user's transaction's confirmation by tying it to their own replacement chain. Rule 2 prevents this by forbidding new unconfirmed inputs.</p>
+<p><strong>P3.</strong> Opt-in RBF relied on a gentleman's agreement: non-signaling transactions were treated as "final" by some services (e.g., accepting zero-confirmation payments). But this was never guaranteed by Bitcoin's protocol—miners could always include conflicting transactions. Full RBF acknowledges this reality: <strong>no unconfirmed transaction is final</strong>. The security assumption that full RBF invalidates is that non-signaling, unconfirmed transactions are safe to treat as irreversible. This assumption was always fragile; full RBF makes the policy match the security model.</p>
+<p><strong>C1.</strong> We need: bit 31 = 0 (<a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> enabled), bit 22 = 0 (block-based), bits 0–15 = 144 (= <code>0x0090</code>). The result is \(\texttt{nSequence} = \texttt{0x00000090}\). Check: \(\texttt{0x00000090} < \texttt{0xFFFFFFFE}\) (RBF ), bit 31 = 0 (<a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> , 144-block relative lock), and \(\texttt{0x00000090} < \texttt{0xFFFFFFFF}\) (nLockTime enabled ).</p>
+<p><strong>C2.</strong> The problem: a Lightning commitment transaction created days ago may have a fee too low for current mempool conditions. It cannot be modified (both parties signed it). The old solution (CPFP carve-out with anchor outputs) was limited: the carve-out only allowed one extra child beyond descendant limits, and an attacker could "pin" the anchor by attaching a large, low-fee child that filled the descendant limit. TRUC transactions solve this: the commitment uses \(\texttt{nVersion}=3\), allowing at most one child. If the counterparty attaches a low-fee child, you can <strong>evict it</strong> by submitting a higher-fee child. Package relay ensures the commitment-plus-child pair can enter the mempool even if the commitment alone is below the minimum feerate. Together, they guarantee reliable fee-bumping under adversarial conditions.</p>
+<p><strong>B1.</strong> Lightning commitment transactions are pre-signed: the fee is locked in at signing time, which may be hours or days before broadcast. If the fee is too low when broadcast during a force-close, the commitment may not confirm before the CSV timelock expires—allowing the counterparty to claim funds with a revoked state. This is a <strong>security-critical</strong> failure mode. Anchor outputs (spending outputs attached to each commitment) enabled CPFP fee-bumping. TRUC transactions improved this by preventing pinning attacks. Package relay closed the last gap by allowing below-minimum-feerate parents to enter the mempool when paired with a sufficient child.</p>
+<p><strong>B2.</strong> A large Ordinals inscription transaction is typically a single transaction with no unconfirmed descendants. To replace it via RBF, the replacement evicts only 1 transaction (\(1 \leq 100\)), so Rule 5 is easily satisfied. The more relevant constraint is Rule 3: the replacement must pay a higher absolute fee. Since large inscriptions may pay significant fees (e.g., a 400,000-vB inscription at 10 sat/vB pays 4,000,000 sats), the replacement must exceed this—potentially expensive. Rule 5 would become relevant only if the inscription had spawned many descendant transactions (up to the limit of 25).</p>
+ <div class="chapter-nav">
+ <a href="ch16.html">← Ch. 16</a>
+ <a href="ch18.html">Ch. 18 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 </body>
 </html>

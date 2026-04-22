@@ -3,221 +3,347 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ch. 16: RBF and CPFP — Every Byte Tells a Story</title>
+<title>Ch. 16: Timelocks: Programming in Time — Every Byte Tells a Story</title>
+<meta name="description" content="nLockTime, nSequence, OP_CHECKLOCKTIMEVERIFY, OP_CHECKSEQUENCEVERIFY — absolute and relative time constraints.">
+<meta property="og:title" content="Every Byte Tells a Story — Chapter 16: Timelocks — Programming in Time">
+<meta property="og:description" content="nLockTime, nSequence, OP_CHECKLOCKTIMEVERIFY, OP_CHECKSEQUENCEVERIFY — absolute and relative time constraints.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://txbook.magicinternetmath.com/ch16.html">
+<meta property="og:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
+<meta property="og:site_name" content="Magic Internet Math">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Every Byte Tells a Story — Chapter 16: Timelocks — Programming in Time">
+<meta name="twitter:description" content="nLockTime, nSequence, OP_CHECKLOCKTIMEVERIFY, OP_CHECKSEQUENCEVERIFY — absolute and relative time constraints.">
+<meta name="twitter:image" content="https://txbook.magicinternetmath.com/images/mim_logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+ function initKaTeX() {
+ if (typeof renderMathInElement === 'function') {
+ renderMathInElement(document.body, {
+ delimiters: [
+ {left: '\\(', right: '\\)', display: false},
+ {left: '\\[', right: '\\]', display: true}
+ ],
+ throwOnError: false
+ });
+ } else {
+ setTimeout(initKaTeX, 100);
+ }
+ }
+ initKaTeX();
+});
+</script>
 </head>
 <body>
 <header class="site-header">
-  <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
-  <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Taproot">11</a><a href="ch12.html" title="Tapscript">12</a><a href="ch13.html" title="Coinbase">13</a><a href="ch14.html" title="OP_RETURN">14</a><a href="ch15.html" title="Timelocks">15</a><a href="ch16.html" title="RBF & CPFP" class="active">16</a><a href="ch17.html" title="Lightning">17</a><a href="ch18.html" title="Ordinals">18</a><a href="ch19.html" title="Runes">19</a></nav>
+ <div class="logo"><a href="index.html" style="color:white;text-decoration:none">Every Byte Tells a Story</a><span class="accent"> ₿</span></div>
+ <nav><a href="index.html" title="Home" style="font-size:1rem">🏠</a><a href="ch01.html" title="The Raw Transaction">1</a><a href="ch02.html" title="The Script Machine">2</a><a href="ch03.html" title="Hashing and Signing">3</a><a href="ch04.html" title="P2PK">4</a><a href="ch05.html" title="P2PKH">5</a><a href="ch06.html" title="P2SH">6</a><a href="ch07.html" title="Multisig">7</a><a href="ch08.html" title="SegWit">8</a><a href="ch09.html" title="P2WPKH">9</a><a href="ch10.html" title="P2WSH">10</a><a href="ch11.html" title="Wrapped SegWit">11</a><a href="ch12.html" title="Taproot">12</a><a href="ch13.html" title="Tapscript">13</a><a href="ch14.html" title="Coinbase">14</a><a href="ch15.html" title="OP_RETURN">15</a><a href="ch16.html" title="Timelocks" class="active">16</a><a href="ch17.html" title="RBF &amp; CPFP">17</a><a href="ch18.html" title="Lightning">18</a><a href="ch19.html" title="Ordinals">19</a><a href="ch20.html" title="Runes">20</a></nav>
 </header>
 <div class="content-wrap">
-  <span class="chapter-label">Part V · Special Transactions</span>
-  <h1>RBF and CPFP: Navigating the Fee Market</h1>
-<div class="epigraph">"The opt-in full Replace-by-Fee signaling policy described here allows spenders to add a signal to a transaction indicating that they want to be able to replace that transaction in the future."<span class="source">—David A. Harding &amp; Peter Todd, BIP 125 (2015)</span></div>
-<p class="lettrine">Bitcoin transactions do not confirm instantly.  Between broadcast and inclusion in a block, a transaction exists in the <strong>mempool</strong>—a node's set of unconfirmed transactions—where it competes with every other transaction for limited block space.  The currency of this competition is <strong>fees</strong>: miners select the transactions that pay the highest fee per unit of weight.</p>
-<p>But what happens when you set the fee too low?  Your transaction languishes in the mempool, unconfirmed for hours or days.  Bitcoin provides two complementary mechanisms for adjusting fees after broadcast:</p>
-<ul>
-<li><strong>Replace-by-Fee (RBF):</strong> Replace the stuck transaction with a new version that pays a higher fee.</li>
-<li><strong>Child-Pays-for-Parent (CPFP):</strong> Create a new transaction that spends the stuck transaction's output, paying enough fee for both.</li>
-</ul>
-<p>Both are <strong>relay policy</strong>, not consensus—nodes choose whether to relay replacements, and miners choose whether to mine them.  But the incentive structure makes both robust in practice: miners prefer more fees, and both RBF and CPFP increase the total fee available.</p>
-<h2 id="replace-by-fee-rbf"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1</span>Replace-by-Fee (RBF)</h2>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.1</span>The Signaling Mechanism</h3>
-<p>As we learned in Chapter 16, the nSequence field serves multiple roles.  For RBF, the relevant rule is simple:</p>
-<p><strong>nSequence value</strong> | <strong>RBF status</strong></p>
-<p><span class="math" title="≥">≥</span> <code>0xFFFFFFFE</code> | Not replaceable (opted out)</p>
-<p><span class="math" title="<"><</span> <code>0xFFFFFFFE</code> | Replaceable (opted in)</p>
-<p>A transaction is considered replaceable if <strong>any</strong> of its inputs has <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFE</code>"><code>nSequence</code> < <code>0xFFFFFFFE</code></span>.  This is the <strong>opt-in</strong> signal defined by BIP 125<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 125, &quot;Opt-in Full Replace-by-Fee Signaling,&quot; https://github.com/bitcoin/bips/blob/master/bip-0125.mediawiki.">†</a></sup>.</p>
-<p>Most modern wallets set <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span> by default, which simultaneously:</p>
-<ul>
-<li>Signals RBF replaceability (<span class="math" title="< <code>0xFFFFFFFE</code>">< <code>0xFFFFFFFE</code></span>)</li>
-<li>Enables nLockTime enforcement (<span class="math" title="< <code>0xFFFFFFFF</code>">< <code>0xFFFFFFFF</code></span>)</li>
-<li>Disables BIP 68 relative timelocks (bit 31 is set)</li>
-</ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.2</span>BIP 125 Replacement Rules</h3>
-<p>When a node receives a replacement transaction, it must satisfy five rules to be accepted into the mempool:</p>
-<ol>
-<li><strong>Signal:</strong> The original transaction must signal replaceability (nSequence <span class="math" title="< <code>0xFFFFFFFE</code>">< <code>0xFFFFFFFE</code></span> on at least one input), or be a descendant of such a transaction (<em>inherited signaling</em>).</li>
-<li><strong>No new unconfirmed inputs:</strong> The replacement may only include an unconfirmed input if that input was included in one of the original transactions.</li>
-<li><strong>Higher absolute fee:</strong> The replacement must pay a total fee at least as high as the sum of fees paid by all original transactions being replaced.</li>
-<li><strong>Bandwidth payment:</strong> The replacement must pay for its own bandwidth at or above the node's minimum relay fee.  For example, at 1 sat/vB minimum relay fee, a 200-vB replacement must pay at least 200 sats more than the sum of the originals.</li>
-<li><strong>Eviction limit:</strong> The number of original transactions plus their descendants being evicted must not exceed 100.</li>
-</ol>
-<div class="box insight">
-<div class="box-title">Why Rule 2 Exists</div>
-<p>Rule 2 prevents a subtle attack.  Without it, an attacker could create a low-fee transaction, then "replace" it with a new transaction that adds unconfirmed inputs from other people's transactions.  This would let the attacker "pin" other users' transactions by making them part of a replacement chain they didn't consent to.  By requiring that unconfirmed inputs come only from the original transactions, BIP 125 ensures the replacer can only affect their own transaction graph.</p>
+ <span class="chapter-label">Part V · Special Transactions</span>
+ <span class="chapter-number">Chapter 16</span>
+ <h1>Timelocks: Programming in Time</h1>
+<div class="epigraph">"This BIP describes a new opcode (OP_CHECKLOCKTIMEVERIFY) for the Bitcoin scripting system that allows a transaction output to be made unspendable until some point in the future."<span class="source">—Peter Todd, <a href="https://bips.magicinternetmath.com/#/section/11" target="_blank" style="color:var(--bitcoin)" title="Study BIP 65 on Magic Internet Math">BIP 65</a> (2014)</span></div>
+<p class="lettrine">Every transaction we have studied so far answers the question <em>who</em> can spend. Signatures prove ownership; scripts encode spending conditions; multisig requires agreement among parties. But none of these mechanisms answers an equally important question: <em>when</em> can the funds be spent?</p><div class="demo-container" style="border-color:var(--midnight);margin:1.5rem -1.5rem"><div class="demo-label" style="background:var(--midnight)"><span class="icon">🔧</span> Interactive: Timelock Decoder</div><iframe src="tools/timelock-decoder.html" title="Timelock Decoder" loading="lazy" style="width:100%;min-height:650px;border:none"></iframe></div>
+<p>Bitcoin's timelock system answers this question through four complementary mechanisms, organized along two axes:</p>
+<div style="margin:1.5rem auto;max-width:600px;font-family:monospace;font-size:0.75rem">
+ <div style="display:flex;border:2px solid #191970;border-radius:4px;overflow:hidden">
+ <div style="background:rgba(220,50,50,0.1);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%" title="Bit 31: disable flag">
+ <div style="font-weight:700;color:#dc3232">31</div>
+ <div style="font-size:0.6rem;color:#807669">dis</div>
+ </div>
+ <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;flex:1" title="Bits 24-30: unused">
+ <div style="color:#807669">30–24</div>
+ <div style="font-size:0.6rem;color:#807669">unused</div>
+ </div>
+ <div style="background:rgba(128,0,200,0.08);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%" title="Bit 22: type flag">
+ <div style="font-weight:700;color:#8000c8">22</div>
+ <div style="font-size:0.6rem;color:#807669">type</div>
+ </div>
+ <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;width:12%" title="Bits 16-21: unused">
+ <div style="color:#807669">21–16</div>
+ <div style="font-size:0.6rem;color:#807669">unused</div>
+ </div>
+ <div style="background:rgba(41,98,255,0.08);padding:0.5rem;text-align:center;flex:2" title="Bits 0-15: value">
+ <div style="font-weight:700;color:#2962ff">15–0</div>
+ <div style="font-size:0.6rem;color:#807669">value (blocks or 512s intervals)</div>
+ </div>
+ </div>
+ <div style="display:flex;justify-content:space-between;margin-top:0.5rem;font-family:sans-serif;font-size:0.7rem;color:#807669">
+ <span><strong style="color:#dc3232">Bit 31=0:</strong> <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> active</span>
+ <span><strong style="color:#8000c8">Bit 22=0:</strong> blocks · <strong style="color:#8000c8">Bit 22=1:</strong> 512s intervals</span>
+ </div>
 </div>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.3</span>From Opt-In to Full RBF</h3>
-<p>BIP 125 defined <em>opt-in</em> RBF: only transactions that explicitly signal replaceability can be replaced.  But this created a cat-and-mouse game: some services treated unconfirmed, non-signaling transactions as "safe," which was never guaranteed by the protocol.</p>
-<p>The evolution toward full RBF proceeded in stages:</p>
-<p><strong>Version</strong> | <strong>Change</strong></p>
-<p>Core 0.12.0 (Feb 2016) | Opt-in RBF relay and wallet support<sup class="footnote-ref"><a href="https://bitcoin.org/en/release/v0.12.0" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v0.12.0 release notes, https://bitcoin.org/en/release/v0.12.0.">†</a></sup></p>
-<p>Core 24.0 (Nov 2022) | <code>-mempoolfullrbf</code> option added (default off)<sup class="footnote-ref"><a href="https://bitcoincore.org/en/releases/24.0/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v24.0 release notes, https://bitcoincore.org/en/releases/24.0/.">†</a></sup></p>
-<p>Core 28.0 (Oct 2024) | <code>-mempoolfullrbf</code> default changed to <code>1</code> (on)<sup class="footnote-ref"><a href="https://bitcoincore.org/en/releases/28.0/" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="Bitcoin Core v28.0 release notes, https://bitcoincore.org/en/releases/28.0/.  PR #30493.">†</a></sup></p>
-<p>With full RBF, <strong>any</strong> unconfirmed transaction can be replaced by a higher-fee alternative—regardless of nSequence signaling.  The opt-in signal remains useful as a hint to wallets and recipients, but it is no longer the sole gatekeeper for replacement at the relay layer.</p>
+<p><strong>Absolute</strong> timelocks say "not before block \(X\)" or "not before time \(T\)." <strong>Relative</strong> timelocks say "not until \(n\) blocks (or \(t\) seconds) after the input was confirmed." <strong>Transaction-level</strong> locks are enforced by nodes checking header fields. <strong>Script-level</strong> locks are enforced by the Script interpreter during execution.</p>
+<p>This chapter examines each mechanism in detail, building from the simplest (nLockTime, present since the Genesis block) to the most sophisticated (OP_CSV, which enables Lightning Network payment channels).</p>
+<h2 id="nlocktime-the-original-timelock"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1</span>nLockTime: The Original Timelock</h2>
+<p>Every transaction has a 4-byte <code>nLockTime</code> field—the very last field in the transaction, in both legacy and SegWit serialization. We have encountered it in every specimen, always as <code>00 00 00 00</code>—except in Chapter 12, where our Taproot specimen had:</p>
+<p><code>ff d3 0a 00</code>_nLockTime = 709,631 (little-endian)</p>
+<p>This meant the transaction could not be included in any block with height \(<709,631\).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.1</span>The Dual Interpretation</h3>
+<p>The nLockTime field has a dual interpretation based on its value:</p>
+<table>
+<tr><th>Value</th><th>Interpretation</th><th>Meaning</th></tr>
+<tr><td>\(0\)</td><td>Disabled</td><td>Transaction valid immediately</td></tr>
+<tr><td>\(1\)–\(499,999,999\)</td><td>Block height</td><td>Not valid until block \(\geq\) nLockTime</td></tr>
+<tr><td>\(\geq 500,000,000\)</td><td>UNIX timestamp</td><td>Not valid until time \(\geq\) nLockTime</td></tr>
+</table>
+<p>The threshold 500,000,000 corresponds to November 5, 1985—well before Bitcoin's creation, ensuring no ambiguity between heights and timestamps for any real transaction.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.2</span>How nLockTime Works</h3>
+<p>When a node receives a transaction with \(\texttt{nLockTime} > 0\):</p>
+<ol>
+<li>If nLockTime \(< 500,000,000\): compare against the <strong>current block height</strong>. The transaction is invalid if the next block's height would be less than nLockTime.</li>
+<li>If nLockTime \(\geq 500,000,000\): compare against the block's <strong>median time past</strong> (MTP—the median of the last 11 block timestamps, per <a href="https://bips.magicinternetmath.com/#/section/15" target="_blank" style="color:var(--bitcoin)" title="Study BIP 113 on Magic Internet Math">BIP 113</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 113, &quot;Median time-past as endpoint for lock-time calculations,&quot; https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki.">†</a></sup>). The transaction is invalid if MTP \(<\) nLockTime.</li>
+</ol>
 <div class="box warning">
-<div class="box-title">RBF Is Relay Policy, Not Consensus</div>
-<p>RBF replacement rules are enforced by individual nodes' mempool policies, not by the consensus layer.  A miner can include any valid transaction in a block, even one that "violates" BIP 125 rules.  In practice, miners follow standard relay policy because they receive most transactions through the P2P network.  But the distinction matters: consensus rules are inviolable; relay policies are configurable.</p>
+<div class="box-title">nLockTime Requires Cooperation</div>
+<p>nLockTime alone provides weak guarantees. A transaction with \(\texttt{nLockTime} = 800,000\) cannot be mined before block 800,000—but nothing prevents the sender from creating a <strong>second transaction</strong> spending the same inputs with \(\texttt{nLockTime} = 0\), broadcasting it immediately, and invalidating the time-locked version. nLockTime constrains when a transaction can be <em>mined</em>, not when the underlying funds can be <em>spent</em>. For enforceable timelocks, you need script-level locks (CLTV or CSV).</p>
 </div>
-<h2 id="rbf-in-practice"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2</span>RBF in Practice</h2>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2.1</span>A Replacement Scenario</h3>
-<p>Consider Alice, who broadcasts a P2WPKH transaction paying Bob 50,000 sats with a fee of 500 sats (about 3.5 sat/vB for a 141-vB transaction).  The mempool is congested, and Alice's transaction is not confirming.</p>
-<p>To replace it, Alice creates a new transaction that:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.3</span>The nSequence Interaction</h3>
+<p>There is a critical exception: nLockTime is <strong>only enforced if at least one input has</strong> \(\texttt{nSequence} < \texttt{0xFFFFFFFF}\). If every input's sequence number is <code>0xFFFFFFFF</code> (the maximum), nLockTime is ignored entirely and the transaction is valid at any time.</p>
+<p>This was Satoshi's original design: nSequence was intended for transaction "replacement"—parties could update a transaction by incrementing the sequence number, with the highest-sequence version being final. Once all sequences reached the maximum, no more updates were possible, and nLockTime became irrelevant.</p>
+<p>In practice, this replacement mechanism was never used (it was a denial-of-service vector). But the nSequence/nLockTime interaction remains in consensus and has been repurposed by <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> (relative timelocks) and <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> (Replace-by-Fee).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.1.4</span>Anti-Fee-Sniping</h3>
+<p>Modern wallets set nLockTime to the <strong>current block height</strong> as an <strong>anti-fee-sniping</strong> measure. Fee sniping is a theoretical attack where a miner re-mines a previous block to steal its fees. By setting nLockTime to the current height, the transaction cannot be included in any earlier block—making fee sniping slightly harder.</p>
+<p>Our Chapter 12 specimen's \(\texttt{nLockTime} = 709,631\) is exactly this: the transaction was created when the chain tip was block 709,631, ensuring it could only be mined in block 709,632 or later. The corresponding \(\texttt{nSequence} = \texttt{0xFFFFFFFD}\) enables both nLockTime enforcement and RBF signaling.</p>
+<h2 id="op-checklocktimeverify-bip-65"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2</span>OP_CHECKLOCKTIMEVERIFY (<a href="https://bips.magicinternetmath.com/#/section/11" target="_blank" style="color:var(--bitcoin)" title="Study BIP 65 on Magic Internet Math">BIP 65</a>)</h2>
+<p>nLockTime constrains the <em>transaction</em>. But what if you want to constrain the <em>output</em>—ensuring that no transaction, regardless of who creates it, can spend the funds before a certain time? This requires a <strong>script-level</strong> lock.</p>
+<p><a href="https://bips.magicinternetmath.com/#/section/11" target="_blank" style="color:var(--bitcoin)" title="Study BIP 65 on Magic Internet Math">BIP 65</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 65, &quot;OP_CHECKLOCKTIMEVERIFY,&quot; https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki. Activated at block 388,381 (December 2015).">†</a></sup> introduced <code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV, opcode <code>0xb1</code>)—a Script opcode that verifies the spending transaction's nLockTime against a value on the stack.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2.1</span>The CLTV Script Pattern</h3>
+<p>A CLTV-locked output uses this script:</p>
+<div class="box parsebox">
+<div class="box-title">CLTV Locking Script (scriptPubKey)</div>
+<p><code>&lt;expiry&gt;</code> <code>OP_CHECKLOCKTIMEVERIFY</code> <code>OP_DROP</code> <code>&lt;pubkey&gt;</code> <code>OP_CHECKSIG</code></p>
+</div>
+<p>For example, to lock funds until block 900,000:</p>
+<div class="box parsebox">
+<p><code>03 a0 bb 0d</code> <code>OP_CLTV</code> <code>OP_DROP</code> <code>&lt;pubkey&gt;</code> <code>OP_CHECKSIG</code></p>
+</div>
+<p>where <code>03 a0 bb 0d</code> pushes the 3-byte little-endian encoding of 900,000 (\(= \texttt{0x0DBBA0}\)).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2.2</span>How CLTV Works</h3>
+<p>When the Script interpreter encounters <code>OP_CHECKLOCKTIMEVERIFY</code>:</p>
 <ol>
-<li>Spends the <strong>same input(s)</strong> as the original.</li>
-<li>Pays Bob the same 50,000 sats (or a different amount—the replacement can change outputs).</li>
-<li>Sets a higher fee: 2,000 sats (about 14.2 sat/vB).</li>
+<li>Read the top stack value (the required lock time). The value is <strong>not popped</strong>—it stays on the stack.</li>
+<li>Verify that the spending transaction's nLockTime \(\geq\) the stack value.</li>
+<li>Verify that the lock-time <strong>type</strong> matches: both must be block heights (\(< 500,000,000\)) or both must be timestamps (\(\geq 500,000,000\)). Mixing types causes script failure.</li>
+<li>Verify that the spending input's nSequence \(\neq\) <code>0xFFFFFFFF</code> (ensuring nLockTime is actually enforced).</li>
+<li>If all checks pass, execution continues. If any check fails, the script fails immediately.</li>
 </ol>
-<p>The replacement satisfies BIP 125 because:</p>
-<ul>
-<li>The original signaled replaceability (<span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span>).</li>
-<li>The replacement pays a higher absolute fee (<span class="math" title="2,000 > 500">2,000 > 500</span>).</li>
-<li>The replacement pays for its own bandwidth (<span class="math" title="2,000 - 500 = 1,500">2,000 - 500 = 1,500</span> sats additional, well above <span class="math" title="141 × 1 = 141">141 × 1 = 141</span> sats minimum).</li>
-<li>No new unconfirmed inputs were added.</li>
-<li>Only one transaction is being evicted (<span class="math" title="1 ≤ 100">1 ≤ 100</span>).</li>
-</ul>
-<p>When the replacement enters the mempool, the original transaction is <strong>evicted</strong>—it ceases to exist in that node's mempool.  The original's txid is gone; the replacement has a completely new txid.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2.2</span>What Can Change in a Replacement</h3>
-<p>A replacement transaction must spend at least one of the same inputs, but otherwise it can differ in almost any way:</p>
-<p><strong>Can change</strong> | <strong>Cannot change</strong></p>
-<p>Fee amount | Must spend <span class="math" title="≥ 1">≥ 1</span> same input</p>
-<p>Output amounts | Must pay higher absolute fee</p>
-<p>Output addresses | Must not add unconfirmed inputs</p>
-<p>Number of outputs | Must not evict <span class="math" title="> 100">> 100</span> txs</p>
-<p>Change address | </p>
-<p>This flexibility means RBF can be used not just for fee bumping, but also for <strong>transaction batching</strong> (adding more recipients to a pending payment) or <strong>cancellation</strong> (replacing the transaction with one that pays back to yourself).</p>
-<h2 id="child-pays-for-parent-cpfp"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3</span>Child-Pays-for-Parent (CPFP)</h2>
-<p>RBF requires the <em>sender</em> to act: only someone who controls the inputs can create a replacement.  But what if the <em>recipient</em> needs to accelerate the transaction?  The sender may be unavailable, uncooperative, or the transaction may not signal RBF.</p>
-<p>CPFP solves this from the recipient's side.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3.1</span>How CPFP Works</h3>
-<p>If Alice's transaction to Bob is stuck at 3 sat/vB, Bob can spend his unconfirmed output in a new "child" transaction with a very high fee.  A rational miner evaluating the child transaction realizes it cannot be mined without its parent (since it spends an unconfirmed output).  The miner therefore evaluates the <strong>package feerate</strong>:</p>
-<p>\[</p>
-<p>Package feerate = parent fee + child feeparent vsize + child vsize</p>
-<p>\]</p>
-<p>\[</p>
-<p>500 + 5,000141 + 141 = 5,500282  19.5  sat/vB</p>
-<p>\]</p>
-<p>If 19.5 sat/vB clears the current block, both transactions confirm together.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3.2</span>CPFP vs.\ RBF</h3>
-<p> | <strong>RBF</strong> | <strong>CPFP</strong></p>
-<p>Who acts? | Sender (input controller) | Recipient (output spender)</p>
-<p>Mechanism | Replace the original tx | Add a high-fee child tx</p>
-<p>Signaling | nSequence <span class="math" title="<"><</span> <code>0xFFFFFFFE</code> | No signal needed</p>
-<p>Block space | Same or less (replaces original) | More (adds a second tx)</p>
-<p>Fee efficiency | Higher (no extra tx) | Lower (pays for two txs)</p>
-<p>Confirmation | Only replacement confirms | Both parent and child confirm</p>
-<p>When both options are available, RBF is more fee-efficient because it does not consume additional block space.  CPFP is essential when the sender cannot or will not cooperate.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3.3</span>Ancestor and Descendant Limits</h3>
-<p>To prevent mempool resource exhaustion, Bitcoin Core enforces limits on unconfirmed transaction chains:</p>
-<p><strong>Limit</strong> | <strong>Default value</strong></p>
-<p>Maximum ancestor count | 25 transactions</p>
-<p>Maximum ancestor size | 101,000 vB</p>
-<p>Maximum descendant count | 25 transactions</p>
-<p>Maximum descendant size | 101,000 vB</p>
-<p>These limits mean a CPFP chain cannot grow indefinitely.  If a transaction already has 24 unconfirmed ancestors, no further children can be created until some ancestors confirm.</p>
+<p>The <code>OP_DROP</code> after CLTV removes the lock-time value from the stack (CLTV doesn't pop it), leaving the stack clean for <code>OP_CHECKSIG</code>.</p>
 <div class="box insight">
-<div class="box-title">CPFP Carve-Out</div>
-<p>Bitcoin Core includes a <strong>CPFP carve-out</strong> rule: one additional child transaction is allowed beyond the descendant limit if it has no more than one unconfirmed ancestor. This exception exists specifically for Lightning Network commitment transactions, where both channel partners need the ability to fee-bump their commitment via CPFP, even if the descendant limit is already reached.</p>
+<div class="box-title">CLTV Makes nLockTime Enforceable</div>
+<p>CLTV solves nLockTime's fundamental weakness. Without CLTV, the sender can always bypass nLockTime by creating a competing transaction with \(\texttt{nLockTime} = 0\). With CLTV, the lock is embedded in the <strong>output script</strong>—the funds literally cannot be spent until the time has passed, regardless of who creates the spending transaction. The lock is on the <em>coins</em>, not the <em>transaction</em>.</p>
 </div>
-<h2 id="truc-transactions-bip-431"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.4</span>TRUC Transactions (BIP 431)</h2>
-<p>Bitcoin Core 28.0 introduced <strong>Topologically Restricted Until Confirmation</strong> (TRUC) transactions<sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0431.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 431, &quot;Topologically Restricted Until Confirmation Transactions,&quot; https://github.com/bitcoin/bips/blob/master/bip-0431.mediawiki.">†</a></sup>, also known as "v3 transactions" because they use <span class="math" title="<code>nVersion</code> = 3"><code>nVersion</code> = 3</span>.</p>
-<p>TRUC transactions impose strict topology rules:</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.2.3</span>Use Cases</h3>
 <ul>
-<li>A TRUC transaction can have at most <strong>one unconfirmed parent</strong>.</li>
-<li>A TRUC transaction can have at most <strong>one unconfirmed child</strong>.</li>
-<li>The child is limited to <strong>10,000 vB</strong>.</li>
-<li>If a more incentive-compatible child is submitted, it can <strong>evict</strong> the existing child.</li>
+<li><strong>HODL wallets:</strong> Lock bitcoin until a future date, preventing impulsive spending. "I will not sell until block 1,000,000."</li>
+<li><strong>Escrow with timeout:</strong> A 2-of-3 multisig where one path includes a CLTV that releases funds to the buyer after 30 days if the escrow agent is unresponsive.</li>
+<li><strong>Payment channels:</strong> The original payment channel design (before Lightning) used CLTV to ensure refund transactions could only be broadcast after a timeout.</li>
 </ul>
-<p>These restrictions make fee-bumping via CPFP simple and predictable: there is always room for exactly one child, and that child can always be replaced with a higher-fee version.  TRUC transactions are designed for protocols like Lightning, where reliable fee-bumping is critical for security.</p>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.4.1</span>Pay-to-Anchor (P2A)</h3>
-<p>Alongside TRUC, Bitcoin Core 28.0 introduced <strong>Pay-to-Anchor</strong> (P2A)—a new output type designed specifically for fee-bumping:</p>
-<p>\[</p>
-<p><code>OP_1</code>  <code>OP_PUSHBYTES_2</code>  <code>4e73</code></p>
-<p>\]</p>
-<p>This is a SegWit v1 output (witness version 1, 2-byte program) that anyone can spend.  It serves as a dedicated "anchor" output: either channel partner can attach a CPFP child to the commitment transaction by spending this anchor.  Because the output is provably anyone-can-spend, it carries zero economic value—its sole purpose is to enable fee-bumping.</p>
-<h2 id="package-relay"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.5</span>Package Relay</h2>
-<p>Traditionally, Bitcoin nodes evaluate each transaction independently.  A parent transaction below the mempool minimum feerate would be rejected, even if a high-fee child makes the package profitable.  This created a chicken-and-egg problem: the parent can't enter the mempool without the child, and the child can't enter without the parent.</p>
-<p><strong>Package relay</strong> solves this by allowing nodes to evaluate transactions as a group.  Bitcoin Core 28.0 implemented limited 1-parent-1-child package relay:</p>
+<h2 id="nsequence-the-overloaded-field"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3</span>nSequence: The Overloaded Field</h2>
+<p>The 4-byte <code>nSequence</code> field on each input is the most overloaded field in Bitcoin. It serves three distinct purposes depending on its value:</p>
+<table>
+<tr><th>Value</th><th>Meaning</th><th>BIP</th></tr>
+<tr><td><code>0xFFFFFFFF</code></td><td>Final (disables nLockTime)</td><td>Original</td></tr>
+<tr><td><code>0xFFFFFFFE</code></td><td>Final (nLockTime enabled, no RBF)</td><td>—</td></tr>
+<tr><td>\(<\) <code>0xFFFFFFFE</code>, bit 31 set</td><td>RBF signal only</td><td><a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a></td></tr>
+<tr><td>\(<\) <code>0xFFFFFFFE</code>, bit 31 clear</td><td>Relative timelock + RBF</td><td><a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a></td></tr>
+</table>
+<p>A transaction is considered to signal RBF if any of its inputs carries <code>nSequence</code> \(<\) <code>0xFFFFFFFE</code>, or if it is a descendant of a transaction that already signals RBF (<em>inherited signaling</em>, <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a> Rule 1). Chapter 17 develops this in detail.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.3.1</span><a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> Encoding</h3>
+<p>When bit 31 is <strong>clear</strong> (0), the nSequence value encodes a relative timelock per <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 68, &quot;Relative lock-time using consensus-enforced sequence numbers,&quot; https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki. Activated at block 419,328 (July 2016).">†</a></sup>:</p>
+<div style="margin:1.5rem auto;max-width:600px;font-family:monospace;font-size:0.75rem">
+ <div style="font-family:sans-serif;font-weight:700;color:#191970;font-size:0.85rem;margin-bottom:0.5rem;text-align:center"><a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> nSequence Bit Layout</div>
+ <div style="display:flex;border:2px solid #191970;border-radius:4px;overflow:hidden">
+ <div style="background:rgba(220,50,50,0.1);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%">
+ <div style="font-weight:700;color:#dc3232">31</div>
+ <div style="font-size:0.6rem;color:#807669">dis</div>
+ </div>
+ <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;flex:1">
+ <div style="color:#807669">30–24</div>
+ <div style="font-size:0.6rem;color:#807669">unused</div>
+ </div>
+ <div style="background:rgba(128,0,200,0.08);border-right:1px solid #191970;padding:0.5rem;text-align:center;width:6.25%">
+ <div style="font-weight:700;color:#8000c8">22</div>
+ <div style="font-size:0.6rem;color:#807669">type</div>
+ </div>
+ <div style="background:#fafaf5;border-right:1px solid #e0ddd6;padding:0.5rem;text-align:center;width:12%">
+ <div style="color:#807669">21–16</div>
+ <div style="font-size:0.6rem;color:#807669">unused</div>
+ </div>
+ <div style="background:rgba(41,98,255,0.08);padding:0.5rem;text-align:center;flex:2">
+ <div style="font-weight:700;color:#2962ff">15–0</div>
+ <div style="font-size:0.6rem;color:#807669">value</div>
+ </div>
+ </div>
+ <div style="display:flex;justify-content:space-between;margin-top:0.5rem;font-family:sans-serif;font-size:0.7rem;color:#807669">
+ <span><strong style="color:#dc3232">Bit 31=0:</strong> <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> active</span>
+ <span><strong style="color:#8000c8">Bit 22=0:</strong> blocks · <strong style="color:#8000c8">1:</strong> 512s intervals</span>
+ </div>
+</div>
+<ul>
+<li><strong>Bit 31 (Disable):</strong> If set, <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> is disabled for this input. The sequence value is ignored for timelock purposes (but may still signal RBF).</li>
+<li><strong>Bit 22 (Type):</strong> If clear (0), the value represents <strong>blocks</strong>. If set (1), the value represents <strong>time</strong> in 512-second granularity.</li>
+<li><strong>Bits 0–15 (Value):</strong> The lock duration. For blocks: the number of blocks. For time: multiply by 512 to get seconds.</li>
+</ul>
+<table>
+<tr><th>nSequence</th><th>Encoding</th><th>Meaning</th></tr>
+<tr><td><code>0x00000001</code></td><td>1 block, block-based</td><td>Not before 1 confirmation</td></tr>
+<tr><td><code>0x00000090</code></td><td>144 blocks, block-based</td><td>Not before 1 day</td></tr>
+<tr><td><code>0x004000A9</code></td><td>169 units \(\times\) 512s, time-based</td><td>Not before 24 hours</td></tr>
+<tr><td><code>0xFFFFFFFF</code></td><td><a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> disabled</td><td>No relative timelock</td></tr>
+<tr><td><code>0xFFFFFFFD</code></td><td><a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> disabled (bit 31 set)</td><td>RBF signal only</td></tr>
+</table>
+<p>The relative timelock is measured from the block in which the <strong>referenced output was confirmed</strong>. If the input spends an output confirmed in block 800,000, and nSequence encodes 144 blocks, the spending transaction cannot be mined before block 800,144.</p>
+<h2 id="op-checksequenceverify-bip-112"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.4</span>OP_CHECKSEQUENCEVERIFY (<a href="https://bips.magicinternetmath.com/#/section/14" target="_blank" style="color:var(--bitcoin)" title="Study BIP 112 on Magic Internet Math">BIP 112</a>)</h2>
+<p>Just as CLTV enforces nLockTime at the script level, <code>OP_CHECKSEQUENCEVERIFY</code> (CSV, opcode <code>0xb2</code>) enforces <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelocks at the script level.</p>
+<p><a href="https://bips.magicinternetmath.com/#/section/14" target="_blank" style="color:var(--bitcoin)" title="Study BIP 112 on Magic Internet Math">BIP 112</a><sup class="footnote-ref"><a href="https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki" target="_blank" style="color:var(--bitcoin);text-decoration:none" title="BIP 112, &quot;CHECKSEQUENCEVERIFY,&quot; https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki. Activated at block 419,328 (July 2016).">†</a></sup> allows a script to require that the spending input's nSequence meets a minimum relative delay.</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.4.1</span>The CSV Script Pattern</h3>
+<div class="box parsebox">
+<div class="box-title">CSV Locking Script</div>
+<p><code>&lt;delay&gt;</code> <code>OP_CHECKSEQUENCEVERIFY</code> <code>OP_DROP</code> <code>&lt;pubkey&gt;</code> <code>OP_CHECKSIG</code></p>
+</div>
+<p>For example, to require 144 confirmations (\(\approx\)1 day):</p>
+<div class="box parsebox">
+<div class="box-title">Example: 144-Block Relative Delay</div>
+<p><code>02 90 00</code> <code>OP_CSV</code> <code>OP_DROP</code> <code>&lt;pubkey&gt;</code> <code>OP_CHECKSIG</code></p>
+</div>
+<p>where <code>02 90 00</code> pushes the 2-byte little-endian encoding of 144 (\(= \texttt{0x0090}\)).</p>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.4.2</span>How CSV Works</h3>
+<p>When the Script interpreter encounters <code>OP_CHECKSEQUENCEVERIFY</code>:</p>
 <ol>
-<li>A parent transaction below the minimum relay feerate can be accepted if paired with a child that brings the package feerate above the threshold.</li>
-<li>TRUC parents are additionally allowed to pay zero fees—the child pays for everything.</li>
+<li>Read the top stack value (the required relative delay).</li>
+<li>Verify the spending input's nSequence satisfies <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> (bit 31 clear).</li>
+<li>Verify the type flags match (both block-based or both time-based).</li>
+<li>Verify the input's nSequence value \(\geq\) the stack value.</li>
+<li>If all checks pass, continue. Otherwise, script failure.</li>
 </ol>
-<p>This is particularly important for Lightning: a force-close commitment transaction may have been created hours or days earlier with a fee that is now too low.  Package relay ensures the commitment can still be broadcast and confirmed by attaching a high-fee child.</p>
-<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.6</span>What We Learned</h2>
+<div class="box insight">
+<div class="box-title">CSV Enables Lightning Network</div>
+<p>CSV is the critical building block for the Lightning Network. In a Lightning commitment transaction, the <strong>to_local</strong> output (the channel partner's own funds) is locked with a CSV delay—typically 144 blocks (1 day) to 2,016 blocks (2 weeks). This delay gives the counterparty time to detect a revoked commitment and broadcast a penalty transaction. Without CSV, Lightning's security model would not work.</p>
+</div>
+<h2 id="cltv-vs-csv-absolute-vs-relative"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.5</span>CLTV vs. CSV: Absolute vs. Relative</h2>
+<p>The distinction between absolute and relative timelocks is fundamental:</p>
+<table>
+<tr><th></th><th>CLTV (Absolute)</th><th>CSV (Relative)</th></tr>
+<tr><td>Question</td><td>"After what block/time?"</td><td>"How long after confirmation?"</td></tr>
+<tr><td>Reference</td><td>Global (block height or UTC)</td><td>Local (confirmation of the input)</td></tr>
+<tr><td>Script opcode</td><td><code>OP_CHECKLOCKTIMEVERIFY</code> (<code>0xb1</code>)</td><td><code>OP_CHECKSEQUENCEVERIFY</code> (<code>0xb2</code>)</td></tr>
+<tr><td>Tx field</td><td>nLockTime</td><td>nSequence</td></tr>
+<tr><td>Activation</td><td>Block 388,381 (Dec 2015)</td><td>Block 419,328 (Jul 2016)</td></tr>
+<tr><td>BIP</td><td>65</td><td>68, 112, 113</td></tr>
+<tr><td>Use case</td><td>HODL, escrow timeout</td><td>Lightning, vault recovery</td></tr>
+</table>
+<p>CLTV answers: "These coins cannot be spent before January 1, 2030." CSV answers: "These coins cannot be spent until 144 blocks after they were confirmed." Both can appear in the same script—enabling complex conditions like "Alice can spend after 1,000 blocks from confirmation, OR Bob can spend after January 2030."</p>
+<h2 id="combining-timelocks-the-htlc"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.6</span>Combining Timelocks: The HTLC</h2>
+<p>The most powerful timelock pattern combines <strong>hash locks</strong> with <strong>time locks</strong>, creating a <strong>Hash Time-Locked Contract</strong> (HTLC):</p>
+<div class="box parsebox">
+<div class="box-title">HTLC Script Pattern (simplified)</div>
+<p><code>OP_IF</code><br></p>
+<p><code>OP_HASH160 &lt;hash&gt; OP_EQUALVERIFY <recipient_pubkey> OP_CHECKSIG</code><br></p>
+<p><code>OP_ELSE</code><br></p>
+<p><code><timeout> OP_CHECKLOCKTIMEVERIFY OP_DROP <sender_pubkey> OP_CHECKSIG</code><br></p>
+<p><code>OP_ENDIF</code></p>
+</div>
+<p>This script has two spending paths:</p>
 <ul>
-<li><strong>RBF</strong> replaces a stuck transaction with a higher-fee version.  Signaled via <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFE</code>"><code>nSequence</code> < <code>0xFFFFFFFE</code></span> (BIP 125).  Full RBF is now the default in Bitcoin Core 28.0.</li>
-<li><strong>CPFP</strong> accelerates a stuck transaction by spending its output in a high-fee child.  The miner evaluates the <strong>package feerate</strong>.</li>
-<li>Both are <strong>relay policy</strong>, not consensus.</li>
-<li>BIP 125 defines five replacement rules: signal, no new unconfirmed inputs, higher absolute fee, bandwidth payment, and eviction limit (<span class="math" title="≤ 100">≤ 100</span>).</li>
-<li><strong>TRUC/v3 transactions</strong> (BIP 431) impose strict 1-parent-1-child topology for reliable fee-bumping.</li>
-<li><strong>Package relay</strong> allows parent-child pairs to be evaluated together, solving the chicken-and-egg problem for low-fee parents.</li>
-<li>When both are available, RBF is more fee-efficient; CPFP is essential when the sender cannot cooperate.</li>
+<li><strong>Hash path:</strong> The recipient reveals the hash preimage and signs. Available immediately.</li>
+<li><strong>Timeout path:</strong> If the recipient doesn't claim the funds, the sender reclaims them after the timeout. Uses CLTV.</li>
 </ul>
-<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.6.1</span>Looking Ahead</h3>
-<p>RBF and CPFP ensure transactions can navigate the fee market.  Chapter 18 puts these tools to work in the Lightning Network, where reliable fee-bumping is not just a convenience but a <strong>security requirement</strong>—the ability to get a transaction confirmed within a timelock window can mean the difference between keeping and losing channel funds.</p>
+<p>HTLCs are the atomic building block of the Lightning Network (Chapter 18). They enable trustless multi-hop payments: each hop in a Lightning payment is secured by an HTLC that ensures either the payment completes across all hops, or every participant gets refunded.</p>
+<h2 id="what-we-learned"><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.7</span>What We Learned</h2>
+<ul>
+<li><strong>nLockTime</strong> (tx-level, absolute): makes a transaction invalid before a block height or timestamp. Present since Genesis but weak without script enforcement.</li>
+<li><strong>OP_CLTV</strong> (script-level, absolute, <a href="https://bips.magicinternetmath.com/#/section/11" target="_blank" style="color:var(--bitcoin)" title="Study BIP 65 on Magic Internet Math">BIP 65</a>): enforces nLockTime within the script, making the lock apply to the <em>output</em>, not just the transaction.</li>
+<li><strong>nSequence</strong> (tx-level, relative, <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a>): encodes a relative delay measured from the input's confirmation. Also signals RBF.</li>
+<li><strong>OP_CSV</strong> (script-level, relative, <a href="https://bips.magicinternetmath.com/#/section/14" target="_blank" style="color:var(--bitcoin)" title="Study BIP 112 on Magic Internet Math">BIP 112</a>): enforces <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelocks within the script. Enables Lightning Network.</li>
+<li>The nLockTime <strong>threshold</strong> (500,000,000) separates block heights from UNIX timestamps.</li>
+<li><strong>HTLCs</strong> combine hash locks with timelocks, enabling atomic swaps and Lightning payments.</li>
+</ul>
+<h3><span style="color:var(--warm-gray,#807669);margin-right:0.4em">16.7.1</span>Looking Ahead</h3>
+<p>Timelocks are about <em>when</em> funds can move. Chapter 17 explores <em>how</em> transactions compete: Replace-by-Fee (RBF) and Child-Pays-for-Parent (CPFP)—the tools for navigating Bitcoin's fee market. Both rely on nSequence, the same field we studied here.</p>
 <p>*Exercises</p>
 <h3>Litmus (L)</h3>
 <ol>
-<li>What nSequence value signals RBF replaceability?  What is the threshold?</li>
-<li>Name the five BIP 125 replacement rules.</li>
-<li>Is RBF a consensus rule or a relay policy?</li>
-<li>What does CPFP stand for?  Who benefits from it—the sender or the recipient?</li>
-<li>What Bitcoin Core version made full RBF the default?</li>
+<li>What is the dual interpretation of nLockTime? What value serves as the threshold?</li>
+<li>What happens if every input in a transaction has \(\texttt{nSequence} = \texttt{0xFFFFFFFF}\)?</li>
+<li>What opcode is CLTV? What opcode is CSV? Give the hex values.</li>
+<li>Why does <code>OP_DROP</code> always follow <code>OP_CHECKLOCKTIMEVERIFY</code> in practice?</li>
+<li>In a <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> nSequence value, what does bit 22 control?</li>
 </ol>
 <h3>Hands-On (H)</h3>
 <ol>
-<li>A parent transaction is 200 vB with a fee of 400 sats.  You create a 150-vB child with a fee of 3,000 sats.  What is the package feerate?</li>
-<li>An original transaction pays 1,000 sats in fees and is 250 vB.  You want to replace it.  Your replacement is 300 vB and the node's minimum relay fee is 1 sat/vB.  What is the minimum fee your replacement must pay?</li>
-<li>You want to "cancel" a pending transaction via RBF.  Describe how you would construct the replacement.</li>
-<li>A TRUC (v3) transaction has an unconfirmed child of 8,000 vB.  Can you submit a second child of 5,000 vB?  Under what condition?</li>
+<li>Encode block 900,000 as a 4-byte little-endian nLockTime. What are the hex bytes?</li>
+<li>Construct a <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> nSequence value for a relative timelock of exactly 1,008 blocks (\(\approx\)1 week). Express it in hex.</li>
+<li>Construct a <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> nSequence value for a time-based relative lock of approximately 48 hours. How many 512-second units is this?</li>
+<li>Our Chapter 12 specimen has \(\texttt{nLockTime} = 709,631\) and \(\texttt{nSequence} = \texttt{0xFFFFFFFD}\). Is <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelock active? Is nLockTime enforced? Is RBF signaled?</li>
 </ol>
 <h3>Proofs and Reasoning (P)</h3>
 <ol>
-<li>Explain why RBF is more fee-efficient than CPFP.  Quantify the difference for a scenario where the original transaction is 141 vB at 3 sat/vB and the target feerate is 20 sat/vB.</li>
-<li>Why does BIP 125 Rule 2 (no new unconfirmed inputs) exist?  Construct a scenario showing the attack it prevents.</li>
-<li>Why did Bitcoin Core move from opt-in RBF to full RBF?  What security assumption about unconfirmed transactions does full RBF invalidate?</li>
+<li>Explain why nLockTime alone is insufficient for enforceable timelocks. Construct a scenario where a sender bypasses an nLockTime constraint. Then explain how CLTV prevents this.</li>
+<li>Why must CLTV and nLockTime use the <strong>same type</strong> (both heights or both timestamps)? What would go wrong if a CLTV script specified a block height but the transaction used a timestamp nLockTime?</li>
+<li>A Lightning commitment transaction's <code>to_local</code> output uses CSV with a 144-block delay. Explain why this delay is necessary for security. What attack does it prevent?</li>
 </ol>
 <h3>Connections (C)</h3>
 <ol>
-<li><strong>Timelocks and RBF.</strong>   Recall from Chapter 16 that <span class="math" title="<code>nSequence</code> = <code>0xFFFFFFFD</code>"><code>nSequence</code> = <code>0xFFFFFFFD</code></span> signals RBF while disabling BIP 68.  Design an nSequence value that simultaneously enables RBF, enforces a 144-block BIP 68 relative timelock, and enables nLockTime.  What is the hex value?</li>
-<li><strong>Lightning fee-bumping.</strong>   In a Lightning force-close, a commitment transaction may have been created days ago with a now-insufficient fee.  Explain how TRUC transactions and package relay together solve this problem.  Why is the CPFP carve-out insufficient?</li>
+<li><strong>HODL vault.</strong> Design a script that locks bitcoin until block 1,050,000 (the 5th halving). Write the complete locking script using CLTV. What must the spending transaction's nLockTime and nSequence be?</li>
+<li><strong>Two-path escrow.</strong> Design a script with two spending paths: (1) Alice and Bob sign together (no timelock), or (2) Alice alone after block 900,000. Use <code>OP_IF</code>/<code>OP_ELSE</code> with CLTV.</li>
 </ol>
 <h3>Bridge (B)</h3>
 <ol>
-<li>Chapter 18 covers Lightning commitment transactions.  Explain why every commitment transaction must be fee-bumpable, and why this requirement drove the development of anchor outputs, TRUC transactions, and package relay.</li>
-<li>Chapter 19 covers Ordinals.  Some Ordinals transactions are very large (up to 4 MB).  How does RBF Rule 5 (eviction limit of 100) interact with large Ordinals transactions?  Could a large inscription transaction be replaced?</li>
+<li>Chapter 17 covers RBF, which uses nSequence \(<\) <code>0xFFFFFFFE</code> as a signal. How does RBF signaling interact with <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelocks? Can a transaction signal RBF <em>and</em> enforce a relative timelock simultaneously?</li>
+<li>Chapter 18 covers Lightning Network. Explain at a high level how HTLCs use both CLTV (for the refund path) and hash preimages (for the claim path) to enable trustless multi-hop payments.</li>
 </ol>
 <p>*Solutions</p>
-<p><strong>L1.</strong>   Any <span class="math" title="<code>nSequence</code> < <code>0xFFFFFFFE</code>"><code>nSequence</code> < <code>0xFFFFFFFE</code></span> signals RBF replaceability.  The threshold is <code>0xFFFFFFFE</code>: values at or above this are considered final (not replaceable).</p>
-<p><strong>L2.</strong>   The five BIP 125 rules: (1) The original signals replaceability.  (2) No new unconfirmed inputs in the replacement.  (3) Higher absolute fee.  (4) Replacement pays for its own bandwidth at the minimum relay feerate.  (5) No more than 100 transactions evicted.</p>
-<p><strong>L3.</strong>   RBF is a <strong>relay policy</strong>, not a consensus rule.  Individual nodes decide whether to accept replacements into their mempools.  Miners can include any valid transaction in a block regardless of RBF rules.</p>
-<p><strong>L4.</strong>   Child-Pays-for-Parent.  The <strong>recipient</strong> benefits—they accelerate a stuck incoming transaction by spending its unconfirmed output in a high-fee child.  The sender can also use CPFP via their change output, but the primary use case is recipient-side fee-bumping.</p>
-<p><strong>L5.</strong>   Bitcoin Core 28.0 (October 2024) made full RBF the default by setting the option <code>mempoolfullrbf</code> to <code>1</code>.</p>
-<p><strong>H1.</strong>   Package feerate <span class="math" title="= (400 + 3,000) / (200 + 150) = 3,400 / 350 ≈ 9.7">= (400 + 3,000) / (200 + 150) = 3,400 / 350 ≈ 9.7</span> sat/vB.</p>
-<p><strong>H2.</strong>   The replacement must pay at least: (a) the original fee: 1,000 sats (Rule 3), plus (b) its own bandwidth: <span class="math" title="300 × 1 = 300">300 × 1 = 300</span> sats (Rule 4).  Minimum replacement fee = <span class="math" title="1,000 + 300 = 1,300">1,000 + 300 = 1,300</span> sats.</p>
-<p><strong>H3.</strong>   Create a replacement transaction that spends the same input(s) but sends <strong>all funds back to your own address</strong> (minus the fee).  The replacement must pay a higher fee than the original.  Since the replacement has no outputs going to the original recipient, the "payment" is effectively cancelled.  The original transaction is evicted from the mempool.</p>
-<p>=800 <strong>H4.</strong>   Yes, but only if the new child is <strong>more incentive-compatible</strong> (pays a higher feerate) than the existing child.  Under TRUC rules, the existing child is evicted and replaced by the new one.  This is one of TRUC's key features: the child slot can always be contested with a better offer.  Both children must be <span class="math" title="≤ 10,000">≤ 10,000</span> vB, and the new child's 5,000 vB satisfies this.</p>
-<p><strong>P1.</strong>   Original: 141 vB at 3 sat/vB = 423 sats fee.  Target: 20 sat/vB.</p>
-<p><strong>RBF:</strong> Replace the 141-vB transaction with <span class="math" title="141 × 20 = 2,820">141 × 20 = 2,820</span> sats fee.  Total block space consumed: 141 vB.  Total fee paid: 2,820 sats.</p>
-<p><strong>CPFP:</strong> Keep the original (141 vB, 423 sats).  Add a child of <span class="math" title=""></span>141 vB.  The child must bring the package feerate to 20 sat/vB: <span class="math" title="(423 + f) / (141 + 141) = 20">(423 + f) / (141 + 141) = 20</span>, so <span class="math" title="f = 20 × 282 - 423 = 5,217">f = 20 × 282 - 423 = 5,217</span> sats.  Total block space: 282 vB.  Total fee: <span class="math" title="423 + 5,217 = 5,640">423 + 5,217 = 5,640</span> sats.</p>
-<p>RBF uses <strong>141 vB less block space</strong> and pays <strong>2,820 sats less</strong> in total fees.  CPFP costs <span class="math" title="5,640 / 2,820 = 2×">5,640 / 2,820 = 2×</span> as much because it pays for two transactions instead of one.</p>
-<p><strong>P2.</strong>   Without Rule 2, an attacker could: (1) Create a low-fee transaction <span class="math" title="A">A</span> spending their own input.  (2) Wait for an unrelated unconfirmed transaction <span class="math" title="B">B</span> from another user.  (3) Create a "replacement" for <span class="math" title="A">A</span> that also spends an output of <span class="math" title="B">B</span> as a new unconfirmed input.  Now <span class="math" title="B">B</span> is entangled with the attacker's replacement—if the replacement is evicted or further replaced, <span class="math" title="B">B</span> may also be affected.  This is a form of <strong>transaction pinning</strong>: the attacker can manipulate another user's transaction's confirmation by tying it to their own replacement chain.  Rule 2 prevents this by forbidding new unconfirmed inputs.</p>
-<p>=600 <strong>P3.</strong>   Opt-in RBF relied on a gentleman's agreement: non-signaling transactions were treated as "final" by some services (e.g., accepting zero-confirmation payments).  But this was never guaranteed by Bitcoin's protocol—miners could always include conflicting transactions.  Full RBF acknowledges this reality: <strong>no unconfirmed transaction is final</strong>.  The security assumption that full RBF invalidates is that non-signaling, unconfirmed transactions are safe to treat as irreversible.  This assumption was always fragile; full RBF makes the policy match the security model.</p>
-<p><strong>C1.</strong>   We need: bit 31 = 0 (BIP 68 enabled), bit 22 = 0 (block-based), bits 0–15 = 144 (= <code>0x0090</code>).  The result is <span class="math" title="<code>nSequence</code> = <code>0x00000090</code>"><code>nSequence</code> = <code>0x00000090</code></span>.  Check: <span class="math" title="<code>0x00000090</code> < <code>0xFFFFFFFE</code>"><code>0x00000090</code> < <code>0xFFFFFFFE</code></span> (RBF <span class="math" title=""></span>), bit 31 = 0 (BIP 68 <span class="math" title=""></span>, 144-block relative lock), and <span class="math" title="<code>0x00000090</code> < <code>0xFFFFFFFF</code>"><code>0x00000090</code> < <code>0xFFFFFFFF</code></span> (nLockTime enabled <span class="math" title=""></span>).</p>
-<p>=800 <strong>C2.</strong>   The problem: a Lightning commitment transaction created days ago may have a fee too low for current mempool conditions.  It cannot be modified (both parties signed it).  The old solution (CPFP carve-out with anchor outputs) was limited: the carve-out only allowed one extra child beyond descendant limits, and an attacker could "pin" the anchor by attaching a large, low-fee child that filled the descendant limit.  TRUC transactions solve this: the commitment uses <span class="math" title="<code>nVersion</code>=3"><code>nVersion</code>=3</span>, allowing at most one child.  If the counterparty attaches a low-fee child, you can <strong>evict it</strong> by submitting a higher-fee child.  Package relay ensures the commitment-plus-child pair can enter the mempool even if the commitment alone is below the minimum feerate.  Together, they guarantee reliable fee-bumping under adversarial conditions.</p>
-<p><strong>B1.</strong>   Lightning commitment transactions are pre-signed: the fee is locked in at signing time, which may be hours or days before broadcast.  If the fee is too low when broadcast during a force-close, the commitment may not confirm before the CSV timelock expires—allowing the counterparty to claim funds with a revoked state.  This is a <strong>security-critical</strong> failure mode.  Anchor outputs (spending outputs attached to each commitment) enabled CPFP fee-bumping.  TRUC transactions improved this by preventing pinning attacks.  Package relay closed the last gap by allowing below-minimum-feerate parents to enter the mempool when paired with a sufficient child.</p>
-<p><strong>B2.</strong>   A large Ordinals inscription transaction is typically a single transaction with no unconfirmed descendants.  To replace it via RBF, the replacement evicts only 1 transaction (<span class="math" title="1 ≤ 100">1 ≤ 100</span>), so Rule 5 is easily satisfied.  The more relevant constraint is Rule 3: the replacement must pay a higher absolute fee.  Since large inscriptions may pay significant fees (e.g., a 400,000-vB inscription at 10 sat/vB pays 4,000,000 sats), the replacement must exceed this—potentially expensive.  Rule 5 would become relevant only if the inscription had spawned many descendant transactions (up to the limit of 25).</p>
-  <div class="chapter-nav">
-    <a href="ch15.html">← Ch. 15</a>
-    <a href="ch17.html">Ch. 17 →</a>
-  </div>
+<p><strong>L1.</strong> nLockTime values \(< 500,000,000\) are interpreted as <strong>block heights</strong>: the transaction is invalid before that block. Values \(\geq 500,000,000\) are interpreted as <strong>UNIX timestamps</strong>: the transaction is invalid before that time. The threshold is \(500,000,000\) (corresponding to November 5, 1985—well before Bitcoin's creation).</p>
+<p><strong>L2.</strong> If every input has \(\texttt{nSequence} = \texttt{0xFFFFFFFF}\), nLockTime is <strong>disabled</strong>: the transaction is valid immediately regardless of the nLockTime value. This is the original behavior from Satoshi's design.</p>
+<p><strong>L3.</strong> <code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV) = <code>0xb1</code>. <code>OP_CHECKSEQUENCEVERIFY</code> (CSV) = <code>0xb2</code>.</p>
+<p><strong>L4.</strong> Because CLTV does <strong>not pop</strong> the lock-time value from the stack—it only reads it. The value would remain on the stack and interfere with subsequent opcodes (like <code>OP_CHECKSIG</code>). <code>OP_DROP</code> removes it, leaving the stack clean.</p>
+<p><strong>L5.</strong> Bit 22 is the <strong>type flag</strong>: if clear (0), the value in bits 0–15 represents <strong>blocks</strong>; if set (1), the value represents <strong>time</strong> in 512-second units.</p>
+<p><strong>H1.</strong> \(900,000 = \texttt{0x0DBBA0}\). In 4-byte little-endian: <code>a0 bb 0d 00</code>.</p>
+<p><strong>H2.</strong> \(1,008\) blocks, block-based (bit 22 = 0): nSequence = \(1,008 = \texttt{0x03F0}\). Full 4-byte value: <code>0x000003F0</code>. In little-endian bytes: <code>f0 03 00 00</code>. Bit 31 must be 0 (<a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> enabled). </p>
+<p><strong>H3.</strong> 48 hours = \(48 \times 3,600 = 172,800\) seconds. Each unit = 512 seconds: \(172,800 / 512 = 337.5\), round to 338 units. Time-based: set bit 22. nSequence = \((1 \ll 22) \,|\, 338 = \texttt{0x00400152}\). Verify: \(338 \times 512 = 173,056\) seconds \(= 48.07\) hours. </p>
+<p><strong>H4.</strong> \(\texttt{nSequence} = \texttt{0xFFFFFFFD}\):</p>
+<ul>
+<li>Bit 31 is <strong>set</strong> (1): <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelock is <strong>disabled</strong>.</li>
+<li>Value \(< \texttt{0xFFFFFFFE}\): <strong>RBF is signaled</strong>.</li>
+<li>Since at least one input has \(\texttt{nSequence} < \texttt{0xFFFFFFFF}\): <strong>nLockTime is enforced</strong> (709,631).</li>
+</ul>
+<p>Summary: nLockTime active, RBF active, no relative timelock.</p>
+<p><strong>P1.</strong> Suppose Alice creates a transaction paying Bob with \(\texttt{nLockTime} = 850,000\) (block 850,000 is one month away). Before block 850,000, Alice can create a <em>new</em> transaction spending the same inputs with \(\texttt{nLockTime} = 0\), broadcast it, and get it mined immediately. Bob's time-locked transaction becomes invalid (double-spend).</p>
+<p>CLTV prevents this by embedding the lock in the <strong>output script</strong>. If Alice locks funds in a CLTV output, <em>any</em> spending transaction must have \(\texttt{nLockTime} \geq 850,000\). Alice cannot create a bypassing transaction because the script itself rejects it. The lock is on the coins, not the transaction.</p>
+<p><strong>P2.</strong> CLTV compares its stack value against nLockTime, and both must use the same type (heights or timestamps). If the script specifies block 900,000 (a height) but the transaction sets nLockTime to a UNIX timestamp, the comparison is meaningless—900,000 as a timestamp is January 11, 1970, which is always in the past. A malicious spender could bypass the intended lock by using the wrong type. <a href="https://bips.magicinternetmath.com/#/section/11" target="_blank" style="color:var(--bitcoin)" title="Study BIP 65 on Magic Internet Math">BIP 65</a> prevents this: if the types don't match, the script fails immediately.</p>
+<p><strong>P3.</strong> In Lightning, each commitment transaction gives one party their funds immediately (the <code>to_remote</code> output) and the other party their funds after a CSV delay (the <code>to_local</code> output). The delay exists so that if a party broadcasts a <strong>revoked</strong> commitment (an old state that has been superseded), the counterparty has time to detect it and broadcast a <strong>penalty transaction</strong> that claims all funds. Without the delay, the cheating party could broadcast an old commitment and immediately spend their output, leaving no window for the penalty. The 144-block (1 day) delay is a security parameter: it must be long enough for the honest party's watchtower to detect the breach and respond.</p>
+<p><strong>C1.</strong> The 5th halving occurs at block 1,050,000. The CLTV locking script:</p>
+<p><code>03 90 05 10</code> <code>OP_CLTV</code> <code>OP_DROP</code> <code>&lt;pubkey&gt;</code> <code>OP_CHECKSIG</code></p>
+<p>where <code>03 90 05 10</code> pushes the 3-byte little-endian encoding of 1,050,000 (\(= \texttt{0x100590}\)). The spending transaction must have \(\texttt{nLockTime} \geq 1,050,000\) and at least one input with \(\texttt{nSequence} < \texttt{0xFFFFFFFF}\) (to enable nLockTime enforcement).</p>
+<p><strong>C2.</strong> The two-path escrow script:</p>
+<div class="box parsebox">
+<div class="box-title">Two-Path Escrow</div>
+<p><code>OP_IF</code><br></p>
+<p><code>OP_2 <alice_pub> <bob_pub> OP_2 OP_CHECKMULTISIG</code><br></p>
+<p><code>OP_ELSE</code><br></p>
+<p><code><900000> OP_CHECKLOCKTIMEVERIFY OP_DROP</code><br></p>
+<p><code><alice_pub> OP_CHECKSIG</code><br></p>
+<p><code>OP_ENDIF</code></p>
+</div>
+<p>Path 1 (cooperative): Alice and Bob both sign, supplying <code>OP_TRUE</code> to take the <code>OP_IF</code> branch. No timelock. Path 2 (timeout): After block 900,000, Alice provides her signature with <code>OP_FALSE</code> to take the <code>OP_ELSE</code> branch. The spending transaction must have \(\texttt{nLockTime} \geq 900,000\) and at least one input with \(\texttt{nSequence} < \texttt{0xFFFFFFFF}\). Note: CLTV uses absolute heights. For a <em>relative</em> delay (e.g., "30 days after the output is created"), use CSV instead.</p>
+<p><strong>B1.</strong> Yes, a transaction can signal RBF <em>and</em> enforce a <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a> relative timelock simultaneously. Any nSequence with bit 31 clear and value \(<\) <code>0xFFFFFFFE</code> satisfies both: bit 31 = 0 activates <a href="https://bips.magicinternetmath.com/#/section/13" target="_blank" style="color:var(--bitcoin)" title="Study BIP 68 on Magic Internet Math">BIP 68</a>, and the sub-maximum value signals RBF per <a href="https://bips.magicinternetmath.com/#/section/41" target="_blank" style="color:var(--bitcoin)" title="Study BIP 125 on Magic Internet Math">BIP 125</a>. For example, \(\texttt{nSequence} = \texttt{0x00000090}\) (144-block relative lock) also signals RBF because \(\texttt{0x00000090} < \texttt{0xFFFFFFFE}\).</p>
+<p><strong>B2.</strong> In a Lightning multi-hop payment, each intermediate node creates an HTLC with two paths: (1) the recipient reveals a hash preimage to claim the funds (the "success" path), or (2) the sender reclaims the funds after a CLTV timeout (the "refund" path). The timeouts decrease along the route: if the payment is A B C, the HTLC from A to B might timeout at block \(n+20\), while B to C times out at block \(n+10\). This ensures that if C claims the preimage from B, B has time to claim from A before A's timeout. The hash preimage propagates backward (C B A), and the timelocks ensure every hop can claim or refund. The atomicity guarantee: either all hops complete (preimage revealed), or all hops refund (timeouts expire).</p>
+ <div class="chapter-nav">
+ <a href="ch15.html">← Ch. 15</a>
+ <a href="ch17.html">Ch. 17 →</a>
+ </div>
 </div>
 <footer style="text-align:center;padding:2rem;color:var(--warm-gray);font-size:0.8rem;">
-  <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
+ <em>Every Byte Tells a Story</em> · Imagined by Brian Hirschfield · Magic Internet Math Academy · 2026
 </footer>
 </body>
 </html>
