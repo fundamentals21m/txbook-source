@@ -309,7 +309,7 @@ If you've read \emph{The Quantum Threat} (the companion volume on quantum comput
 
 \section*{How This Book Is Organized}
 
-The six parts follow Bitcoin's chronological evolution.  Each part introduces a new era of transaction types, building on the parsing skills established in earlier parts.
+The seven parts follow Bitcoin's chronological evolution.  Each part introduces a new era of transaction types, building on the parsing skills established in earlier parts.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -332,6 +332,8 @@ The six parts follow Bitcoin's chronological evolution.  Each part introduces a 
     {\textbf{Part V: Special Txs}\\Ch 14--17\\Coinbase, OP\_RETURN,\\Timelocks, RBF};
   \node[partbox, fill=ScriptSigOrange!10, text=MidnightBlue] (p6) at (7, -5.6)
     {\textbf{Part VI: Protocol Layer}\\Ch 18--20\\Lightning, Ordinals, Runes};
+  \node[partbox, fill=VarintTeal!10, text=MidnightBlue] (p7) at (7, -8.4)
+    {\textbf{Part VII:}\\\textbf{Proposed Upgrades}\\Ch 21\\SHRINCS with secp256k1\\and P-521};
 
   % Arrows (dependency flow)
   \draw[arr] (p1) -- (p2);
@@ -340,6 +342,7 @@ The six parts follow Bitcoin's chronological evolution.  Each part introduces a 
   \draw[arr] (p3.east) -- ++(0.5,0) |- (p5.west);
   \draw[arr] (p4) -- (p5);
   \draw[arr] (p5) -- (p6);
+  \draw[arr] (p6) -- (p7);
 
   % Side notes
   \node[note, anchor=west] at (12, 0)
@@ -348,12 +351,14 @@ The six parts follow Bitcoin's chronological evolution.  Each part introduces a 
     {Can be read\\independently\\after Parts I--II};
   \node[note, anchor=west] at (12, -5.6)
     {Requires all\\previous parts};
+  \node[note, anchor=west] at (12, -8.4)
+    {Requires Part IV};
 \end{tikzpicture}
 \end{center}
 
 \section*{Reading Paths}
 
-\textbf{The linear path} (recommended): Read Parts I through VI in order.  Each chapter builds on the previous one, and the progression mirrors Bitcoin's own evolution.  This is the path that gives you the deepest understanding.
+\textbf{The linear path} (recommended): Read Parts I through VII in order.  Each chapter builds on the previous one, and the progression mirrors Bitcoin's own evolution.  This is the path that gives you the deepest understanding.
 
 \textbf{The practitioner's path}: If you already understand Bitcoin Script and just want to parse modern transactions, start at Part~I (Chapters~1--3 for the fundamentals), then skip to Part~III (SegWit) and continue forward.
 
@@ -11092,7 +11097,7 @@ RBF uses \textbf{141~vB less block space} and pays \textbf{2,820~sats less} in t
 
 \bigskip
 
-\noindent The previous parts examined individual transaction types and the consensus rules that govern them.  This final part explores \textbf{protocols built on top of transactions}---systems that use Bitcoin's script and transaction machinery to accomplish goals Satoshi never explicitly designed for.
+\noindent The previous parts examined individual transaction types and the consensus rules that govern them.  This part explores \textbf{protocols built on top of transactions}---systems that use Bitcoin's script and transaction machinery to accomplish goals Satoshi never explicitly designed for.
 
 \begin{itemize}
 \item \textbf{Chapter~18} covers the \textbf{Lightning Network}: payment channels that move bitcoin off-chain while keeping on-chain enforcement as a backstop.  Every concept from Parts~I--V converges here---multisig, timelocks, HTLCs, SegWit, RBF, and CPFP all play critical roles.
@@ -12913,6 +12918,441 @@ The inscription is noticeably lighter ($\sim$131~vB vs.\ $\sim$163~vB) because t
 
 {\tolerance=600
 \textbf{B2.}\quad Most runestone payloads are $<$40~bytes for simple mints and transfers, so a 40-byte limit would still accommodate basic operations.  However, complex etchings with multiple fields (name, symbol, divisibility, terms, premine) can exceed 40~bytes, and transactions with many edicts certainly would.  The protocol could adapt by splitting operations across multiple transactions, but this would increase complexity and cost.  More critically, the 40-byte limit would constrain future protocol evolution by limiting the number of tag/value pairs per runestone.\par}
+
+%% ═══════════════════════════════════════════════════════════════
+%%  PART VII — Proposed Upgrades
+%% ═══════════════════════════════════════════════════════════════
+\part{Proposed Upgrades}
+\label{part:proposed}
+
+\noindent Every chapter so far has parsed transactions that Bitcoin accepts today.  This part looks at a change that does not exist yet: pairing a hash-based signature with an elliptic-curve signature in one spend.
+
+\begin{itemize}
+\item \textbf{Chapter~21} compares \textbf{SHRINCS with secp256k1} and \textbf{SHRINCS with P-521}: the scripts, opcodes, witnesses, sizes, verification cost and signing of each, for stateful and stateless signatures.  It builds on the Taproot and Tapscript chapters of Part~IV.
+\end{itemize}
+
+\bigskip
+
+
+% ════════════════════════════════════════════════════════════
+%  CHAPTER 21 — SHRINCS with secp256k1 and P-521
+%  Size figures: scripts/ch21_sizes.py (same model as the HTML widgets)
+% ════════════════════════════════════════════════════════════
+
+\chapter{SHRINCS with secp256k1 and P-521}
+\label{ch:shrincs-curves}
+
+% Source: shrincsnet/bitcoin-dev, doc/p2mr-pqc.md, commit d8b78453 (MIT)
+\epigraph{``secp256k1 is only ever offered as a part of a hybrid key.''}{---SHRINCSNET, \textit{Pay-to-Merkle-Root with SHRINCS and P-521} (2026)}
+
+\lettrine[lines=3, findent=0.2em, nindent=0em]{E}{very signature} in Chapters~4 through~20 was an elliptic-curve signature over secp256k1: ECDSA in the legacy and SegWit chapters, Schnorr from Chapter~12 on.  \textbf{SHRINCS} is a different kind of signature.  It is a draft \emph{hash-based} scheme proposed for Bitcoin, built only from hash functions, and its signatures are hundreds to thousands of bytes long instead of~64.\footnote{SHRINCS draft BIP, commit \texttt{f6ec72bce483}, \url{https://github.com/SHRINCS/shrincs-bip/blob/f6ec72bce4835a4b881a759c464c34c1aeb6d7a8/SHRINCS.md}.  The sizes in this chapter are those stated for this draft in \texttt{shrincsnet/bitcoin-dev}, \texttt{doc/p2mr-pqc.md}, commit \texttt{d8b78453}.}
+
+A SHRINCS signature can be paired with an elliptic-curve signature, so that a spend must carry both.  This chapter takes two candidate curves, Bitcoin's own \textbf{secp256k1} and the NIST curve \textbf{P-521}, and shows exactly what each pairing looks like on the wire: the locking script, every opcode, the witness, the byte counts and weights, the cost of verifying it, and what a signer has to do.  Each is shown for both kinds of SHRINCS signature.
+
+Nothing in this chapter is active on Bitcoin.  Every construction needs a soft fork, and the chapter says for each one whether a published specification defines it or whether it is an illustration.
+
+
+\section{Two SHRINCS Signature Types}
+\label{sec:shrincs-sig-types}
+
+A SHRINCS key can sign in two ways, with very different sizes:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l l >{\raggedright\arraybackslash}X l}
+\toprule
+\textbf{Type} & \textbf{Signature size} & \textbf{What the signer needs} & \textbf{Used for} \\
+\midrule
+\textbf{Stateful} & 548--4{,}619~B & A counter that is read, advanced and saved for every signature & Normal spending \\
+\textbf{Stateless} & 5{,}777~B & Only the secret key & Fallback (lost counter) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The public key is 48~bytes either way.  The two types matter for this chapter because the elliptic-curve part of a pairing is a small, fixed number of bytes: it is a large share of a small stateful signature and a small share of a stateless one.  The comparison between the curves therefore comes out differently for each type, and every table below shows both.
+
+\begin{warningbox}[title={The Counter Must Be Saved First}]
+A stateful signer must save the advanced counter \emph{before} the signature leaves the device.  A wallet restored from an old backup holds an old counter, so it must switch to stateless signatures (or recover the counter) rather than sign with state it may already have used.
+\end{warningbox}
+
+
+\section{Three Ways to Combine Them}
+\label{sec:shrincs-patterns}
+
+An output can combine a SHRINCS key with a curve key in three ways:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Pattern} & \textbf{Rule} & \textbf{Shape} \\
+\midrule
+\textbf{A} & Both must sign & Two keys in one script: \texttt{\textless curve key\textgreater{} OP\_CHECKSIGVERIFY \textless SHRINCS key\textgreater{} OP\_CHECKSIG} \\
+\textbf{B} & Both must sign, bound together & One hybrid key and one combined signature; the SHRINCS part signs the curve signature too \\
+\textbf{C} & Either can sign & Two separate spending paths: a curve path and a SHRINCS leaf \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+All three need a soft fork.  Tapscript (leaf version \texttt{0xc0}, Chapter~\ref{ch:tapscript}) has no way to check a SHRINCS signature, and it limits a stack element to 520~bytes, which every SHRINCS signature exceeds.  The examples assume a new leaf version whose \texttt{OP\_CHECKSIG} reads the first byte of a public key as its \textbf{type} (\texttt{0x01} SHRINCS, \texttt{0x02} BIP~340 secp256k1), always carries a hash-type byte at the end of a signature, and allows stack elements of up to 6{,}000~bytes.  These are the conventions of the CHECKSIGMUX draft, which the SHRINCSNET signet node also follows.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Pattern} & \textbf{SHRINCS + secp256k1} & \textbf{SHRINCS + P-521} \\
+\midrule
+A & No specification; illustrative & No specification; illustrative \\
+B & No specification; illustrative & \textbf{Specified:} SHRINCSNET key type \texttt{0x03} \\
+C & Taproot-style: secp256k1 key path plus a SHRINCS leaf & \textbf{Specified:} SHRINCSNET P2MR with an ECC leaf and a PQC leaf \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{insightbox}[title={The Signature Message $m$}]
+In every pattern, each signature commits to the same message $m$: the BIP~342 signature message for the input being spent, which includes the hash of the leaf being executed and therefore its leaf version.  In SHRINCSNET's PQC leaf, the message also includes a \texttt{key\_version} equal to the key type, so a signature made for one key type can never be presented for another.
+\end{insightbox}
+
+
+\section{SHRINCS with secp256k1}
+\label{sec:shrincs-secp}
+
+The secp256k1 half is a 32-byte x-only public key and a 64-byte BIP~340 Schnorr signature: exactly the keys and signatures of Chapters~12 and~13.  Bitcoin's consensus code already verifies them.
+
+\subsection{Pattern A: Two Keys}
+\label{sec:secp-pattern-a}
+
+\begin{parsebox}[title={Pattern A Script --- 86 Bytes (Illustrative)}]
+\small
+\begin{tabular}{l l r}
+\textbf{Hex} & \textbf{Opcode / data} & \textbf{Bytes} \\
+\midrule
+\texttt{21} & Push the next 33 bytes & 1 \\
+\texttt{02} & Key type: BIP~340 secp256k1 & 1 \\
+\texttt{\textless 32 B\textgreater} & x-only secp256k1 public key & 32 \\
+\texttt{ad} & \texttt{OP\_CHECKSIGVERIFY} & 1 \\
+\texttt{31} & Push the next 49 bytes & 1 \\
+\texttt{01} & Key type: SHRINCS & 1 \\
+\texttt{\textless 48 B\textgreater} & SHRINCS public key & 48 \\
+\texttt{ac} & \texttt{OP\_CHECKSIG} & 1 \\
+\end{tabular}
+\end{parsebox}
+
+The witness, bottom of the stack first (the top element is consumed first):
+
+\begin{center}
+\small
+\begin{tabular}{l r r}
+\toprule
+\textbf{Element} & \textbf{Stateful} & \textbf{Stateless} \\
+\midrule
+SHRINCS signature $\|$ hash type & 549--4{,}620~B & 5{,}778~B \\
+BIP~340 signature $\|$ hash type & 65~B & 65~B \\
+Script & 86~B & 86~B \\
+Control block (two-leaf tree) & 33~B & 33~B \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{OP\_CHECKSIGVERIFY} checks the BIP~340 signature of $m$ against the secp256k1 key and fails the script at once if it is invalid.  \texttt{OP\_CHECKSIG} then checks the SHRINCS signature of the same $m$.  The two signatures are made independently; neither signs the other.
+
+\subsection{Pattern B: One Hybrid Key}
+\label{sec:secp-pattern-b}
+
+Pattern B puts both public keys behind one type byte and signs in sequence, weakest scheme first:
+
+\begin{parsebox}[title={Pattern B --- Key, Script and Signature (Illustrative)}]
+\textbf{Key} (81~B): \texttt{TT} $\|$ SHRINCS key (48~B) $\|$ secp256k1 key (32~B).  No specification assigns this pairing a type byte; \texttt{TT} is a placeholder.
+
+\textbf{Script} (84~B): \texttt{4c 51 \textless 81-byte key\textgreater{} ac} --- \texttt{OP\_PUSHDATA1}, length 81, the key, \texttt{OP\_CHECKSIG}.  A push of more than 75~bytes needs \texttt{OP\_PUSHDATA1}.
+
+\textbf{Signature}: $k = \mathrm{BIP340}(m)$ (64~B), then $s = \mathrm{SHRINCS}(m \,\|\, k)$, then the hash type: 613--4{,}684~B stateful, 5{,}842~B stateless.
+\end{parsebox}
+
+The verifier checks $k$ against $m$, then $s$ against the 96~bytes $m \,\|\, k$.  Because the SHRINCS signature covers $k$, nobody can replace the secp256k1 signature without the SHRINCS key.  This binding is the difference from Pattern~A; the size is almost the same.
+
+\subsection{Pattern C: Either Key}
+\label{sec:secp-pattern-c}
+
+A Taproot output (Chapter~\ref{ch:taproot}) can put the secp256k1 key on the \textbf{key path} and a SHRINCS leaf in the script tree.  Everyday spends use the key path: one 64-byte signature, 66~WU, exactly as in Chapter~12.  A SHRINCS spend reveals the leaf \texttt{31 01 \textless 48 B\textgreater{} ac} (51~bytes), its control block (33~bytes for a single leaf: the control byte and the 32-byte internal key) and the SHRINCS signature.  Whoever can produce either signature can spend.
+
+
+\section{SHRINCS with P-521}
+\label{sec:shrincs-p521}
+
+P-521 (secp521r1) is a NIST curve over the prime field $p = 2^{521} - 1$.  Unlike the secp256k1 case, SHRINCS + P-521 has a published specification: the SHRINCSNET signet node defines Pattern~B and Pattern~C for it.\footnote{\texttt{shrincsnet/bitcoin-dev}, \texttt{doc/p2mr-pqc.md}, commit \texttt{d8b78453} (MIT licence), \url{https://github.com/shrincsnet/bitcoin-dev/blob/d8b78453361927175ce9c3c4465bd9294659f26a/doc/p2mr-pqc.md}.  A prototype for test networks; its own text says it has not been reviewed.}
+
+\subsection{Schnorr over P-521}
+\label{sec:p521-schnorr}
+
+SHRINCSNET carries BIP~340 over to P-521 with these changes:
+
+\begin{itemize}
+\item A public key is the 66-byte X coordinate of a point with an even Y coordinate.
+\item Numbers are 66~bytes, big-endian; a signature $(r, s)$ is 132~bytes.
+\item Tagged hashes use SHA-512: $\mathrm{hash}_{tag}(x) = \mathrm{SHA512}(\mathrm{SHA512}(tag) \,\|\, \mathrm{SHA512}(tag) \,\|\, x)$.
+\item To verify: fail if $r \ge p$, $s \ge n$ or $P$ is not on the curve; let $e = \mathrm{hash}_{\text{P521Schnorr/challenge}}(r \,\|\, P \,\|\, m)$, with no reduction since $n > 2^{512}$; let $R = sG - eP$; fail if $R$ is the point at infinity, has an odd Y coordinate, or $x(R) \ne r$.
+\end{itemize}
+
+This is SHRINCSNET's own choice.  NIST standardises ECDSA on P-521, not this Schnorr variant.
+
+\subsection{Pattern A: Two Keys}
+\label{sec:p521-pattern-a}
+
+No specification defines Pattern~A for P-521.  In SHRINCSNET a bare P-521 key cannot appear in the PQC leaf, and the ECC leaf has no SHRINCS keys, so one script cannot mix them.  With a placeholder type byte \texttt{NN} the script is 120~bytes: \texttt{43 NN \textless 66 B\textgreater{} ad 31 01 \textless 48 B\textgreater{} ac}.  The P-521 signature element is 133~bytes (132 plus the hash type); the SHRINCS element is the same as in Section~\ref{sec:secp-pattern-a}.
+
+\subsection{Pattern B: Key Type 0x03}
+\label{sec:p521-pattern-b}
+
+\begin{parsebox}[title={SHRINCSNET Type 0x03 --- Specified}]
+\textbf{Output}: P2MR (witness version~2), leaf version \texttt{0xc2}, control byte \texttt{0xc3}.
+
+\textbf{Key} (115~B): \texttt{03} $\|$ SHRINCS key (48~B) $\|$ P-521 key (66~B).
+
+\textbf{Script} (118~B): \texttt{4c 73 \textless 115-byte key\textgreater{} ac}.
+
+\textbf{Signature}: $e = \mathrm{P521}(m)$ (132~B), then $s = \mathrm{SHRINCS}(m \,\|\, e)$ over 164~bytes, then the hash type, which is required: 681--4{,}752~B stateful, 5{,}910~B stateless.  The message $m$ uses \texttt{key\_version} \texttt{0x03}.
+\end{parsebox}
+
+A P2MR tree of a single leaf can be spent by anyone without running its script, so a real output needs at least two leaves; the control block is then \texttt{0xc3} $\|$ 32~bytes.
+
+\subsection{Pattern C: ECC Leaf and PQC Leaf}
+\label{sec:p521-pattern-c}
+
+P2MR has no key path.  Both spending paths are leaves:
+
+\begin{itemize}
+\item \textbf{ECC leaf} (leaf version \texttt{0xc4}, control byte \texttt{0xc5}): script \texttt{42 \textless 66-byte P-521 key\textgreater{} ac} (68~bytes).  Witness: the 132-byte signature (133 with an optional hash type), the script and the control block.
+\item \textbf{PQC leaf} (\texttt{0xc2}): script \texttt{31 01 \textless 48 B\textgreater{} ac} (51~bytes).  Witness: the SHRINCS signature with its hash type, the script and the control block.
+\end{itemize}
+
+\begin{warningbox}[title={The Tripwire}]
+SHRINCSNET adds a consensus rule called the Tripwire.  A fixed P-521 output whose secret key nobody knows can be spent only by someone able to forge P-521 signatures.  Once a block spends it, every later block that spends through an ECC leaf is invalid, so only PQC leaves remain spendable.  SHRINCSNET therefore expects every output to have a PQC leaf.
+\end{warningbox}
+
+The web edition of this chapter includes a Script Lab that steps through every pattern for both curves, opcode by opcode.
+
+
+\section{Sizes and Fees}
+\label{sec:shrincs-sizes}
+
+Witness bytes weigh 1~WU each, and a virtual byte is 4~WU (Chapter~\ref{ch:segwit}).  The weights below count every witness element with its length prefix (3~bytes for an element longer than 252~bytes) and the element count.  They are for the input's witness only, at the smallest stateful SHRINCS signature (548~B) and at the stateless one.
+
+\begin{center}
+\small
+\begin{tabular}{l r r r r}
+\toprule
+\textbf{Spend} & \textbf{secp256k1} & \textbf{P-521} & \textbf{secp256k1} & \textbf{P-521} \\
+ & \textbf{stateful} & \textbf{stateful} & \textbf{stateless} & \textbf{stateless} \\
+\midrule
+Pattern A & 740~WU & 842~WU & 5{,}969~WU & 6{,}071~WU \\
+ & 185~vB & 210.5~vB & 1{,}492.25~vB & 1{,}517.75~vB \\
+Pattern B & 736~WU & 838~WU & 5{,}965~WU & 6{,}067~WU \\
+ & 184~vB & 209.5~vB & 1{,}491.25~vB & 1{,}516.75~vB \\
+Pattern C, SHRINCS spend & 639~WU & 639~WU & 5{,}868~WU & 5{,}868~WU \\
+ & 159.75~vB & 159.75~vB & 1{,}467~vB & 1{,}467~vB \\
+\midrule
+\multicolumn{5}{l}{Pattern C, everyday curve spend: secp256k1 key path 66~WU = 16.5~vB; P-521 ECC leaf 237~WU = 59.25~vB} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+P-521 adds 102~WU (25.5~vB) to Patterns~A and~B whatever the SHRINCS signature: 34 more bytes of key and 68 more bytes of signature.  Measured against the SHRINCS signature, that is large on the stateful path and small on the stateless one: the Pattern~B signature grows from 613 to 681~bytes (+11\%) at the smallest stateful size, and from 5{,}842 to 5{,}910~bytes (+1.2\%) stateless.  Under a 6{,}000-byte element limit, a stateless Pattern~B signature leaves 158~bytes of room with secp256k1 and 90~bytes with P-521.
+
+The everyday spend of Pattern~C differs most.  A Taproot key-path spend is a bare signature.  A P2MR ECC-leaf spend must also reveal its script and control block, so it costs 3.6 times as much.
+
+
+\section{Verification Cost}
+\label{sec:shrincs-verify}
+
+SHRINCSNET reports these single-core timings on the machine its code was written on.  They are the author's estimates, not benchmarks:
+
+\begin{center}
+\small
+\begin{tabular}{l l}
+\toprule
+\textbf{Check} & \textbf{Time} \\
+\midrule
+P-521 Schnorr & about 0.9~ms (about 30 times a secp256k1 Schnorr check) \\
+secp256k1 Schnorr & about 0.03~ms (derived from the stated ratio) \\
+SHRINCS, stateful & about 0.1~ms (portable SHA-256; less with SHA-NI) \\
+SHRINCS, stateless & about 0.6~ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Adding the parts gives the cost of one Pattern~A or Pattern~B spend:
+
+\begin{center}
+\small
+\begin{tabular}{l r r r}
+\toprule
+\textbf{Spend} & \textbf{secp256k1} & \textbf{P-521} & \textbf{Ratio} \\
+\midrule
+Stateful & about 0.13~ms & about 1.0~ms & 7.7$\times$ \\
+Stateless & about 0.63~ms & about 1.5~ms & 2.4$\times$ \\
+Pattern C everyday spend & about 0.03~ms & about 0.9~ms & 30$\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With P-521 the curve check is the slowest part of an ordinary stateful spend.  BIP~342 charges every signature check the same 50 units of validation weight, so the rule does not see the difference.  By SHRINCSNET's figure, a block full of P-521 checks (about 20{,}000) would take 15 to 20~seconds of CPU to verify; the document says this was not measured.
+
+
+\section{Signing in Practice}
+\label{sec:shrincs-signing}
+
+A Pattern~B signer does the following.  The SHRINCS and P-521 calls are placeholders; the secp256k1 call is the real libsecp256k1 function.
+
+\begin{hexbox}[title={Pattern B Signer (Pseudo-Code)}]
+\footnotesize
+\begin{verbatim}
+m = bip342_sighash(tx, input_index, prevouts, leaf_hash, hash_type)
+
+# curve half
+secp256k1:  secp256k1_schnorrsig_sign32(ctx, k, m, keypair, aux_rand32)
+P-521:      e = p521_schnorr_sign(p521_sk, m)
+
+# SHRINCS half, over m followed by the curve signature
+if stateful:
+    i = state.next_index()
+    state.persist(i + 1)       # save before the signature leaves
+    s = shrincs_sign_stateful(shrincs_sk, m || curve_sig, i)
+else:                          # recovery: state lost
+    s = shrincs_sign_stateless(shrincs_sk, m || curve_sig)
+
+sig = curve_sig || s || hash_type
+\end{verbatim}
+\end{hexbox}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+ & \textbf{secp256k1} & \textbf{P-521} \\
+\midrule
+Signing library & libsecp256k1 & None for production; SHRINCSNET has a test-only signer \\
+Key derivation & BIP~32 & No standard \\
+Hardware wallets & All & None \\
+PSBT & Existing fields for the curve half & New fields needed \\
+Multisig on the curve half & MuSig2, FROST & None \\
+Consensus verifier & Already in Bitcoin & New code to write and review \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The two signature types put different demands on the signer.  Stateful signing needs new software or hardware that keeps the SHRINCS counter, whichever curve is chosen; with secp256k1 that signer can reuse libsecp256k1, with P-521 it also needs a new curve implementation.  Stateless signing is the recovery path.  With secp256k1, existing wallet software restored from the seed can sign the curve half.  With P-521, the recovery software must also implement P-521 signing and key derivation, which no Bitcoin tool has today.
+
+In Pattern~B the order is fixed: the curve signature must be finished before SHRINCS signs, because SHRINCS signs it.  If the secp256k1 half is a MuSig2 key, its whole signing round finishes first.  In Pattern~A the two signatures are independent and can be made in either order.
+
+
+\section{Side by Side}
+\label{sec:shrincs-side-by-side}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X l l}
+\toprule
+ & \textbf{SHRINCS + secp256k1} & \textbf{SHRINCS + P-521} \\
+\midrule
+Curve public key / signature & 32~B / 64~B & 66~B / 132~B \\
+Pattern A script & 86~B & 120~B \\
+Pattern B key / script & 81~B / 84~B & 115~B / 118~B \\
+Pattern B signature, stateful & 613--4{,}684~B & 681--4{,}752~B \\
+Pattern B signature, stateless & 5{,}842~B & 5{,}910~B \\
+Pattern A / B spend, stateful (smallest) & 185 / 184~vB & 210.5 / 209.5~vB \\
+Pattern A / B spend, stateless & 1{,}492.25 / 1{,}491.25~vB & 1{,}517.75 / 1{,}516.75~vB \\
+Pattern C everyday spend & 16.5~vB (key path) & 59.25~vB (ECC leaf) \\
+Verify, Pattern A / B, stateful / stateless & 0.13 / 0.63~ms & 1.0 / 1.5~ms \\
+Specification & None; illustrative & SHRINCSNET (Patterns B and C) \\
+Extra consensus rule & None & Tripwire \\
+Signing tools & Complete & None \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+
+\section{What We Learned}
+\label{sec:shrincs-learned}
+
+\begin{itemize}
+\item SHRINCS has two signature types: stateful (548--4{,}619~B, needs a saved counter) and stateless (5{,}777~B, needs no state).  Every comparison has to be made for both.
+\item A SHRINCS key can be combined with a curve key in three ways: two keys that must both sign (A), one hybrid key whose SHRINCS signature also signs the curve signature (B), or two separate paths (C).
+\item Only SHRINCS + P-521 is specified today, by the SHRINCSNET signet node (type \texttt{0x03}, and P2MR ECC and PQC leaves).  SHRINCS + secp256k1 is shown here as an illustration.
+\item P-521 adds 102~WU to a Pattern~A or~B spend: +11\% on the smallest stateful signature, about +1\% on a stateless one.
+\item P-521 verification takes about 0.9~ms, so it dominates a stateful spend (about 7.7 times the secp256k1 pairing).
+\item secp256k1 uses signing tools and consensus code that already exist; P-521 needs a new verifier, a new signer, new key derivation and new wallet support, including for stateless recovery.
+\end{itemize}
+
+
+% ── Exercises ───────────────────────────────────────────────
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\subsection*{Litmus (L)}
+\begin{enumerate}[label=\textbf{L\arabic*.}]
+\item What are the two SHRINCS signature types, and how large is each?
+\item In Pattern~A, which opcode makes the script fail at once if the first signature is invalid?
+\item In Pattern~B, what message does the SHRINCS signature sign?
+\item Which combinations of SHRINCS with a curve have a published specification, and where?
+\item Give two reasons why tapscript (leaf version \texttt{0xc0}) cannot carry any of these spends.
+\end{enumerate}
+
+\subsection*{Hands-On (H)}
+\begin{enumerate}[label=\textbf{H\arabic*.}]
+\item Compute the witness weight of a P-521 Pattern~A spend with a 548-byte SHRINCS signature.
+\item Compute the witness weight of a secp256k1 Pattern~B spend with a stateless SHRINCS signature.
+\item Write out the byte layout of the SHRINCSNET type \texttt{0x03} script and give its length.
+\end{enumerate}
+
+\subsection*{Proofs and Reasoning (P)}
+\begin{enumerate}[label=\textbf{P\arabic*.}]
+\item Show that in Pattern~B an attacker cannot swap in a different curve signature without the SHRINCS key, while in Pattern~A the two signatures are not tied to each other.
+\item P-521 adds the same 102~WU to Patterns~A and~B whatever the SHRINCS signature.  Why is its relative cost about eight times larger on the smallest stateful signature than on a stateless one?
+\end{enumerate}
+
+\subsection*{Connections (C)}
+\begin{enumerate}[label=\textbf{C\arabic*.}]
+\item Compare the everyday spend of Pattern~C for the two curves with the key-path and script-path spends of Chapter~12.  Where does the difference of 171~WU come from?
+\item Chapter~13 noted that \texttt{OP\_CHECKMULTISIG} is disabled in tapscript.  How does Pattern~A express ``both must sign'' without it?
+\end{enumerate}
+
+\subsection*{Bridge (B)}
+\begin{enumerate}[label=\textbf{B\arabic*.}]
+\item Pattern~A is a 2-of-2 across two signature schemes.  Compare it with the 2-of-2 multisig of Chapter~7: what plays the role of the second key, and what changes in the witness?
+\end{enumerate}
+
+
+% ── Solutions ───────────────────────────────────────────────
+\section*{Solutions}
+\addcontentsline{toc}{section}{Solutions}
+
+\textbf{L1.}\quad Stateful: 548--4{,}619~bytes, with a counter that must be saved for every signature.  Stateless: 5{,}777~bytes, with no state.
+
+\textbf{L2.}\quad \texttt{OP\_CHECKSIGVERIFY}.  It checks the curve signature and fails the script if it is invalid, leaving nothing on the stack; the script then continues to \texttt{OP\_CHECKSIG} for the SHRINCS key.
+
+\textbf{L3.}\quad $m \,\|\, k$: the signature message followed by the curve signature (96~bytes with secp256k1, 164~bytes with P-521).
+
+\textbf{L4.}\quad Only SHRINCS + P-521, in the SHRINCSNET signet node (\texttt{doc/p2mr-pqc.md}): Pattern~B as key type \texttt{0x03} in the PQC leaf \texttt{0xc2}, and Pattern~C as a P2MR output with an ECC leaf (\texttt{0xc4}) and a PQC leaf.  SHRINCSNET also has a three-scheme type \texttt{0x07} (SHRINCS + P-521 + secp256k1), but no SHRINCS + secp256k1 type.
+
+\textbf{L5.}\quad Tapscript has no way to check a SHRINCS signature, and it limits stack elements to 520~bytes while every SHRINCS signature is at least 548~bytes.
+
+\textbf{H1.}\quad Elements: SHRINCS signature 549~B, P-521 signature 133~B, script 120~B, control block 33~B.  Weight $= 1 + (3 + 549) + (1 + 133) + (1 + 120) + (1 + 33) = 842$~WU $= 210.5$~vB.
+
+\textbf{H2.}\quad Elements: signature $64 + 5{,}777 + 1 = 5{,}842$~B, script 84~B, control block 33~B.  Weight $= 1 + (3 + 5{,}842) + (1 + 84) + (1 + 33) = 5{,}965$~WU $= 1{,}491.25$~vB.
+
+\textbf{H3.}\quad \texttt{4c} (\texttt{OP\_PUSHDATA1}), \texttt{73} (115), \texttt{03}, the 48-byte SHRINCS key, the 66-byte P-521 key, \texttt{ac} (\texttt{OP\_CHECKSIG}): $1 + 1 + 115 + 1 = 118$~bytes.
+
+\textbf{P1.}\quad In Pattern~B the SHRINCS signature $s$ is a signature of $m \,\|\, k$.  A different curve signature $k'$ gives a different message $m \,\|\, k'$, for which $s$ is not valid, so a new $s'$ is needed, which only the SHRINCS key can make.  In Pattern~A both signatures are of $m$ alone, so each is valid independently of the other, and either could be replaced by anyone who can make a valid one for that key.
+
+\textbf{P2.}\quad The extra bytes are a fixed 102~WU, but the base they are compared with is not: about 736~WU for the smallest stateful Pattern~B spend and about 5{,}965~WU for a stateless one.  $102 / 736 \approx 13.9\%$ of the spend against $102 / 5{,}965 \approx 1.7\%$.  The stateless spend is about 8.1 times heavier ($5{,}965 / 736$), so the same fixed cost is about an eighth as large in relative terms.
+
+\textbf{C1.}\quad A Taproot key-path spend (Chapter~12) is one 64-byte signature: $1 + 1 + 64 = 66$~WU.  The P2MR ECC-leaf spend is a script-path spend in Chapter~12's sense: signature ($1 + 132$), script ($1 + 68$) and control block ($1 + 33$) plus the count, 237~WU.  The difference, 171~WU, is the larger P-521 signature ($+68$) plus the script and control block that a key-path spend never reveals ($+103$).
+
+\textbf{C2.}\quad With \texttt{OP\_CHECKSIGVERIFY} on the first key and \texttt{OP\_CHECKSIG} on the second, as tapscript multisig does with one key after another: each check consumes its own signature, and the first fails the script outright if it is invalid.
+
+\textbf{B1.}\quad In Chapter~7 both keys are secp256k1 keys of two people, checked by one \texttt{OP\_CHECKMULTISIG} with its dummy byte.  In Pattern~A the second key belongs to a different signature scheme, and the checks are two separate opcodes.  The witness drops the dummy byte and gains a SHRINCS signature of 548~bytes or more, which needs the larger element limit.
+
 
 %% ═══════════════════════════════════════════════════════════════
 %%  A P P E N D I C E S
